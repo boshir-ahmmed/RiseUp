@@ -21,9 +21,9 @@ public sealed class MatchingFacade(IStartupRepository startups, IInvestorReposit
 
     public static MatchProfile ToProfile(Startup s) => ToProfile(s, includeFundingGoal: true);
     public static MatchProfile ToProfile(Startup s, bool includeFundingGoal) =>
-        new(s.Id, [s.Industry], [s.Stage], null, includeFundingGoal ? s.FundingGoalUsd : null, s.Location, Sanitize(s.Tagline));
+        new(s.Id, [s.Industry], [s.Stage], null, includeFundingGoal ? s.FundingGoalBdt : null, s.Location, Sanitize(s.Tagline));
     public static MatchProfile ToProfile(InvestorProfile i, bool includeRange) =>
-        new(i.Id, i.Industries.ToList(), i.Stages.ToList(), includeRange ? i.TicketMinUsd : null, includeRange ? i.TicketMaxUsd : null, i.Location, Sanitize(i.Bio));
+        new(i.Id, i.Industries.ToList(), i.Stages.ToList(), includeRange ? i.TicketMinBdt : null, includeRange ? i.TicketMaxBdt : null, i.Location, Sanitize(i.Bio));
 
     /// <summary>Profile text is untrusted: strip control characters and cap length to blunt prompt injection.</summary>
     public static string Sanitize(string? text) =>

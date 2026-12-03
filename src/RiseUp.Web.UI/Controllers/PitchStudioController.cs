@@ -125,12 +125,17 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
 
     // ------------------------------------------------------------ ask + story
     [HttpPost("/pitches/package/ask")]
-    public async Task<IActionResult> Ask(decimal amountUsd, FundingInstrument instrument, decimal valuationUsd, int discountPercent, int runwayMonths, decimal minTicketUsd,
-        string[]? fundLabels, int[]? fundPercents, CancellationToken ct)
+    public async Task<IActionResult> Ask(decimal amountBdt, FundingInstrument instrument, decimal valuationBdt, int discountPercent, int runwayMonths, decimal minTicketBdt,
+        string[]? fundLabels, int?[]? fundPercents, CancellationToken ct)
     {
+        if (!ModelState.IsValid)
+        {
+            Flash(Result.Failure(ErrorCodes.Validation, "Check the pitch terms and enter amounts in BDT."));
+            return Redirect("/pitches#ask");
+        }
         fundLabels ??= []; fundPercents ??= [];
-        var funds = fundLabels.Select((l, i) => (l, p: i < fundPercents.Length ? fundPercents[i] : 0)).Where(x => !string.IsNullOrWhiteSpace(x.l)).Select(x => new FundsItem(x.l.Trim(), x.p)).ToList();
-        Flash(await package.SaveAskAsync(Actor, new AskInput(amountUsd, instrument, valuationUsd, discountPercent, runwayMonths, minTicketUsd, funds), ct));
+        var funds = fundLabels.Select((l, i) => (l, p: i < fundPercents.Length ? fundPercents[i] ?? 0 : 0)).Where(x => !string.IsNullOrWhiteSpace(x.l)).Select(x => new FundsItem(x.l.Trim(), x.p)).ToList();
+        Flash(await package.SaveAskAsync(Actor, new AskInput(amountBdt, instrument, valuationBdt, discountPercent, runwayMonths, minTicketBdt, funds), ct));
         return Redirect("/pitches#ask");
     }
 

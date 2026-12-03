@@ -115,6 +115,15 @@ public class RiseUpDbContext(DbContextOptions<RiseUpDbContext> options, IClock c
                 """);
             await Database.ExecuteSqlRawAsync(Migrations.PitchInformationSchemaV1.ImportRequests);
         }
+        var hasDollarFunding = await Database.SqlQueryRaw<int>(
+            "SELECT COUNT(*) AS Value FROM pragma_table_info('Startups') WHERE name = 'FundingGoalUsd'").SingleAsync();
+        if (hasDollarFunding != 0)
+        {
+            await Database.ExecuteSqlRawAsync(Migrations.FundingCurrencyV1.ConvertToTaka);
+            await Database.ExecuteSqlRawAsync(Migrations.FundingCurrencyV1.RenameSqliteColumns);
+            foreach (var sql in Migrations.FundingCurrencyV1.DemoTextUpdates(sqlServer: false, forward: true))
+                await Database.ExecuteSqlRawAsync(sql);
+        }
         await transaction.CommitAsync();
     }
 

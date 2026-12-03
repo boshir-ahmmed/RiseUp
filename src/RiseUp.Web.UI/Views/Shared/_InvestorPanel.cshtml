@@ -100,7 +100,7 @@
                     </div>
                 </td>
                 <td><span class="investor-field">Rounds</span>@(i.Stages.Count == 0 ? "Unspecified" : string.Join(" · ", i.Stages.Select(Ui.Stage)))</td>
-                <td><span class="investor-field">Ticket range</span>@if (i.TicketMinUsd is not null) { <span>@Ui.Usd(i.TicketMinUsd) – @Ui.Usd(i.TicketMaxUsd) USD</span> } else { <small>Visible to verified startups</small> }</td>
+                <td><span class="investor-field">Ticket range</span>@if (i.TicketMinBdt is not null) { <span>@Ui.Bdt(i.TicketMinBdt) – @Ui.Bdt(i.TicketMaxBdt)</span> } else { <small>Visible to verified startups</small> }</td>
             </tr>
         }
         </tbody>

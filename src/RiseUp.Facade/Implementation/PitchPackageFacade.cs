@@ -30,7 +30,7 @@ public sealed class PitchPackageFacade(IPitchRepository pitches, IStartupReposit
         var p = await pitches.GetPackageAsync(s.Id, ct);
         if (p is null && create)
         {
-            p = new PitchPackage { StartupId = s.Id, AskAmountUsd = s.FundingGoalUsd, RunwayMonths = 12, UseOfFunds = [new UseOfFundsItem { Label = "Product & growth", Percent = 100 }] };
+            p = new PitchPackage { StartupId = s.Id, AskAmountBdt = s.FundingGoalBdt, RunwayMonths = 12, UseOfFunds = [new UseOfFundsItem { Label = "Product & growth", Percent = 100 }] };
             await pitches.AddPackageAsync(p, ct);
         }
         return (p, s, null);
@@ -56,7 +56,7 @@ public sealed class PitchPackageFacade(IPitchRepository pitches, IStartupReposit
         var deck = p.DeckMediaId is int dk && assets.TryGetValue(dk, out var da) ? new FileDto(dk, da.FileName, da.SizeBytes, da.ScanStatus, UrlRewrite.Media(dk)) : null;
         var docs = p.Documents.Where(d => assets.ContainsKey(d.MediaId) && (onlyDocuments is null || onlyDocuments.Contains(d.Id))).OrderBy(d => d.Id)
             .Select(d => { var a = assets[d.MediaId]; return new PitchDocumentDto(d.Id, d.MediaId, a.FileName, d.Label, a.SizeBytes, a.ScanStatus, d.AllowDownload, UrlRewrite.Media(d.MediaId)); }).ToList();
-        var ask = new AskDto(p.AskAmountUsd, p.Instrument, p.ValuationUsd, p.DiscountPercent, p.RunwayMonths, p.MinTicketUsd, p.UseOfFunds.OrderBy(u => u.Id).Select(u => new FundsItem(u.Label, u.Percent)).ToList());
+        var ask = new AskDto(p.AskAmountBdt, p.Instrument, p.ValuationBdt, p.DiscountPercent, p.RunwayMonths, p.MinTicketBdt, p.UseOfFunds.OrderBy(u => u.Id).Select(u => new FundsItem(u.Label, u.Percent)).ToList());
         var slides = p.Slides.OrderBy(x => x.Position).Select(x => new SlideDto(x.Title, x.Body)).ToList();
         var checklist = new List<(string, string, bool)>
         {
@@ -64,7 +64,7 @@ public sealed class PitchPackageFacade(IPitchRepository pitches, IStartupReposit
             ("Show the product, don't describe it", "Product demo: a screen recording or real footage beats slides.", p.DemoVideoId is not null),
             ("A deck investors can skim", "At least 5 slides: problem, solution, market, traction, ask.", slides.Count >= 5),
             ("Numbers investors can verify", "Two or more highlights with time periods.", p.HighlightLines.Count() >= 2),
-            ("A clear ask", "Amount, instrument, valuation or cap, use of funds, runway.", p.AskAmountUsd > 0 && ask.UseOfFunds.Sum(u => u.Percent) == 100),
+            ("A clear ask", "Amount, instrument, valuation or cap, use of funds, runway.", p.AskAmountBdt > 0 && ask.UseOfFunds.Sum(u => u.Percent) == 100),
             ("Why you", "Team members with relevant experience.", p.Team.Count >= 1),
             ("Anticipate questions", "Three or more FAQs: competition, regulation, unit economics, exit.", p.Faq.Count >= 3),
             ("Keep documents light", "A one-pager or financial model; the data room comes after connection.", docs.Count >= 1),
@@ -260,8 +260,8 @@ public sealed class PitchPackageFacade(IPitchRepository pitches, IStartupReposit
         if (await Guard.ValidateAsync(askValidator, ask, ct) is { } invalid) return Result.Failure(invalid);
         var (p, _, e) = await OwnAsync(actor, true, ct);
         if (e is not null) return Result.Failure(e);
-        p!.AskAmountUsd = ask.AmountUsd; p.Instrument = ask.Instrument; p.ValuationUsd = ask.ValuationUsd; p.DiscountPercent = ask.DiscountPercent;
-        p.RunwayMonths = ask.RunwayMonths; p.MinTicketUsd = ask.MinTicketUsd;
+        p!.AskAmountBdt = ask.AmountBdt; p.Instrument = ask.Instrument; p.ValuationBdt = ask.ValuationBdt; p.DiscountPercent = ask.DiscountPercent;
+        p.RunwayMonths = ask.RunwayMonths; p.MinTicketBdt = ask.MinTicketBdt;
         p.UseOfFunds.Clear();
         p.UseOfFunds.AddRange(ask.UseOfFunds.Select(u => new UseOfFundsItem { Label = u.Label.Trim(), Percent = u.Percent }));
         Touch(p);
@@ -323,7 +323,7 @@ public sealed class PitchPackageFacade(IPitchRepository pitches, IStartupReposit
                 shortlisted = await shortlist.GetAsync(me.Id, s.Id, ct) is not null;
                 if (verifiedInvestor) metrics = (await startups.GetWithMetricsAsync(s.Id, ct))?.Metrics.Take(3).Select(m => (m.Name, m.Value)).ToList();
             }
-            var ask = verifiedInvestor ? new AskDto(p.AskAmountUsd, p.Instrument, p.ValuationUsd, p.DiscountPercent, p.RunwayMonths, p.MinTicketUsd, []) : null;
+            var ask = verifiedInvestor ? new AskDto(p.AskAmountBdt, p.Instrument, p.ValuationBdt, p.DiscountPercent, p.RunwayMonths, p.MinTicketBdt, []) : null;
             result.Add(new SpotlightDto(s.Id, s.Name, s.Tagline, s.Industry, s.Stage, s.Location, s.ColorIndex, s.LogoMediaId is null ? null : UrlRewrite.Media(s.LogoMediaId),
                 teaserDto, demo, p.HighlightLines.Take(2).ToList(), ask, metrics, pendingPitch, invitationPending, connected, shortlisted, verifiedInvestor));
         }

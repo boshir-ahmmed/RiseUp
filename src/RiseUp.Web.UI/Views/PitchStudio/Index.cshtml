@@ -70,12 +70,12 @@
         </div>
         <div class="stack">
             <form class="card card-b stack" id="ask" method="post" action="/pitches/package/ask" asp-antiforgery="true"><h3>The ask</h3>
-                <div class="kv-ask"><label class="field"><span>Amount raising (USD)</span><input class="input" type="number" name="amountUsd" min="1" value="@p.Ask.AmountUsd.ToString("0")" required /></label>
+                <div class="kv-ask"><label class="field"><span>Amount raising (BDT)</span><input class="input" type="number" name="amountBdt" min="0.01" step="0.01" value="@p.Ask.AmountBdt.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" required /></label>
                     <label class="field"><span>Instrument</span><select class="input" name="instrument">@foreach (var ins in Enum.GetValues<FundingInstrument>()) {<option value="@ins" selected="@(p.Ask.Instrument == ins)">@(new AskDto(0, ins, 0, 0, 1, 0, []).InstrumentLabel)</option>}</select></label>
-                    <label class="field"><span>Pre-money / cap (USD)</span><input class="input" type="number" name="valuationUsd" min="0" value="@p.Ask.ValuationUsd.ToString("0")" /></label>
+                    <label class="field"><span>Pre-money / cap (BDT)</span><input class="input" type="number" name="valuationBdt" min="0" step="0.01" value="@p.Ask.ValuationBdt.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" /></label>
                     <label class="field"><span>Discount %</span><input class="input" type="number" name="discountPercent" min="0" max="50" value="@p.Ask.DiscountPercent" /></label>
                     <label class="field"><span>Runway after raise (months)</span><input class="input" type="number" name="runwayMonths" min="1" max="120" value="@p.Ask.RunwayMonths" /></label>
-                    <label class="field"><span>Minimum ticket (USD)</span><input class="input" type="number" name="minTicketUsd" min="0" value="@p.Ask.MinTicketUsd.ToString("0")" /></label></div>
+                    <label class="field"><span>Minimum ticket (BDT)</span><input class="input" type="number" name="minTicketBdt" min="0" step="0.01" value="@p.Ask.MinTicketBdt.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" /></label></div>
                 <div><span class="small" style="font-weight:600">Use of funds (must total 100%)</span>
                     @for (var i = 0; i < Math.Max(p.Ask.UseOfFunds.Count + 1, 3) && i < BusinessRules.UseOfFundsMax; i++)
                     {
@@ -126,7 +126,7 @@ else if (Model.Tab == "send")
                 <div><span class="small" style="font-weight:600">Attach pitch documents</span>
                     @foreach (var d in p.Documents) { <label class="check mt8"><input type="checkbox" name="documentIds" value="@d.Id" checked="@(d.Scan == ScanStatus.Clean && (Model.SelectedDocuments?.Contains(d.Id) ?? true))" disabled="@(d.Scan != ScanStatus.Clean)" /> <span>@d.FileName <span class="tiny muted">· @d.Label@(d.Scan != ScanStatus.Clean ? " · still scanning" : "")</span></span></label> }
                     @if (p.Documents.Count == 0) { <div class="tiny muted mt8">No pitch documents in your package yet.</div> }</div>
-                <div class="card card-b small" style="background:var(--canvas);box-shadow:none"><strong>The investor receives:</strong> @(p.Pitch is null ? "no pitch video" : "pitch video ✓") · @(p.Demo is null ? "no demo" : "product demo ✓") · @(p.Slides.Count > 0 ? $"deck ({p.Slides.Count} slides) ✓" : "no deck") · ask: @Ui.Usd(p.Ask.AmountUsd) @p.Ask.InstrumentLabel · Q&amp;A inside the pitch room</div>
+                <div class="card card-b small" style="background:var(--canvas);box-shadow:none"><strong>The investor receives:</strong> @(p.Pitch is null ? "no pitch video" : "pitch video ✓") · @(p.Demo is null ? "no demo" : "product demo ✓") · @(p.Slides.Count > 0 ? $"deck ({p.Slides.Count} slides) ✓" : "no deck") · ask: @Ui.Bdt(p.Ask.AmountBdt) @p.Ask.InstrumentLabel · Q&amp;A inside the pitch room</div>
                 <div class="row" style="justify-content:flex-end"><button class="btn btn-outline" formaction="/pitches/draft" formnovalidate>Save draft</button><button class="btn btn-primary" disabled="@(!Model.StartupVerified)">Send pitch · 1 credit</button></div>
             </form></div>
         <div class="card"><div class="card-h"><h3>Drafts</h3></div>

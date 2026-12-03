@@ -400,7 +400,13 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     });
 
     [Authorize(Policy = Policies.Founder), HttpPost("/settings/startup")]
-    public async Task<IActionResult> UpdateStartup(UpdateStartupRequest request, CancellationToken ct) { Flash(await startups.UpdateProfileAsync(Actor, request, ct)); return RedirectToAction(nameof(Settings)); }
+    public async Task<IActionResult> UpdateStartup(UpdateStartupRequest request, CancellationToken ct) {
+        if (!ModelState.IsValid || !ModelState.ContainsKey(nameof(request.FundingGoalBdt)))
+            Flash(Result.Failure(ErrorCodes.Validation, "Review your profile and enter the funding goal in BDT."));
+        else
+            Flash(await startups.UpdateProfileAsync(Actor, request, ct));
+        return RedirectToAction(nameof(Settings));
+    }
 
     [Authorize(Policy = Policies.Investor), HttpPost("/settings/receive-pitches")]
     public async Task<IActionResult> ReceivePitches(bool receive, CancellationToken ct) => Back(await investors.SetReceivePitchesAsync(Actor, receive, ct), nameof(Settings));

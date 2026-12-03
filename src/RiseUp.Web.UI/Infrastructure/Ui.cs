@@ -1,3 +1,4 @@
+using RiseUp.Framework;
 using RiseUp.Entities.Common;
 
 namespace RiseUp.Web.UI.Infrastructure;
@@ -26,8 +27,7 @@ public static class Ui
         return s.Length == 0 ? "?" : s;
     }
     public static string Stage(FundingStage s) => s switch { FundingStage.PreSeed => "Pre-seed", FundingStage.SeriesA => "Series A", FundingStage.SeriesB => "Series B", _ => s.ToString() };
-    public static string Usd(decimal? v) => v is null ? "—" : $"${v:N0}";
-    public static string Bdt(decimal v) => $"৳{v:N0}";
+    public static string Bdt(decimal? amount) => amount.HasValue ? Taka.Format(amount.Value) : "—";
     public static string Ago(DateTime utc)
     {
         var d = DateTime.UtcNow - utc;

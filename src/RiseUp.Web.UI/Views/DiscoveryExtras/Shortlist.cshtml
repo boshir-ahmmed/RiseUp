@@ -8,7 +8,7 @@
     @foreach (var x in Model)
     {
         <div style="padding:14px 20px;border-bottom:1px solid #EEF2F6">
-            <div class="row between"><div class="row" style="flex-wrap:nowrap"><partial name="_Brand" model="(x.Name, x.ColorIndex, string.Empty, x.LogoUrl)" /><div><a href="/startups/@x.StartupId" style="font-weight:650;color:var(--ink)">@x.Name</a><div class="tiny muted">@x.Industry · @Ui.Stage(x.Stage)@(x.AskUsd is decimal a && a > 0 ? $" · raising {Ui.Usd(a)}" : "")</div></div></div>
+            <div class="row between"><div class="row" style="flex-wrap:nowrap"><partial name="_Brand" model="(x.Name, x.ColorIndex, string.Empty, x.LogoUrl)" /><div><a href="/startups/@x.StartupId" style="font-weight:650;color:var(--ink)">@x.Name</a><div class="tiny muted">@x.Industry · @Ui.Stage(x.Stage)@(x.AskBdt is decimal a && a > 0 ? $" · raising {Ui.Bdt(a)}" : "")</div></div></div>
                 <div class="row">
                     @if (x.PendingPitchRequestId is int rid) { <a class="btn btn-primary btn-sm" href="/pitch-room/@rid">Open pitch room</a> }
                     else if (x.Connected) { <span class="badge b-ver">Connected</span> <a class="btn btn-outline btn-sm" href="/conversations">Message</a> }

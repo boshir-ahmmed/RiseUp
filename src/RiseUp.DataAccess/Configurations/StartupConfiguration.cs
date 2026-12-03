@@ -21,7 +21,7 @@ public sealed class StartupConfiguration : IEntityTypeConfiguration<Startup>
         b.Property(x => x.BusinessModel).HasMaxLength(200);
         b.Property(x => x.Website).HasMaxLength(200);
         b.Property(x => x.Tags).HasMaxLength(300);
-        b.Property(x => x.FundingGoalUsd).HasPrecision(18, 2);
+        b.Property(x => x.FundingGoalBdt).HasPrecision(18, 2);
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.OwnerAccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasMany(x => x.Metrics).WithOne().HasForeignKey(m => m.StartupId).OnDelete(DeleteBehavior.Cascade);
     }

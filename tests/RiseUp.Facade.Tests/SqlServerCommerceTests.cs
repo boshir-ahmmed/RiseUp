@@ -50,7 +50,7 @@ public class SqlServerCommerceTests
         await using var provider = services.BuildServiceProvider();
         using var setup = provider.CreateScope();
         var db = setup.ServiceProvider.GetRequiredService<RiseUpDbContext>();
-        await db.Database.MigrateAsync("20261121060046_MemberProfileLogo");
+        await db.Database.MigrateAsync();
         try
         {
             async Task<T> Run<F, T>(Func<F, Task<T>> act) where F : notnull
@@ -69,13 +69,6 @@ public class SqlServerCommerceTests
             }
             var owner = await Register(PrimaryRole.Founder, "founder@integration.example");
             await Register(PrimaryRole.Investor, "investor@integration.example");
-            // Upgrade a populated installation. Duplicates must be reported without altering either account.
-            await db.UserAccounts.Where(u => u.Id != owner).ExecuteUpdateAsync(s => s.SetProperty(u => u.Phone, "+880 1712-345678"));
-            var collision = await Assert.ThrowsAsync<SqlException>(() => db.Database.MigrateAsync());
-            Assert.Equal(51002, collision.Number);
-            Assert.Equal(2, await db.UserAccounts.CountAsync());
-            await db.UserAccounts.Where(u => u.Id != owner).ExecuteUpdateAsync(s => s.SetProperty(u => u.Phone, "01712345679"));
-            await db.Database.MigrateAsync("20261124160453_UniqueAccountContacts");
             var startup = await db.Startups.SingleAsync();
             var investor = await db.InvestorProfiles.SingleAsync();
             startup.VerificationStatus = investor.VerificationStatus = VerificationStatus.Verified;
@@ -111,6 +104,17 @@ public class SqlServerCommerceTests
             sent.InfoRequestMessage = "Quarterly revenue";
             sent.InfoRequestedAtUtc = sent.SentAtUtc;
             await db.SaveChangesAsync();
+            // Build the legacy fixture in this disposable database before exercising its upgrade.
+            await db.Database.MigrateAsync("20261121060046_MemberProfileLogo");
+            // Upgrade a populated installation. Duplicates must be reported without altering either account.
+            await db.UserAccounts.Where(u => u.Id == investor.AccountId).ExecuteUpdateAsync(s => s.SetProperty(u => u.Phone, "+880 1712-345678"));
+            var collision = await Assert.ThrowsAsync<SqlException>(() => db.Database.MigrateAsync());
+            Assert.Equal(51002, collision.Number);
+            Assert.Equal(3, await db.UserAccounts.CountAsync());
+            await db.UserAccounts.Where(u => u.Id == investor.AccountId).ExecuteUpdateAsync(s => s.SetProperty(u => u.Phone, "01712345679"));
+            await db.Database.MigrateAsync("20261124160453_UniqueAccountContacts");
+            await db.Database.ExecuteSqlRawAsync("UPDATE Startups SET FundingGoalUsd = 12345.67");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE InvestorProfiles SET TicketMinUsd = 100, TicketMaxUsd = 15000 WHERE Id = {investor.Id}");
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO TeamAccounts (StartupId, Username, Email, FullName, Designation, PasswordHash,
                     Status, PreviousConversationIds, CreatedAtUtc)
@@ -118,6 +122,9 @@ public class SqlServerCommerceTests
                     'test-hash', 2, '17,24', SYSUTCDATETIME())
                 """);
             await db.Database.MigrateAsync();
+            Assert.Equal(1_481_480.40m, await db.Startups.Select(s => s.FundingGoalBdt).SingleAsync());
+            Assert.Equal(1_800_000m, await db.InvestorProfiles.Where(i => i.Id == investor.Id).Select(i => i.TicketMaxBdt).SingleAsync());
+            Assert.Equal(500m, await db.TokenPackages.Select(p => p.PriceBdt).SingleAsync());
             var legacyMember = await db.TeamAccounts.AsNoTracking().SingleAsync();
             Assert.Equal(TeamGroupMode.Selected, legacyMember.GroupMode);
             Assert.Equal("17,24", legacyMember.PreviousConversationIds);

@@ -92,3 +92,14 @@ dotnet ef database update --project src/RiseUp.DataAccess --startup-project src/
 | Site shows SQLite or a different data set | Select the SQL Server launch profile. Check the startup project’s User Secrets and environment overrides. |
 | Database already contains objects and EF reports a conflict | Check the selected database and its `__EFMigrationsHistory`. A new, empty demo database avoids conflicts with another schema. |
 | Videos or photos return 404 after moving the database | Restore the matching private media directory and configure its path. Bundled source files are in `DemoMedia`. |
+
+
+## Upgrading an existing database to Bangladeshi taka
+
+After pulling the BDT update, stop the running site and run this in Visual Studio's Package Manager Console using your configured RiseUp SQL Server connection.
+
+```powershell
+Update-Database -Project RiseUp.DataAccess -StartupProject RiseUp.Web.UI -Context RiseUpDbContext
+```
+
+The included `FundingInTaka` migration converts saved startup goals, investor ticket ranges, pitch asks, valuations and minimum tickets once at a fixed project rate of **৳120 per US$1**. For example, a US$10,000 goal becomes ৳12,00,000. New funding amounts are entered directly in BDT. Credit-package prices and payment orders already use BDT. Archived attachments and member-written text retain their original wording.

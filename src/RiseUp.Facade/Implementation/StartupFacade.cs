@@ -54,7 +54,7 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
             s.BusinessModel, s.Website, s.Tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             s.VerificationStatus == VerificationStatus.Verified && !s.IsActiveVerifiedAt(now) ? VerificationStatus.Expired : s.VerificationStatus, s.VerifiedUntilUtc,
             s.ViewCount, s.ColorIndex,
-            canSeeRestricted ? s.FundingGoalUsd : null,
+            canSeeRestricted ? s.FundingGoalBdt : null,
             canSeeRestricted ? s.Metrics.Select(m => (m.Name, m.Value)).ToList() : null,
             owner?.FullName, owner?.Email, owner?.Phone, isOwner, isConnected, canInvite,
             s.LogoMediaId is null ? null : UrlRewrite.Media(s.LogoMediaId), s.CoverMediaId is null ? null : UrlRewrite.Media(s.CoverMediaId),
@@ -76,7 +76,7 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
 
         s.Tagline = request.Tagline.Trim(); s.Description = request.Description.Trim(); s.Industry = request.Industry.Trim(); s.Stage = request.Stage;
         s.Location = request.Location.Trim(); s.FoundingYear = request.FoundingYear; s.BusinessModel = request.BusinessModel?.Trim();
-        s.Website = request.Website?.Trim(); s.Tags = request.Tags?.Trim() ?? ""; s.FundingGoalUsd = request.FundingGoalUsd;
+        s.Website = request.Website?.Trim(); s.Tags = request.Tags?.Trim() ?? ""; s.FundingGoalBdt = request.FundingGoalBdt;
 
         if (legalChange && s.VerificationStatus is VerificationStatus.Verified or VerificationStatus.Expired)
         {

@@ -18,7 +18,7 @@ public class Startup : BaseEntity, IConcurrencyAware
     public string? Website { get; set; }
     public string Tags { get; set; } = string.Empty;
     /// <summary>Restricted: visible to verified investors only (FR-027).</summary>
-    public decimal FundingGoalUsd { get; set; }
+    public decimal FundingGoalBdt { get; set; }
     public VerificationStatus VerificationStatus { get; set; }
     public DateTime? VerifiedUntilUtc { get; set; }
     public bool WelcomeTokensGranted { get; set; }

@@ -1,3 +1,4 @@
+using RiseUp.Framework;
 using RiseUp.Entities.Abstractions;
 
 namespace RiseUp.Facade.Discovery;
@@ -19,10 +20,11 @@ public static class RuleBasedMatcher
         if (sectors.Count > 0) { score += 40; reasons.Add($"Sector match: {string.Join(", ", sectors)}"); }
         var stages = a.Stages.Intersect(b.Stages).ToList();
         if (stages.Count > 0) { score += 30; reasons.Add($"Stage fit: {string.Join(", ", stages)}"); }
-        var (min, max) = (a.MinUsd ?? b.MinUsd, a.MaxUsd ?? b.MaxUsd);
-        var goal = a.MinUsd is null ? a.MaxUsd : b.MinUsd is null ? b.MaxUsd : null;
+        var investor = a.MinBdt.HasValue ? a : b;
+        var (min, max) = (investor.MinBdt, investor.MaxBdt);
+        var goal = a.MinBdt is null ? a.MaxBdt : b.MinBdt is null ? b.MaxBdt : null;
         if (min is not null && max is not null && goal is not null && max >= goal * 0.1m && min <= goal)
-        { score += 20; reasons.Add($"Ticket range ${min:N0}–${max:N0} fits a ${goal:N0} raise"); }
+        { score += 20; reasons.Add($"Ticket range {Taka.Format(min.Value)}–{Taka.Format(max.Value)} fits a {Taka.Format(goal.Value)} raise"); }
         if (!string.IsNullOrEmpty(a.Location) && !string.IsNullOrEmpty(b.Location) &&
             (a.Location.Contains(b.Location, StringComparison.OrdinalIgnoreCase) || b.Location.Contains(a.Location, StringComparison.OrdinalIgnoreCase)))
         { score += 10; reasons.Add($"Same region: {b.Location}"); }

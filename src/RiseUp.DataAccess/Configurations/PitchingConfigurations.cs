@@ -61,14 +61,14 @@ public sealed class PitchPackageConfiguration : IEntityTypeConfiguration<PitchPa
     public void Configure(EntityTypeBuilder<PitchPackage> b)
     {
         b.HasIndex(x => x.StartupId).IsUnique();
-        b.Property(x => x.AskAmountUsd).HasPrecision(18, 2);
-        b.Property(x => x.ValuationUsd).HasPrecision(18, 2);
-        b.Property(x => x.MinTicketUsd).HasPrecision(18, 2);
+        b.Property(x => x.AskAmountBdt).HasPrecision(18, 2);
+        b.Property(x => x.ValuationBdt).HasPrecision(18, 2);
+        b.Property(x => x.MinTicketBdt).HasPrecision(18, 2);
         b.Property(x => x.Highlights).HasMaxLength(1200).IsRequired();
         b.ToTable(t =>
         {
             t.HasCheckConstraint("CK_PitchPackage_Discount", "[DiscountPercent] >= 0 AND [DiscountPercent] <= 50");
-            t.HasCheckConstraint("CK_PitchPackage_Amounts", "[AskAmountUsd] >= 0 AND [ValuationUsd] >= 0 AND [MinTicketUsd] >= 0");
+            t.HasCheckConstraint("CK_PitchPackage_Amounts", "[AskAmountBdt] >= 0 AND [ValuationBdt] >= 0 AND [MinTicketBdt] >= 0");
         });
         b.HasOne<Startup>().WithOne().HasForeignKey<PitchPackage>(x => x.StartupId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(x => x.Slides).WithOne().HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.Cascade);

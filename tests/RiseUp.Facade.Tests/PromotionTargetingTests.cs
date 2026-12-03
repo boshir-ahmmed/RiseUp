@@ -52,7 +52,7 @@ public class PromotionTargetingTests
 
         Assert.Contains(await Feed("foryou"), p => p.Id == before.PostId && p.IsPromoted);
         Assert.NotEmpty(model.Candidates);
-        Assert.All(model.Candidates, p => Assert.Null(p.MaxUsd));
+        Assert.All(model.Candidates, p => Assert.Null(p.MaxBdt));
         model.Duplicate = false;
         Assert.Contains(await Feed("foryou"), p => p.Id == before.PostId && p.IsPromoted);
         Assert.Contains(await Feed("latest"), p => p.Id == before.PostId && p.IsPromoted);

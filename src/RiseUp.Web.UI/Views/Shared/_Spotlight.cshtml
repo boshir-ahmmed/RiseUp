@@ -40,9 +40,9 @@
         @if (Model.Ask is not null)
         {
             <dl class="pk-ask">
-                <div class="pk-raising"><dt>Raising</dt><dd class="pk-amt">@Ui.Usd(Model.Ask.AmountUsd)</dd></div>
+                <div class="pk-raising"><dt>Raising</dt><dd class="pk-amt">@Ui.Bdt(Model.Ask.AmountBdt)</dd></div>
                 <div><dt>Instrument</dt><dd>@Model.Ask.InstrumentLabel</dd></div>
-                <div><dt>Minimum ticket</dt><dd>@Ui.Usd(Model.Ask.MinTicketUsd)</dd></div>
+                <div><dt>Minimum ticket</dt><dd>@Ui.Bdt(Model.Ask.MinTicketBdt)</dd></div>
                 <div><dt>Runway</dt><dd>@Model.Ask.RunwayMonths mo</dd></div>
             </dl>
             @if (Model.Metrics is { Count: > 0 })
