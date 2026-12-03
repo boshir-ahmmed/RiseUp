@@ -21,6 +21,7 @@ public interface IStartupRepository : IRepository<Startup>
     Task<bool> LegalNameExistsAsync(string normalizedLegalName, int? excludeId, CancellationToken ct = default);
     Task<(IReadOnlyList<Startup> Items, int Total)> SearchAsync(StartupSearch search, CancellationToken ct = default);
     Task<IReadOnlyList<Startup>> ListActiveVerifiedAsync(int take, CancellationToken ct = default);
+    Task<IReadOnlyList<(Startup Startup, int RecentViews)>> ListTrendingAsync(DateTime sinceUtc, int take, CancellationToken ct);
     Task<bool> HasViewSinceAsync(int startupId, string viewerKey, DateTime sinceUtc, CancellationToken ct = default);
     Task AddViewAsync(ProfileViewEvent view, CancellationToken ct = default);
 }

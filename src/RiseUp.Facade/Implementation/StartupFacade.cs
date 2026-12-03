@@ -26,6 +26,13 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
             total, page.SafePage, page.SafeSize);
     }
 
+    public async Task<IReadOnlyList<TrendingStartupDto>> TrendingAsync(CancellationToken ct = default)
+    {
+        var rows = await startups.ListTrendingAsync(clock.UtcNow.AddDays(-7), 4, ct);
+        return rows.Select(r => new TrendingStartupDto(r.Startup.Id, r.Startup.Name, r.Startup.Industry, r.Startup.Location,
+            r.Startup.ColorIndex, r.Startup.LogoMediaId is int logo ? UrlRewrite.Media(logo) : null, r.RecentViews, r.Startup.ViewCount)).ToList();
+    }
+
     public async Task<Result<StartupDetailDto>> GetDetailAsync(Actor actor, int id, string viewerKey, CancellationToken ct = default)
     {
         var s = await startups.GetWithMetricsAsync(id, ct);

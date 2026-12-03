@@ -49,8 +49,8 @@ public sealed class RegisterViewModel
     [Range(typeof(bool), "true", "true", ErrorMessage = "You must accept the Terms and Privacy Policy.")] public bool AcceptTerms { get; set; }
 }
 
-public sealed record FeedViewModel(IReadOnlyList<FeedItemDto> Posts, IReadOnlyList<StartupCardDto> Stories, IReadOnlyList<InvestorCardDto> Investors,
-    MatchList? Recommended, string Tab, PostCategory? Category, int Take, IReadOnlyList<SpotlightDto> Spotlight, int? MyStartupId = null, bool CanPost = false);
+public sealed record FeedViewModel(IReadOnlyList<FeedItemDto> Posts, IReadOnlyList<TrendingStartupDto> Trending, IReadOnlyList<InvestorCardDto> Investors,
+    MatchList? Recommended, string Tab, PostCategory? Category, int Take, IReadOnlyList<SpotlightDto> Spotlight, IReadOnlyList<FeedItemDto> Reels);
 public sealed record ProfileSuggestion(int Id, string Kind, string Name, string Detail, string? Photo, bool? Accepting)
 {
     public string Href => $"/{Kind}/{Id}";

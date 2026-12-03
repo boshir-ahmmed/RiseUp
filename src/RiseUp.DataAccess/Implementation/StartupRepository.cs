@@ -55,6 +55,20 @@ public sealed class StartupRepository(RiseUpDbContext db, RiseUp.Framework.Time.
 
     public async Task<IReadOnlyList<Startup>> ListActiveVerifiedAsync(int take, CancellationToken ct = default) =>
         await Visible.AsNoTracking().Where(s => (s.VerificationStatus == VerificationStatus.Verified && s.VerifiedUntilUtc > clock.UtcNow)).OrderBy(s => s.Id).Take(take).ToListAsync(ct);
+    public async Task<IReadOnlyList<(Startup Startup, int RecentViews)>> ListTrendingAsync(DateTime sinceUtc, int take, CancellationToken ct)
+    {
+        var recent = Db.ProfileViewEvents.Where(v => v.ViewedAtUtc >= sinceUtc)
+            .GroupBy(v => v.StartupId).Select(g => new { Id = g.Key, Views = g.Count() });
+        var ranked = from startup in Visible.AsNoTracking()
+                     where startup.VerificationStatus == VerificationStatus.Verified && startup.VerifiedUntilUtc > clock.UtcNow
+                     join views in recent on startup.Id equals views.Id into activity
+                     from views in activity.DefaultIfEmpty()
+                     let count = (int?)views.Views ?? 0
+                     orderby count descending, startup.ViewCount descending, startup.Id
+                     select new { Startup = startup, Views = count };
+        return (await ranked.Take(take).ToListAsync(ct)).Select(row => (row.Startup, row.Views)).ToList();
+    }
+
     public Task<bool> HasViewSinceAsync(int startupId, string viewerKey, DateTime sinceUtc, CancellationToken ct = default) =>
         Db.ProfileViewEvents.AnyAsync(v => v.StartupId == startupId && v.ViewerKey == viewerKey && v.ViewedAtUtc >= sinceUtc, ct);
     public async Task AddViewAsync(ProfileViewEvent view, CancellationToken ct = default) => await Db.ProfileViewEvents.AddAsync(view, ct);
