@@ -44,7 +44,7 @@ public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<Ris
         {
             if (!environment.Equals("Development", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Select Development to install the fictional demo.");
-            var media = new SeedOptions { DemoMediaPath = Path.GetFullPath(configuration["Seed:DemoMediaPath"] ?? "DemoMedia", basePath) };
+            var media = new SeedOptions { IncludeNetwork = configuration.GetValue("Seed:IncludeNetwork", true), DemoMediaPath = Path.GetFullPath(configuration["Seed:DemoMediaPath"] ?? "DemoMedia", basePath) };
             var files = new LocalPrivateFileStorage(Options.Create(new StorageOptions
             {
                 RootPath = Path.GetFullPath(configuration["Storage:RootPath"] ?? "App_Data/private", basePath)

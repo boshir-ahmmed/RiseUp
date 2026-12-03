@@ -15,6 +15,8 @@ namespace RiseUp.DataAccess.Seed;
 
 public sealed class SeedOptions
 {
+    public bool IncludeNetwork { get; set; } = true;
+
     /// <summary>Folder with the demo pitch videos (resolved against the content root by Web.UI). Missing folder = packages without videos.</summary>
     public string DemoMediaPath { get; set; } = "DemoMedia";
 }
