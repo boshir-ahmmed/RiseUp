@@ -3,6 +3,10 @@
     var founder = CurrentActor.From(User).IsFounder;
     var title = founder ? "Connected investors" : "Connected startups";
     var directory = founder ? "/investors" : "/startups";
+    var query = Context.Request.Query["q"].ToString().Trim();
+    var results = Model.Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+        || (c.Detail?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+        || (c.Location?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)).ToArray();
     ViewData["Title"] = title;
 }
 <partial name="_WorkspaceTabs" model='"/discover/connected"' />
@@ -14,6 +18,16 @@
         <p>@(founder ? "Investors appear here when they accept your pitch or you accept their invitation." : "Startups appear here when you accept a pitch or a founder accepts your invitation.")</p>
         <a class="btn btn-primary" href="/discover">Explore recommended @(founder ? "investors" : "startups")</a>
     </div>
+}
+else if (founder)
+{
+    <form class="match-filter card card-b" action="/discover/connected" method="get" role="search">
+        <div class="field"><label for="connected-query">Find connected investors</label><input class="input" type="search" id="connected-query" name="q" maxlength="100" value="@query" placeholder="Investor name, firm or location" /></div>
+        <button class="btn btn-dark">Search</button>
+        @if (query.Length > 0) { <a class="btn btn-ghost" href="/discover/connected">Clear</a> }
+    </form>
+    @if (results.Length > 0) { <partial name="_InvestorPanel" model="(results.Select(c => c.ProfileId).ToArray(), Array.Empty<MatchItem>(), results)" /> }
+    else { <p class="empty">No connected investors match this search.</p> }
 }
 else
 {

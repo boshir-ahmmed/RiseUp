@@ -1,0 +1,2 @@
+@model string
+<a href="@Url.Action("Investors", "Directory", new { industry = Model, q = Context.Request.Path == "/investors" ? Context.Request.Query["q"].ToString() : null })" title="@Model" aria-label="Filter investors by @Model"><partial name="_IndustryChip" model="Model" /></a>

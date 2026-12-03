@@ -10,7 +10,7 @@
     <div class="grid g2 mt16">
         @foreach (var r in Model.Results)
         {
-            <a class="card card-b row" href="@r.Href"><partial name="_Avatar" model="(r.Name, r.Photo, r.Id % 8, 44)" /><span><strong>@r.Name</strong><br /><span class="small muted">@(r.Kind == "investors" ? "Investor" : "Startup") · @r.Detail</span></span></a>
+            <a class="card card-b row" href="@r.Href"><span class="investor-photo"><partial name="_Avatar" model="(r.Name, r.Photo, r.Id % 8, 44)" />@if (r.Kind == "investors") { <partial name="_InvestorVerified" /> }</span><span><strong>@r.Name</strong><br /><span class="small muted">@(r.Kind == "investors" ? "Investor" : "Startup") · @r.Detail</span></span></a>
         }
     </div>
 </div></section>
