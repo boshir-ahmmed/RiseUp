@@ -18,9 +18,9 @@ public sealed class InvestorProfileConfiguration : IEntityTypeConfiguration<Inve
         b.Property(x => x.PreferredIndustries).HasMaxLength(400);
         b.Property(x => x.PreferredStages).HasMaxLength(100);
         b.Property(x => x.Location).HasMaxLength(80);
-        b.Property(x => x.TicketMinUsd).HasPrecision(18, 2);
-        b.Property(x => x.TicketMaxUsd).HasPrecision(18, 2);
-        b.ToTable(t => t.HasCheckConstraint("CK_Investor_TicketRange", "[TicketMinUsd] <= [TicketMaxUsd]"));
+        b.Property(x => x.TicketMinBdt).HasPrecision(18, 2);
+        b.Property(x => x.TicketMaxBdt).HasPrecision(18, 2);
+        b.ToTable(t => t.HasCheckConstraint("CK_Investor_TicketRange", "[TicketMinBdt] <= [TicketMaxBdt]"));
         b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasMany(x => x.Claims).WithOne().HasForeignKey(c => c.InvestorId).OnDelete(DeleteBehavior.Cascade);
     }

@@ -40,9 +40,9 @@
         </div>
         <div class="stack">
             <div class="card card-b"><h3>Funding &amp; metrics</h3>
-                @if (s.FundingGoalUsd is not null)
+                @if (s.FundingGoalBdt is not null)
                 {
-                    <dl class="kv profile-facts"><dt>Funding goal</dt><dd>@Ui.Usd(s.FundingGoalUsd) USD</dd>@foreach (var m in s.Metrics!) {<dt>@m.Name</dt><dd>@m.Value</dd>}</dl><p class="tiny muted mt16 mb0">Founder-reported. Not independently audited by RiseUp.</p>
+                    <dl class="kv profile-facts"><dt>Funding goal</dt><dd>@Ui.Bdt(s.FundingGoalBdt)</dd>@foreach (var m in s.Metrics!) {<dt>@m.Name</dt><dd>@m.Value</dd>}</dl><p class="tiny muted mt16 mb0">Founder-reported. Not independently audited by RiseUp.</p>
                 }
                 else { <div class="lock">🔒 Funding requirements and business metrics are visible to verified investors only.</div> }
             </div>

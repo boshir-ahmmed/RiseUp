@@ -1,3 +1,4 @@
+using RiseUp.Framework;
 using System.Text;
 using RiseUp.Entities.Common;
 using RiseUp.Entities.Connections;
@@ -27,33 +28,33 @@ public sealed partial class DemoDataSeeder
     private static readonly PackageText[] Packages =
     [
         new("nodi", "38% of trucks drive back empty; SME shippers wait days for a quote.", "Real-time quotes from vetted carriers, digital proof of delivery, mobile-money settlement.",
-            "$4.1B domestic road freight; 68% moved by SMEs without contracts.", "8% commission per load + ৳2,500/month fleet SaaS.",
-            [("Farhan Kabir", "CEO · ex-Bengal Logistics ops"), ("Rafi Ahmed", "Head of Operations"), ("Meem Akter", "Finance Lead")], 600000, FundingInstrument.Safe, 4500000, 20, 18, 25000,
+            "৳49,200 crore domestic road freight; 68% moved by SMEs without contracts.", "8% commission per load + ৳2,500/month fleet SaaS.",
+            [("Farhan Kabir", "CEO · ex-Bengal Logistics ops"), ("Rafi Ahmed", "Head of Operations"), ("Meem Akter", "Finance Lead")], 72_000_000, FundingInstrument.Safe, 540_000_000, 20, 18, 3_000_000,
             [("Corridor expansion", 45), ("Carrier app", 30), ("Working capital", 25)], ["1,240 active shippers, +14% MoM", "19% fewer empty return trips on Dhaka–Chattogram", "Payback on shipper acquisition: 3.2 months"],
             [("Why now?", "Digital payments adoption among truckers crossed 60% in 2025; settlement no longer needs cash."), ("Competition?", "Informal brokers. No digital player covers river-port launches."), ("Exit?", "Regional logistics consolidators; two inbound conversations this year.")]),
         new("taka", "8 million neighbourhood shops keep paper ledgers and are invisible to lenders.", "Voice-entry Bangla ledger that becomes an alternative credit score for partner MFIs.",
-            "$2.3B unmet SME micro-credit demand.", "Freemium app + per-approval API fee from lenders.", [("Nabila Rahman", "CEO · ex-microfinance"), ("Hasan Mahmud", "CTO")],
-            250000, FundingInstrument.Safe, 2000000, 20, 16, 10000, [("Lender integrations", 40), ("Field onboarding", 35), ("Product", 25)],
+            "৳27,600 crore unmet SME micro-credit demand.", "Freemium app + per-approval API fee from lenders.", [("Nabila Rahman", "CEO · ex-microfinance"), ("Hasan Mahmud", "CTO")],
+            30_000_000, FundingInstrument.Safe, 240_000_000, 20, 16, 1_200_000, [("Lender integrations", 40), ("Field onboarding", 35), ("Product", 25)],
             ["8,900 shops, 5,100 monthly active", "3 lender partners live, 412 loans approved", "Default rate on scored loans: 1.8%"], [("Data privacy?", "Shop owners opt in per lender; scores are revocable.")]),
         new("shasthyo", "Rural patients travel 4+ hours for a specialist opinion.", "Triage workflow, specialist video consults and next-day medicine delivery for upazila clinics.",
             "64 million rural Bangladeshis, 2,900 upazila clinics.", "৳120 per consultation + 12% pharmacy margin.", [("Dr. Mahin Siddiqui", "Founder · MBBS, MPH"), ("Sumaiya Islam", "Head of Clinical Ops")],
-            900000, FundingInstrument.Equity, 6000000, 0, 20, 50000, [("Clinic rollout", 50), ("Pharmacy logistics", 30), ("Clinical team", 20)],
+            108_000_000, FundingInstrument.Equity, 720_000_000, 0, 20, 6_000_000, [("Clinic rollout", 50), ("Pharmacy logistics", 30), ("Clinical team", 20)],
             ["64 clinics, 11,400 consults/month", "41% repeat rate", "Median specialist wait: 22 minutes"], [("Regulation?", "Operates under national telemedicine guidelines.")]),
         new("pathshala", "Coding courses are in English and need fast internet; most schools have neither.", "Offline-first Bangla curriculum with gamified projects and teacher training.",
             "20,000 secondary schools; ICT is now compulsory.", "৳45,000 per school per year.", [("Sabbir Hasan", "Founder · ex-teacher"), ("Priya Das", "Curriculum lead")],
-            150000, FundingInstrument.Safe, 1200000, 20, 14, 5000, [("Curriculum", 40), ("Teacher training", 35), ("Offline app", 25)],
+            18_000_000, FundingInstrument.Safe, 144_000_000, 20, 14, 600_000, [("Curriculum", 40), ("Teacher training", 35), ("Offline app", 25)],
             ["37 schools, 6,800 learners", "1,900 student projects this term", "National ed-innovation challenge winner"], [("Why Bangla?", "Comprehension scores rose 2.1x versus the English pilot.")]),
         new("sobuj", "2.5 million char-island residents have no grid and burn kerosene.", "Containerised solar micro-grids with smart meters and mobile-money top-ups.",
-            "400+ chars; $180M annual kerosene spend.", "Energy-as-a-service, prepaid.", [("Ishrat Jahan", "CEO · ex-energy finance"), ("Tanzil Ahmed", "Grid engineering")],
-            1200000, FundingInstrument.Equity, 7500000, 0, 24, 50000, [("3 new micro-grids", 60), ("Smart meters", 25), ("Ops team", 15)],
-            ["4,300 households, 98.6% uptime", "ARPU $4.10, 92% mobile-money top-ups", "Blended-finance pilot approved for 3 islands"], [("Monsoon risk?", "Containers are raised 2.4 m; 2025 season had zero flood downtime.")]),
+            "400+ chars; ৳2,160 crore annual kerosene spend.", "Energy-as-a-service, prepaid.", [("Ishrat Jahan", "CEO · ex-energy finance"), ("Tanzil Ahmed", "Grid engineering")],
+            144_000_000, FundingInstrument.Equity, 900_000_000, 0, 24, 6_000_000, [("3 new micro-grids", 60), ("Smart meters", 25), ("Ops team", 15)],
+            ["4,300 households, 98.6% uptime", "ARPU ৳492, 92% mobile-money top-ups", "Blended-finance pilot approved for 3 islands"], [("Monsoon risk?", "Containers are raised 2.4 m; 2025 season had zero flood downtime.")]),
         new("haat", "City retailers pay four middlemen; haat traders receive 60% of the price.", "B2B app: order by 8 pm, delivered by 7 am from rural haats.",
-            "$11B FMCG + fresh wholesale in Dhaka and Chattogram.", "Take rate 7% + logistics fee.", [("Rezaul Karim", "CEO"), ("Nasrin Akter", "Supply chain"), ("Imtiaz Hossain", "CTO")],
-            3000000, FundingInstrument.Equity, 18000000, 0, 24, 250000, [("Chattogram hub", 40), ("Sylhet launch", 35), ("Tech", 25)],
-            ["$9.4M annual GMV, 14,200 retailers", "Contribution margin 6.2%", "Hub utilisation 81%"], [("Perishables?", "Cold room at the hub; spoilage under 1.4%.")]),
+            "৳1,32,000 crore FMCG + fresh wholesale in Dhaka and Chattogram.", "Take rate 7% + logistics fee.", [("Rezaul Karim", "CEO"), ("Nasrin Akter", "Supply chain"), ("Imtiaz Hossain", "CTO")],
+            360_000_000, FundingInstrument.Equity, 2_160_000_000, 0, 24, 30_000_000, [("Chattogram hub", 40), ("Sylhet launch", 35), ("Tech", 25)],
+            ["৳112.8 crore annual GMV, 14,200 retailers", "Contribution margin 6.2%", "Hub utilisation 81%"], [("Perishables?", "Cold room at the hub; spoilage under 1.4%.")]),
         new("jute", "Garment exporters ship billions of plastic trays a year to EU buyers who now refuse them.", "Moulded jute-fibre trays with batch-level traceability.",
             "EU packaging rules phase out single-use plastic trays by 2030.", "B2B supply contracts, ৳11 per tray.", [("Tasnim Ara", "Founder · textile engineer"), ("Arif Mahmud", "Plant manager")],
-            400000, FundingInstrument.ConvertibleNote, 0, 25, 18, 20000, [("Second press line", 55), ("Certification", 25), ("Sales", 20)],
+            48_000_000, FundingInstrument.ConvertibleNote, 0, 25, 18, 2_400_000, [("Second press line", 55), ("Certification", 25), ("Sales", 20)],
             ["5 pilot buyers, 60k units/month", "31% less packaging weight per shipment", "EU buyer LOIs covering 1.1M trays"], [("Certification?", "Textile certification in progress.")]),
     ];
 
@@ -110,11 +111,11 @@ public sealed partial class DemoDataSeeder
             {
                 StartupId = s.Id, PackageVersion = 3, PitchVideoId = pitch?.Id, DemoVideoId = demo?.Id, TeaserVideoId = teaser?.Id, PitchPosterId = pp?.Id, DemoPosterId = dp?.Id,
                 TeaserPosterId = tp?.Id, PublicTeaser = teaser is not null, PublicDemo = demo is not null, CaptionsAvailable = true,
-                AskAmountUsd = t.Amount, Instrument = t.Instrument, ValuationUsd = t.Valuation, DiscountPercent = t.Discount, RunwayMonths = t.Runway, MinTicketUsd = t.MinTicket,
+                AskAmountBdt = t.Amount, Instrument = t.Instrument, ValuationBdt = t.Valuation, DiscountPercent = t.Discount, RunwayMonths = t.Runway, MinTicketBdt = t.MinTicket,
                 Highlights = string.Join('\n', t.Highlights), CreatedAtUtc = now.AddDays(-10),
                 Slides = [new() { Position = 0, Title = s.Name, Body = s.Tagline }, new() { Position = 1, Title = "The problem", Body = t.Problem }, new() { Position = 2, Title = "Our solution", Body = t.Solution },
                     new() { Position = 3, Title = "Market", Body = t.Market }, new() { Position = 4, Title = "Traction", Body = string.Join(" · ", t.Highlights) }, new() { Position = 5, Title = "Business model", Body = t.Model },
-                    new() { Position = 6, Title = "Team", Body = string.Join(" · ", t.Team.Select(m => $"{m.Item1} — {m.Item2}")) }, new() { Position = 7, Title = "The ask", Body = $"${t.Amount:N0}" }],
+                    new() { Position = 6, Title = "Team", Body = string.Join(" · ", t.Team.Select(m => $"{m.Item1} — {m.Item2}")) }, new() { Position = 7, Title = "The ask", Body = Taka.Format(t.Amount) }],
                 UseOfFunds = t.Use.Select(u => new UseOfFundsItem { Label = u.Item1, Percent = u.Item2 }).ToList(),
                 Team = t.Team.Select(m => new PitchTeamMember { Name = m.Item1, Role = m.Item2 }).ToList(),
                 Faq = t.Faq.Select(f => new PitchFaq { Question = f.Item1, Answer = f.Item2 }).ToList(),
@@ -146,7 +147,7 @@ public sealed partial class DemoDataSeeder
         var juteWallet = await db.Wallets.FirstAsync(w => w.StartupId == jute.Id, ct);
         juteWallet.WelcomeBalance--;
         db.TokenLedger.Add(new Entities.Wallets.TokenLedgerEntry { StartupId = jute.Id, Description = "Pitch delivered → Sadia Haque", Bucket = TokenBucket.Welcome, Amount = -1, Reference = "seed:r5", IdempotencyKey = "pitch:seed:r5", CreatedAtUtc = now.AddDays(-13.8) });
-        db.ConnectionRequests.Add(new ConnectionRequest { Type = RequestType.Pitch, StartupId = jute.Id, InvestorId = sadia.Id, Message = "Jute Loop supplies export-grade moulded jute packaging. Seeking $400k for a second press line — EU buyers have signed LOIs for 1.1M trays.",
+        db.ConnectionRequests.Add(new ConnectionRequest { Type = RequestType.Pitch, StartupId = jute.Id, InvestorId = sadia.Id, Message = "Jute Loop supplies export-grade moulded jute packaging. Seeking ৳4.8 crore for a second press line — EU buyers have signed LOIs for 1.1M trays.",
             SentAtUtc = now.AddDays(-13.8), ExpiresAtUtc = now.AddDays(0.2), Status = RequestStatus.Pending, TokenBucket = TokenBucket.Welcome, IdempotencyKey = "seed:r5", PackageVersion = 3,
             AttachedDocumentIds = string.Join(',', packagesByStartup[jute.Id].Documents.Select(d => d.Id)), CreatedAtUtc = now.AddDays(-13.8) });
 
@@ -176,7 +177,7 @@ public sealed partial class DemoDataSeeder
     /// <summary>Builds a small, valid single-page PDF (Helvetica text) so demo pitch documents open in any viewer.</summary>
     private static byte[] MinimalPdf(string title, IEnumerable<string> lines)
     {
-        static string Esc(string s) => new string(s.Where(c => c < 128).ToArray()).Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)");
+        static string Esc(string s) => new string(s.Replace("৳", "BDT ").Where(c => c < 128).ToArray()).Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)");
         var content = new StringBuilder("BT /F1 20 Tf 60 760 Td (" + Esc(title) + ") Tj /F1 12 Tf 0 -36 Td ");
         foreach (var l in lines) content.Append("(" + Esc(l) + ") Tj 0 -22 Td ");
         content.Append("0 -30 Td /F1 9 Tf (RiseUp demo document - fictional data) Tj ET");

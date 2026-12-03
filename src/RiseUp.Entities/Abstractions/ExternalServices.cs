@@ -24,7 +24,7 @@ public interface IContentSafetyModel
 
 /// <summary>Only fields the requesting user is already allowed to see are ever placed in a profile.</summary>
 public sealed record MatchProfile(int Id, IReadOnlyList<string> Industries, IReadOnlyList<FundingStage> Stages,
-    decimal? MinUsd, decimal? MaxUsd, string Location, string? PublicText);
+    decimal? MinBdt, decimal? MaxBdt, string Location, string? PublicText);
 
 public sealed record MatchScore(int CandidateId, int Score, IReadOnlyList<string> Reasons);
 

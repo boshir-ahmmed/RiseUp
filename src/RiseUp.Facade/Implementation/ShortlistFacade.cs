@@ -23,7 +23,7 @@ public sealed class ShortlistFacade(IShortlistRepository shortlist, IStartupRepo
             var s = ss[e.StartupId];
             var pending = await connections.GetPendingForPairAsync(s.Id, actor.InvestorId!.Value, ct);
             result.Add(new ShortlistItemDto(s.Id, s.Name, s.Industry, s.Stage, s.ColorIndex, s.LogoMediaId is null ? null : UrlRewrite.Media(s.LogoMediaId),
-                packs.TryGetValue(s.Id, out var p) && p.AskAmountUsd > 0 ? p.AskAmountUsd : s.FundingGoalUsd, e.Stage, e.Note,
+                packs.TryGetValue(s.Id, out var p) && p.AskAmountBdt > 0 ? p.AskAmountBdt : s.FundingGoalBdt, e.Stage, e.Note,
                 pending?.Type == RequestType.Pitch ? pending.Id : null, await connections.GetConnectionAsync(s.Id, actor.InvestorId!.Value, ct) is not null,
                 pending?.Type == RequestType.Invitation));
         }

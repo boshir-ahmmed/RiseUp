@@ -813,11 +813,11 @@ namespace RiseUp.DataAccess.Migrations
                     b.Property<bool>("ReceivePitches")
                         .HasColumnType("bit");
 
-                    b.Property<decimal>("TicketMaxUsd")
+                    b.Property<decimal>("TicketMaxBdt")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<decimal>("TicketMinUsd")
+                    b.Property<decimal>("TicketMinBdt")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
@@ -843,7 +843,7 @@ namespace RiseUp.DataAccess.Migrations
 
                     b.ToTable("InvestorProfiles", t =>
                         {
-                            t.HasCheckConstraint("CK_Investor_TicketRange", "[TicketMinUsd] <= [TicketMaxUsd]");
+                            t.HasCheckConstraint("CK_Investor_TicketRange", "[TicketMinBdt] <= [TicketMaxBdt]");
                         });
                 });
 
@@ -1301,7 +1301,7 @@ namespace RiseUp.DataAccess.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<decimal>("AskAmountUsd")
+                    b.Property<decimal>("AskAmountBdt")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
@@ -1331,7 +1331,7 @@ namespace RiseUp.DataAccess.Migrations
                     b.Property<int>("Instrument")
                         .HasColumnType("int");
 
-                    b.Property<decimal>("MinTicketUsd")
+                    b.Property<decimal>("MinTicketBdt")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
@@ -1365,7 +1365,7 @@ namespace RiseUp.DataAccess.Migrations
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
 
-                    b.Property<decimal>("ValuationUsd")
+                    b.Property<decimal>("ValuationBdt")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
@@ -1380,7 +1380,7 @@ namespace RiseUp.DataAccess.Migrations
 
                     b.ToTable("PitchPackages", t =>
                         {
-                            t.HasCheckConstraint("CK_PitchPackage_Amounts", "[AskAmountUsd] >= 0 AND [ValuationUsd] >= 0 AND [MinTicketUsd] >= 0");
+                            t.HasCheckConstraint("CK_PitchPackage_Amounts", "[AskAmountBdt] >= 0 AND [ValuationBdt] >= 0 AND [MinTicketBdt] >= 0");
 
                             t.HasCheckConstraint("CK_PitchPackage_Discount", "[DiscountPercent] >= 0 AND [DiscountPercent] <= 50");
                         });
@@ -2097,7 +2097,7 @@ namespace RiseUp.DataAccess.Migrations
                     b.Property<int>("FoundingYear")
                         .HasColumnType("int");
 
-                    b.Property<decimal>("FundingGoalUsd")
+                    b.Property<decimal>("FundingGoalBdt")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 

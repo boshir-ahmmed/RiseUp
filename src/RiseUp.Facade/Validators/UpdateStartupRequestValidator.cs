@@ -14,7 +14,7 @@ public sealed class UpdateStartupRequestValidator : AbstractValidator<UpdateStar
         RuleFor(x => x.Industry).NotEmpty().MaximumLength(60);
         RuleFor(x => x.Location).NotEmpty().MaximumLength(80);
         RuleFor(x => x.FoundingYear).InclusiveBetween(1950, 2100);
-        RuleFor(x => x.FundingGoalUsd).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.FundingGoalBdt).PrecisionScale(18, 2, true).GreaterThanOrEqualTo(0);
         RuleFor(x => x.Website).MaximumLength(200);
     }
 }

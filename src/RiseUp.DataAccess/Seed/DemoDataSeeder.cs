@@ -108,7 +108,7 @@ public sealed partial class DemoDataSeeder(RiseUpDbContext db, IPasswordHasher h
         Startup S(int i, string name, string tagline, string desc, string industry, FundingStage stage, string loc, int year, decimal goal, bool verified, params (string, string)[] metrics) => new()
         {
             OwnerAccountId = founders[i].Id, Name = name, NormalizedLegalName = name.ToUpperInvariant(), Tagline = tagline, Description = desc,
-            Industry = industry, Stage = stage, Location = loc, FoundingYear = year, FundingGoalUsd = goal, ColorIndex = i,
+            Industry = industry, Stage = stage, Location = loc, FoundingYear = year, FundingGoalBdt = goal, ColorIndex = i,
             BusinessModel = "See profile", Website = name.Replace(" ", "").ToLowerInvariant() + ".example", Tags = industry.ToLowerInvariant(),
             VerificationStatus = verified ? VerificationStatus.Verified : VerificationStatus.Pending,
             VerifiedUntilUtc = verified ? now.AddDays(220) : null, WelcomeTokensGranted = verified, ViewCount = 200 + i * 300,
@@ -117,32 +117,32 @@ public sealed partial class DemoDataSeeder(RiseUpDbContext db, IPasswordHasher h
         };
         var startups = new[]
         {
-            S(0, "Nodi Freight", "Digital freight matching for Bangladesh's SME shippers and river-port truckers.", "Nodi Freight connects small and mid-sized shippers with vetted truck and launch operators across 38 districts. Real-time quotes, digital proof of delivery and mobile-money settlement reduce empty return trips.", "Logistics", FundingStage.Seed, "Dhaka", 2022, 600000, true, ("Monthly GMV", "$310k"), ("Active shippers", "1,240"), ("MoM growth", "14%")),
-            S(1, "Taka Ledger", "Bookkeeping and credit scoring for neighbourhood shops.", "An Android-first ledger app for shops that turns daily transactions into an alternative credit score for partner MFIs.", "Fintech", FundingStage.PreSeed, "Dhaka", 2023, 250000, true, ("Shops onboarded", "8,900")),
-            S(2, "Shasthyo Link", "Tele-triage and pharmacy fulfilment for upazila clinics.", "Shasthyo Link equips rural clinics with a triage workflow, specialist teleconsultations and next-day medicine delivery.", "Healthtech", FundingStage.Seed, "Dhaka", 2021, 900000, true, ("Partner clinics", "64")),
-            S(3, "Pathshala Byte", "Bangla-first coding lessons for secondary students.", "Gamified Bangla-language programming curriculum delivered offline-first for schools with limited connectivity.", "Edtech", FundingStage.PreSeed, "Rajshahi", 2024, 150000, true, ("Schools", "37")),
-            S(4, "Sobuj Grid", "Pay-as-you-go solar micro-grids for char islands.", "Containerised solar micro-grids with smart meters and mobile-money top-ups for off-grid river island communities.", "Climate & Energy", FundingStage.Seed, "Khulna", 2020, 1200000, true, ("Households served", "4,300")),
-            S(5, "Haat Bazar Direct", "Wholesale sourcing app linking haat traders to city retailers.", "A B2B marketplace that consolidates produce and FMCG from rural haats into next-morning deliveries.", "E-commerce", FundingStage.SeriesA, "Chattogram", 2019, 3000000, true, ("Annual GMV", "$9.4M")),
-            S(6, "Jute Loop", "Traceable jute composites replacing plastic packaging.", "Jute Loop manufactures moulded jute-fibre packaging for garment exporters, with batch-level traceability.", "Manufacturing", FundingStage.PreSeed, "Narayanganj", 2023, 400000, true, ("Pilot buyers", "5")),
-            S(7, "Krishi Cloud", "Soil and weather advisory over SMS for smallholder farmers.", "Localised crop advisories combining soil tests, weather feeds and SMS/voice delivery for farmers without smartphones.", "Agritech", FundingStage.PreSeed, "Bogura", 2025, 200000, false, ("Farmers", "2,100")),
+            S(0, "Nodi Freight", "Digital freight matching for Bangladesh's SME shippers and river-port truckers.", "Nodi Freight connects small and mid-sized shippers with vetted truck and launch operators across 38 districts. Real-time quotes, digital proof of delivery and mobile-money settlement reduce empty return trips.", "Logistics", FundingStage.Seed, "Dhaka", 2022, 72_000_000, true, ("Monthly GMV", "৳3.72 crore"), ("Active shippers", "1,240"), ("MoM growth", "14%")),
+            S(1, "Taka Ledger", "Bookkeeping and credit scoring for neighbourhood shops.", "An Android-first ledger app for shops that turns daily transactions into an alternative credit score for partner MFIs.", "Fintech", FundingStage.PreSeed, "Dhaka", 2023, 30_000_000, true, ("Shops onboarded", "8,900")),
+            S(2, "Shasthyo Link", "Tele-triage and pharmacy fulfilment for upazila clinics.", "Shasthyo Link equips rural clinics with a triage workflow, specialist teleconsultations and next-day medicine delivery.", "Healthtech", FundingStage.Seed, "Dhaka", 2021, 108_000_000, true, ("Partner clinics", "64")),
+            S(3, "Pathshala Byte", "Bangla-first coding lessons for secondary students.", "Gamified Bangla-language programming curriculum delivered offline-first for schools with limited connectivity.", "Edtech", FundingStage.PreSeed, "Rajshahi", 2024, 18_000_000, true, ("Schools", "37")),
+            S(4, "Sobuj Grid", "Pay-as-you-go solar micro-grids for char islands.", "Containerised solar micro-grids with smart meters and mobile-money top-ups for off-grid river island communities.", "Climate & Energy", FundingStage.Seed, "Khulna", 2020, 144_000_000, true, ("Households served", "4,300")),
+            S(5, "Haat Bazar Direct", "Wholesale sourcing app linking haat traders to city retailers.", "A B2B marketplace that consolidates produce and FMCG from rural haats into next-morning deliveries.", "E-commerce", FundingStage.SeriesA, "Chattogram", 2019, 360_000_000, true, ("Annual GMV", "৳112.8 crore")),
+            S(6, "Jute Loop", "Traceable jute composites replacing plastic packaging.", "Jute Loop manufactures moulded jute-fibre packaging for garment exporters, with batch-level traceability.", "Manufacturing", FundingStage.PreSeed, "Narayanganj", 2023, 48_000_000, true, ("Pilot buyers", "5")),
+            S(7, "Krishi Cloud", "Soil and weather advisory over SMS for smallholder farmers.", "Localised crop advisories combining soil tests, weather feeds and SMS/voice delivery for farmers without smartphones.", "Agritech", FundingStage.PreSeed, "Bogura", 2025, 24_000_000, false, ("Farmers", "2,100")),
         };
         db.Startups.AddRange(startups);
 
         InvestorProfile I(int i, string aff, string type, string industries, string stages, decimal min, decimal max, string loc, bool verified, bool receive, string bio) => new()
         {
             AccountId = investorUsers[i].Id, DisplayName = investorUsers[i].FullName, Affiliation = aff, InvestorType = type,
-            PreferredIndustries = industries, PreferredStages = stages, TicketMinUsd = min, TicketMaxUsd = max, Location = loc, Bio = bio,
+            PreferredIndustries = industries, PreferredStages = stages, TicketMinBdt = min, TicketMaxBdt = max, Location = loc, Bio = bio,
             VerificationStatus = verified ? VerificationStatus.Verified : VerificationStatus.Pending,
             VerifiedUntilUtc = verified ? now.AddDays(250) : null, ReceivePitches = receive, ColorIndex = i + 2, CreatedAtUtc = now.AddDays(-120),
         };
         var investors = new[]
         {
-            I(0, "Padma Ventures (demo)", "Venture fund", "Fintech,Logistics,E-commerce", "Seed,SeriesA", 50000, 500000, "Dhaka", true, true, "Partner focused on infrastructure for SME commerce."),
-            I(1, "Independent angel", "Angel", "Agritech,Climate & Energy,Logistics", "PreSeed,Seed", 10000, 100000, "Chattogram", true, true, "Ex-operator in agri supply chains."),
-            I(2, "Meghna Capital (demo)", "Venture fund", "Healthtech,Edtech", "SeriesA", 250000, 2000000, "Dhaka", true, false, "Invests in health and learning outcomes at scale."),
-            I(3, "Bengal Angels Network (demo)", "Angel network", "E-commerce,Logistics,SaaS", "PreSeed", 5000, 50000, "Sylhet", true, true, "Syndicate lead for early B2B commerce."),
-            I(4, "Delta Growth Partners (demo)", "Venture fund", "Fintech,SaaS,Logistics", "SeriesA,SeriesB", 500000, 5000000, "Singapore / Dhaka", true, true, "Growth-stage investor across South and Southeast Asia."),
-            I(5, "Independent angel", "Angel", "Climate & Energy,Manufacturing", "PreSeed,Seed", 10000, 150000, "Dhaka", false, true, "Circular-economy angel."),
+            I(0, "Padma Ventures (demo)", "Venture fund", "Fintech,Logistics,E-commerce", "Seed,SeriesA", 6_000_000, 60_000_000, "Dhaka", true, true, "Partner focused on infrastructure for SME commerce."),
+            I(1, "Independent angel", "Angel", "Agritech,Climate & Energy,Logistics", "PreSeed,Seed", 1_200_000, 12_000_000, "Chattogram", true, true, "Ex-operator in agri supply chains."),
+            I(2, "Meghna Capital (demo)", "Venture fund", "Healthtech,Edtech", "SeriesA", 30_000_000, 240_000_000, "Dhaka", true, false, "Invests in health and learning outcomes at scale."),
+            I(3, "Bengal Angels Network (demo)", "Angel network", "E-commerce,Logistics,SaaS", "PreSeed", 600_000, 6_000_000, "Sylhet", true, true, "Syndicate lead for early B2B commerce."),
+            I(4, "Delta Growth Partners (demo)", "Venture fund", "Fintech,SaaS,Logistics", "SeriesA,SeriesB", 60_000_000, 600_000_000, "Singapore / Dhaka", true, true, "Growth-stage investor across South and Southeast Asia."),
+            I(5, "Independent angel", "Angel", "Climate & Energy,Manufacturing", "PreSeed,Seed", 1_200_000, 18_000_000, "Dhaka", false, true, "Circular-economy angel."),
         };
         investors[0].Claims.Add(new InvestorClaim { StartupName = "Taka Ledger", Year = 2024, Round = "Pre-seed", IsConfirmed = true, CreatedAtUtc = now });
         investors[3].Claims.Add(new InvestorClaim { StartupName = "Haat Bazar Direct", Year = 2020, Round = "Pre-seed", IsConfirmed = false, CreatedAtUtc = now });
@@ -182,7 +182,7 @@ public sealed partial class DemoDataSeeder(RiseUpDbContext db, IPasswordHasher h
             new Message { ConversationId = conv.Id, AuthorKind = MemberKind.Team, AuthorTeamAccountId = rafi.Id, AuthorName = "Rafi Ahmed", Body = "Dhaka–Chattogram is our densest lane: 46% of GMV.", SentAtUtc = now.AddDays(-37).AddHours(1), CreatedAtUtc = now.AddDays(-37) });
 
         // Pending requests: pitch Taka Ledger -> Sadia, invitation Arif -> Nodi Freight.
-        db.ConnectionRequests.Add(new ConnectionRequest { Type = RequestType.Pitch, StartupId = startups[1].Id, InvestorId = sadia.Id, Message = "Taka Ledger is turning 8,900 shop ledgers into credit histories. We are raising $250k.", SentAtUtc = now.AddDays(-2), ExpiresAtUtc = now.AddDays(12), Status = RequestStatus.Pending, TokenBucket = TokenBucket.Welcome, IdempotencyKey = "seed:r4", CreatedAtUtc = now.AddDays(-2) });
+        db.ConnectionRequests.Add(new ConnectionRequest { Type = RequestType.Pitch, StartupId = startups[1].Id, InvestorId = sadia.Id, Message = "Taka Ledger is turning 8,900 shop ledgers into credit histories. We are raising ৳3 crore.", SentAtUtc = now.AddDays(-2), ExpiresAtUtc = now.AddDays(12), Status = RequestStatus.Pending, TokenBucket = TokenBucket.Welcome, IdempotencyKey = "seed:r4", CreatedAtUtc = now.AddDays(-2) });
         db.ConnectionRequests.Add(new ConnectionRequest { Type = RequestType.Invitation, StartupId = nodi.Id, InvestorId = investors[3].Id, Message = "Would love to learn more about your SME shipper growth.", SentAtUtc = now.AddDays(-1), ExpiresAtUtc = now.AddDays(13), Status = RequestStatus.Pending, IdempotencyKey = "seed:r3", CreatedAtUtc = now.AddDays(-1) });
         (await db.Wallets.FirstAsync(w => w.StartupId == startups[1].Id, ct)).WelcomeBalance = 19;
         db.TokenLedger.Add(new TokenLedgerEntry { StartupId = startups[1].Id, Description = "Pitch delivered → Sadia Haque", Bucket = TokenBucket.Welcome, Amount = -1, Reference = "seed:r4", IdempotencyKey = "pitch:seed:r4", CreatedAtUtc = now.AddDays(-2) });

@@ -58,5 +58,5 @@ public sealed class InvestorFacade(IInvestorRepository investors, IStartupReposi
 
     private static InvestorCardDto ToCard(Entities.Investors.InvestorProfile i, bool showRange) =>
         new(i.Id, i.DisplayName, i.Affiliation, i.InvestorType, i.Industries.ToList(), i.Stages.ToList(), i.Location, i.Bio, i.ReceivePitches,
-            showRange ? i.TicketMinUsd : null, showRange ? i.TicketMaxUsd : null, i.ColorIndex);
+            showRange ? i.TicketMinBdt : null, showRange ? i.TicketMaxBdt : null, i.ColorIndex);
 }

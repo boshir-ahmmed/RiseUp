@@ -27,7 +27,7 @@
         <div class="stack">
             <div class="card card-b"><h3>About</h3><p><partial name="_ReadMore" model="(i.Bio, 300)" /></p>
                 <dl class="kv"><dt>Preferred industries</dt><dd><div class="chips">@foreach (var x in i.Industries) {<partial name="_IndustryChip" model="x" />}</div></dd><dt>Preferred stages</dt><dd>@string.Join(", ", i.Stages.Select(Ui.Stage))</dd>
-                <dt>Ticket range</dt><dd>@if (i.TicketMinUsd is not null) {<span>@Ui.Usd(i.TicketMinUsd) – @Ui.Usd(i.TicketMaxUsd) USD</span>} else {<span class="muted">🔒 Visible to verified startups</span>}</dd></dl></div>
+                <dt>Ticket range</dt><dd>@if (i.TicketMinBdt is not null) {<span>@Ui.Bdt(i.TicketMinBdt) – @Ui.Bdt(i.TicketMaxBdt)</span>} else {<span class="muted">🔒 Visible to verified startups</span>}</dd></dl></div>
             <div id="investments" class="card card-b"><h3>Prior investments</h3>
                 @if (Model.Claims.Count == 0) { <p class="small muted mb0">No prior investments listed.</p> }
                 @foreach (var c in Model.Claims) { <div class="row between small profile-claim"><span><strong>@c.Startup</strong> · @c.Round · @c.Year</span>@if (c.Confirmed) {<span class="badge b-ver">Confirmed</span>} else {<span class="badge b-gray" title="Not independently confirmed">Unconfirmed claim</span>}</div> }

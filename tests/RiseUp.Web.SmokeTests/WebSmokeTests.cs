@@ -118,9 +118,9 @@ public class WebSmokeTests(RiseUpFactory factory) : IClassFixture<RiseUpFactory>
     public async Task VisitorHtml_NeverContainsRestrictedFields()
     {
         var html = await Client().GetStringAsync("/startups/1");
-        Assert.DoesNotContain("600,000", html);              // funding goal
+        Assert.DoesNotContain("7,20,00,000", html);              // funding goal
         Assert.DoesNotContain("farhan@nodifreight", html);    // contact email
-        Assert.DoesNotContain("500,000", await Client().GetStringAsync("/investors"));   // ticket ranges
+        Assert.DoesNotContain("6,00,00,000", await Client().GetStringAsync("/investors"));   // ticket ranges
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public class WebSmokeTests(RiseUpFactory factory) : IClassFixture<RiseUpFactory>
         Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
         Assert.Equal("/dashboard", res.Headers.Location!.ToString());
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/dashboard")).StatusCode);
-        Assert.Contains("value=\"600000", await client.GetStringAsync("/settings"));   // owner sees own funding goal
+        Assert.Contains("value=\"72000000", await client.GetStringAsync("/settings"));   // owner sees own funding goal
         var admin = await client.GetAsync("/admin");
         Assert.True(admin.StatusCode is HttpStatusCode.Redirect or HttpStatusCode.Forbidden);
         Assert.Contains("access-denied", admin.Headers.Location?.ToString() ?? "access-denied");

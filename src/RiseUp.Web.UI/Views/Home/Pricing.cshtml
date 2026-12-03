@@ -5,7 +5,7 @@
     <div class="grid g3">
         @foreach (var p in Model)
         {
-            <div class="card mk-card card-b"><h3>@p.Tokens credits</h3><div class="stat">@Ui.Bdt(p.PriceBdt)</div><div class="small muted">@Ui.Bdt(Math.Round(p.PriceBdt / p.Tokens)) per credit · credits never expire</div><a class="btn btn-outline mt16" style="width:100%" href="/wallet">Buy credits</a></div>
+            <div class="card mk-card card-b"><h3>@p.Tokens credits</h3><div class="stat">@Ui.Bdt(p.PriceBdt)</div><div class="small muted">@Ui.Bdt(p.PriceBdt / p.Tokens) per credit · credits never expire</div><a class="btn btn-outline mt16" style="width:100%" href="/wallet">Buy credits</a></div>
         }
     </div>
     <p class="small muted mt16">Credit purchases are for RiseUp platform services only. RiseUp does not handle investments, escrow or investor fund transfers.</p>

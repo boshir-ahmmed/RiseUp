@@ -4,7 +4,7 @@
     ViewData["HideFooter"] = true;
     var cards = Context.Request.Query["channel"] == "cards";
     var methods = cards ? SandboxPaymentMethods.Cards : SandboxPaymentMethods.MobileBanking;
-    var amount = Model.PriceBdt.ToString("#,##0.##");
+    var amount = RiseUp.Framework.Taka.Number(Model.PriceBdt);
     var checkout = Url.Action("SandboxCheckout", "Payments", new { orderNumber = Model.OrderNumber });
     var wallet = Url.Action("Wallet", "Workspace", new { order = Model.OrderNumber }) + "#orders";
 }

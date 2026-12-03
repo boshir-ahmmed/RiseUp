@@ -199,10 +199,11 @@ public class V3V4FeatureTests
         var bad = await h.Run<IPitchPackageFacade, Result>(x => x.SaveAskAsync(f, new AskInput(600000, FundingInstrument.Safe, 4500000, 20, 18, 25000, [new("Hiring", 60), new("Ops", 30)])));
         Assert.Equal(ErrorCodes.Validation, bad.Error.Code);
         Assert.Contains("100%", bad.Error.Message);
-        Assert.True((await h.Run<IPitchPackageFacade, Result>(x => x.SaveAskAsync(f, new AskInput(700000, FundingInstrument.Equity, 5000000, 0, 18, 25000, [new("Hiring", 60), new("Ops", 40)])))).IsSuccess);
+        Assert.True((await h.Run<IPitchPackageFacade, Result>(x => x.SaveAskAsync(f, new AskInput(700000.75m, FundingInstrument.Equity, 5000000, 0, 18, 25000, [new("Hiring", 60), new("Ops", 40)])))).IsSuccess);
         var dto = (await h.Run<IPitchPackageFacade, Result<PitchPackageDto>>(x => x.GetOwnAsync(f))).Value!;
         Assert.Equal(v0 + 1, dto.Version);
-        Assert.Equal(700000, dto.Ask.AmountUsd);
+        Assert.Equal(700000.75m, dto.Ask.AmountBdt);
+        Assert.Equal("৳50,00,000 pre-money", dto.Ask.Terms);
         var investor = await h.Investor();
         Assert.Equal(ErrorCodes.Forbidden, (await h.Run<IPitchPackageFacade, Result>(x => x.SaveAskAsync(investor, new AskInput(1, FundingInstrument.Safe, 0, 0, 1, 0, [new("x", 100)])))).Error.Code);
     }

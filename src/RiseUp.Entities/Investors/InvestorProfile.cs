@@ -13,8 +13,8 @@ public class InvestorProfile : BaseEntity, IConcurrencyAware
     public string PreferredIndustries { get; set; } = string.Empty;
     public string PreferredStages { get; set; } = string.Empty;
     /// <summary>Restricted: visible to verified startups only (FR-039/040).</summary>
-    public decimal TicketMinUsd { get; set; }
-    public decimal TicketMaxUsd { get; set; }
+    public decimal TicketMinBdt { get; set; }
+    public decimal TicketMaxBdt { get; set; }
     public string Location { get; set; } = string.Empty;
     public VerificationStatus VerificationStatus { get; set; }
     public DateTime? VerifiedUntilUtc { get; set; }

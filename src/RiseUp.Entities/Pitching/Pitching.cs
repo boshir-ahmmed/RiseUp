@@ -22,13 +22,13 @@ public class PitchPackage : BaseEntity, IConcurrencyAware
     public bool CaptionsAvailable { get; set; }
     public int? DeckMediaId { get; set; }
 
-    public decimal AskAmountUsd { get; set; }
+    public decimal AskAmountBdt { get; set; }
     public FundingInstrument Instrument { get; set; } = FundingInstrument.Safe;
     /// <summary>Pre-money valuation (equity) or valuation cap (SAFE / note). Zero = uncapped / not set.</summary>
-    public decimal ValuationUsd { get; set; }
+    public decimal ValuationBdt { get; set; }
     public int DiscountPercent { get; set; }
     public int RunwayMonths { get; set; } = 12;
-    public decimal MinTicketUsd { get; set; }
+    public decimal MinTicketBdt { get; set; }
     /// <summary>Newline-separated, max 5.</summary>
     public string Highlights { get; set; } = string.Empty;
     public Guid Version { get; set; }
