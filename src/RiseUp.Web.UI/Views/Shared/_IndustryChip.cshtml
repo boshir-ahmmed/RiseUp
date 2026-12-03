@@ -1,0 +1,29 @@
+@model string
+@{
+    var path = Model.Trim().ToLowerInvariant() switch
+    {
+        "ai" or "artificial intelligence" => "M12 3l2.3 6.7L21 12l-6.7 2.3L12 21l-2.3-6.7L3 12l6.7-2.3z M19 2v4m-2-2h4",
+        "agritech" => "M4 20c0-9 5-15 16-16 0 10-5 15-13 14 M4 20L15 9",
+        "biotech" => "M6 2c0 11 12 9 12 20 M18 2c0 11-12 9-12 20 M7 5h10M9 8h6M8 17h8M7 20h10",
+        "climate & energy" or "climate" => "M13 2L5 13h6l-1 9 9-13h-7z",
+        "consumer" => "M14 21v-2a5 5 0 00-10 0v2 M9 12a4 4 0 100-8 4 4 0 000 8 M16 5a3 3 0 010 6m1 3a5 5 0 014 5v2",
+        "cpg / d2c" => "M3 7l9-4 9 4-9 4z M3 7v11l9 4 9-4V7 M12 11v11 M7 5l9 4",
+        "cybersecurity" => "M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8.5 11.5l2.5 2.5 4.5-5",
+        "deeptech / hardware" or "deeptech" or "hardware" => "M6 6h12v12H6z M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4 M10 10h4v4h-4z",
+        "defense" => "M12 2l8 4v6c0 4-4 8-8 10-4-2-8-6-8-10V6z M8 12l4-3 4 3m-8 4l4-3 4 3",
+        "devtools" or "developer tools" => "M7 7l-5 5 5 5m10-10l5 5-5 5M14 4l-4 16",
+        "e-commerce" or "ecommerce" => "M2 4h3l3 12h11l2-8H6 M9 20h.1M18 20h.1",
+        "edtech" or "education" => "M2 9l10-5 10 5-10 5z M6 11v5c4 3 8 3 12 0v-5m4-2v7",
+        "fintech" => "M2 5h20v14H2z M5 9h2m10 6h2 M15 12a3 3 0 11-6 0 3 3 0 016 0z",
+        "gaming / vr" => "M7 7h10c3 0 4 4 5 9 .5 3-2 4-4 2l-3-3H9l-3 3c-2 2-4.5 1-4-2 1-5 2-9 5-9z M7 9v4m-2-2h4m6 0h.1m3 2h.1",
+        "generalist" => "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+        "healthtech" => "M9 3h6v6h6v6h-6v6H9v-6H3V9h6z",
+        "logistics" => "M2 5h12v11H2z M14 9h4l4 4v3h-8 M8 18a2 2 0 11-4 0 2 2 0 014 0z M20 18a2 2 0 11-4 0 2 2 0 014 0z",
+        "manufacturing" => "M3 21V8l6 4V8l6 4V4h4l2 17z M6 16h2m3 0h2m3 0h2",
+        "robotics" => "M4 8h16v12H4z M12 8V4m-2-1h4M8 12h1m6 0h1m-7 4h6 M2 11v6m20-6v6",
+        "saas" => "M6 18a4 4 0 010-8 6 6 0 0111.7-1A4.5 4.5 0 0118 18z",
+        "web3 / crypto" or "web3" or "crypto" => "M8 14l-1 1a3 3 0 004 4l4-4a3 3 0 000-4 M16 10l1-1a3 3 0 00-4-4l-4 4a3 3 0 000 4",
+        _ => "M3 4h8l10 10-7 7L3 10z M7 8h.1"
+    };
+}
+<span class="chip industry-chip"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="@path" /></svg>@(Model.Equals("Edtech", StringComparison.OrdinalIgnoreCase) ? "Education (Edtech)" : Model)</span>

@@ -1,18 +1,34 @@
 @model IReadOnlyList<InvestorCardDto>
-@{ ViewData["Title"] = "Investors"; }
+@{
+    ViewData["Title"] = "Investors";
+    var sector = Context.Request.Query["industry"].ToString().Trim();
+    var query = Context.Request.Query["q"].ToString();
+    var matches = sector.Length == 0 ? Model : Model.Where(i => i.Industries.Contains(sector, StringComparer.OrdinalIgnoreCase)).ToList();
+}
 <section class="section" style="padding-top:40px"><div class="container">
     <h1 style="font-size:34px">Investors</h1><p class="muted">Investment ranges are visible to verified startups only; contact details appear only after connection.</p>
     <form method="get" action="/investors" class="match-filter card card-b">
         <div class="field profile-lookup" data-profiles="investors"><label for="investor-query">Find investors</label><input id="investor-query" class="input" type="search" name="q" value="@Context.Request.Query["q"]" maxlength="100" placeholder="Investor name or firm" autocomplete="off" /></div>
+        @if (sector.Length > 0) { <input type="hidden" name="industry" value="@sector" /> }
         <button class="btn btn-dark">Search</button>
+        @if (sector.Length > 0) { <a class="btn btn-ghost" asp-action="Investors" asp-route-q="@query">Clear industry</a> }
     </form>
+    <details class="industry-picker card mt16">
+        <summary>Browse by industry <span>@(sector.Length == 0 ? "All industries" : sector)</span></summary>
+        <nav aria-label="Investor industries">
+            <a class="industry-filter-link" asp-action="Investors" asp-route-q="@query" aria-current="@(sector.Length == 0 ? "true" : null)"><span class="chip industry-chip">All industries</span></a>
+            <partial name="_IndustryOptions" model="(sector, true)" />
+        </nav>
+    </details>
     @if (Model.Count == 0) { <p class="empty">No investors found. Try a different name or firm.</p> }
+    else if (matches.Count == 0) { <p class="empty">No investors in these results list @sector as an interest.</p> }
+    @if (Model.Count == 200) { <p class="small muted mt16">Industry filters apply to the first 200 search results. Enter a name or firm to narrow the list.</p> }
     <div class="grid g3 mt16">
-        @foreach (var i in Model)
+        @foreach (var i in matches)
         {
             <article class="card mk-card card-b">
                 <div class="row" style="flex-wrap:nowrap"><partial name="_Avatar" model="(i.Name, i.PhotoUrl, i.ColorIndex, 48)" /><div><h3 class="mb0"><a href="/investors/@i.Id">@i.Name</a></h3><div class="small muted">@i.Affiliation</div></div></div>
-                <div class="row mt16" style="gap:6px"><span class="badge b-ver">✓ Verified Investor</span>@foreach (var x in i.Industries) {<span class="chip">@x</span>}</div>
+                <div class="row mt16" style="gap:6px"><span class="badge b-ver">✓ Verified Investor</span>@foreach (var x in i.Industries) {<a class="industry-filter-link" asp-action="Investors" asp-route-q="@query" asp-route-industry="@x" aria-label="Filter investors by @x"><partial name="_IndustryChip" model="x" /></a>}</div>
                 <p class="small mt16 mb0"><partial name="_ReadMore" model="(i.Bio, 80)" /></p>
                 <div class="small mt8"><strong>Stages:</strong> @string.Join(", ", i.Stages.Select(Ui.Stage))</div>
                 <div class="small mt8">@if (i.TicketMinUsd is not null) {<span><strong>Ticket range:</strong> @Ui.Usd(i.TicketMinUsd) – @Ui.Usd(i.TicketMaxUsd)</span>} else {<span class="muted">🔒 Ticket range visible to verified startups</span>}</div>
