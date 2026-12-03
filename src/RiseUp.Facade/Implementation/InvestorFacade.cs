@@ -7,7 +7,7 @@ using RiseUp.Framework.Results;
 namespace RiseUp.Facade.Investors;
 
 public sealed class InvestorFacade(IInvestorRepository investors, IStartupRepository startups, IUserAccountRepository accounts,
-    IConnectionRepository connections, IUnitOfWork uow, IProfileRepository profiles, RiseUp.Framework.Time.IClock clock) : IInvestorFacade
+    IConnectionRepository connections, IPitchRepository pitches, IUnitOfWork uow, IProfileRepository profiles, RiseUp.Framework.Time.IClock clock) : IInvestorFacade
 {
     /// <summary>FR-039/040: ticket ranges only for verified startups (or the investor themself).</summary>
     private async Task<bool> CanSeeRangeAsync(Actor actor, int investorId, CancellationToken ct)
@@ -33,16 +33,88 @@ public sealed class InvestorFacade(IInvestorRepository investors, IStartupReposi
         var i = await investors.GetWithClaimsAsync(id, ct);
         var self = actor.IsInvestor && actor.InvestorId == id;
         if (i is null || i.IsDeleted || i.IsSuspended || (!self && !i.IsActiveVerifiedAt(clock.UtcNow))) return Guard.NotFound("Investor");
-        var connected = actor.IsFounder && actor.StartupId is int sid && await connections.GetConnectionAsync(sid, id, ct) is not null;
+        var connection = actor.IsFounder && actor.StartupId is int sid ? await connections.GetConnectionAsync(sid, id, ct) : null;
+        var connected = connection is not null;
         var account = connected || self ? await accounts.GetByIdAsync(i.AccountId, ct) : null;
         var canPitch = actor.IsFounder && actor.StartupId is int s2 && !connected && i.ReceivePitches && (await startups.GetByIdAsync(s2, ct))?.IsActiveVerifiedAt(clock.UtcNow) == true
-                       && await connections.GetPendingForPairAsync(s2, id, ct) is null;
+                       && await connections.GetPendingForPairAsync(s2, id, ct) is null
+                       && await connections.GetBlockAsync(s2, id, ct) is null
+                       && await connections.GetActiveCooldownAsync(s2, id, RequestType.Pitch, clock.UtcNow, ct) is null;
         var prof = await profiles.GetForAccountAsync(i.AccountId, ct);
         var card = ToCard(i, await CanSeeRangeAsync(actor, id, ct)) with { PhotoUrl = prof?.PhotoMediaId is null ? null : UrlRewrite.Media(prof.PhotoMediaId), LogoUrl = prof?.LogoMediaId is int logo ? UrlRewrite.Media(logo) : null, CoverUrl = prof?.CoverMediaId is null ? null : UrlRewrite.Media(prof.CoverMediaId), Headline = string.IsNullOrWhiteSpace(prof?.Headline) ? null : prof!.Headline };
         return Result.Success(new InvestorDetailDto(card,
             i.Claims.Select(c => (c.StartupName, c.Year, c.Round, c.IsConfirmed)).ToList(),
             account?.Email, account?.Phone, self, connected, canPitch,
-            i.VerificationStatus == VerificationStatus.Verified && !i.IsActiveVerifiedAt(clock.UtcNow) ? VerificationStatus.Expired : i.VerificationStatus));
+            i.VerificationStatus == VerificationStatus.Verified && !i.IsActiveVerifiedAt(clock.UtcNow) ? VerificationStatus.Expired : i.VerificationStatus, connection?.ConversationId));
+    }
+
+    public async Task<Result<InvestorProfilePageDto>> GetProfilePageAsync(Actor actor, int id, CancellationToken ct)
+    {
+        var detail = await GetDetailAsync(actor, id, ct);
+        if (detail.IsFailure) return detail.Error;
+        var card = detail.Value!.Card;
+        StartupFitDto? fit = null;
+        InvestorRequestDto? request = null;
+        if (actor.IsFounder && actor.StartupId is int sid)
+        {
+            var startup = await startups.GetByIdAsync(sid, ct);
+            if (startup is not null)
+                fit = new(startup.Name, startup.Industry, startup.Stage,
+                    card.Industries.Contains(startup.Industry, StringComparer.OrdinalIgnoreCase), card.Stages.Contains(startup.Stage),
+                    card.TicketMaxBdt > 0 && startup.FundingGoalBdt > 0 ? startup.FundingGoalBdt : null);
+            var latest = await connections.GetLatestForPairAsync(sid, id, ct);
+            if (latest is not null)
+            {
+                var status = latest.Status == RequestStatus.Pending && latest.ExpiresAtUtc <= clock.UtcNow ? RequestStatus.Expired : latest.Status;
+                var opened = latest.Type == RequestType.Pitch ? (await pitches.GetEngagementAsync(latest.Id, ct))?.OpenedAtUtc : null;
+                var unanswered = 0;
+                var needsInfo = false;
+                if (latest.Type == RequestType.Pitch && status == RequestStatus.Pending)
+                {
+                    unanswered = (await pitches.CountQuestionsAsync([latest.Id], ct)).GetValueOrDefault(latest.Id).Unanswered;
+                    needsInfo = (await pitches.ListPitchesAwaitingInfoAsync([latest.Id], ct)).Count > 0;
+                }
+                request = new(latest.Id, latest.Type, status, latest.SentAtUtc, latest.ExpiresAtUtc, opened, unanswered, needsInfo);
+            }
+        }
+        var now = clock.UtcNow;
+        var activity = await connections.GetPitchActivityAsync(id, now.AddDays(-180), now, ct);
+        var related = (await investors.ListActiveVerifiedAsync(500, ct)).Where(i => i.Id != id)
+            .Select(i => new { Investor = i, Sectors = i.Industries.Intersect(card.Industries, StringComparer.OrdinalIgnoreCase).ToArray(),
+                Stages = i.Stages.Intersect(card.Stages).ToArray() })
+            .Where(x => x.Sectors.Length + x.Stages.Length > 0)
+            .OrderByDescending(x => x.Sectors.Length).ThenByDescending(x => x.Stages.Length)
+            .ThenBy(x => x.Investor.DisplayName).ThenBy(x => x.Investor.Id).Take(3).ToList();
+        var photos = await profiles.PhotoIdsForAccountsAsync(related.Select(x => x.Investor.AccountId).ToArray(), ct);
+        var similar = related.Select(x => new RelatedInvestorDto(x.Investor.Id, x.Investor.DisplayName, x.Investor.Affiliation,
+            photos.TryGetValue(x.Investor.AccountId, out var photo) ? UrlRewrite.Media(photo) : null,
+            x.Investor.ColorIndex, x.Sectors, x.Stages)).ToList();
+        return Result.Success(new InvestorProfilePageDto(detail.Value, activity, fit, request, similar));
+    }
+
+    public async Task<Result> UpdatePreferencesAsync(Actor actor, InvestmentPreferences preferences, CancellationToken ct)
+    {
+        if (!actor.IsInvestor || actor.InvestorId is not int id) return Result.Failure(Guard.Forbidden());
+        var investor = await investors.GetByIdAsync(id, ct);
+        if (investor is null || investor.IsDeleted || investor.IsSuspended) return Result.Failure(Guard.NotFound("Investor"));
+        var sectors = string.Join(",", (preferences.Sectors ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase));
+        var stages = preferences.Stages ?? [];
+        var thesis = preferences.Thesis?.Trim() ?? "";
+        if (thesis.Length > 1000 || sectors.Length > 400 || stages.Any(s => !Enum.IsDefined(s)))
+            return Result.Failure(ErrorCodes.Validation, "Review the thesis, sectors and stages.");
+        var min = preferences.MinimumBdt ?? 0;
+        var max = preferences.MaximumBdt ?? 0;
+        if (min < 0 || max < min || max > 9_999_999_999_999_999.99m
+            || decimal.Round(min, 2) != min || decimal.Round(max, 2) != max)
+            return Result.Failure(ErrorCodes.Validation, "Enter a valid BDT range with up to two decimal places. The maximum must cover the minimum.");
+        investor.Bio = thesis;
+        investor.PreferredIndustries = sectors;
+        investor.PreferredStages = string.Join(",", stages.Distinct().Order());
+        investor.TicketMinBdt = min;
+        investor.TicketMaxBdt = max;
+        await uow.SaveChangesAsync(ct);
+        return Result.Success("Investment preferences saved.");
     }
 
     /// <summary>FR-068/069: OFF blocks new pitches only; pending pitches and chats are unaffected.</summary>
