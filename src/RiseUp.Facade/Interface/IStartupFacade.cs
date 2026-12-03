@@ -15,6 +15,7 @@ namespace RiseUp.Facade.Startups;
 public interface IStartupFacade
 {
     Task<PagedResult<StartupCardDto>> SearchAsync(Actor actor, SearchStartupsRequest request, CancellationToken ct = default);
+    Task<IReadOnlyList<TrendingStartupDto>> TrendingAsync(CancellationToken ct = default);
     Task<Result<StartupDetailDto>> GetDetailAsync(Actor actor, int id, string viewerKey, CancellationToken ct = default);
     Task<Result> UpdateProfileAsync(Actor actor, UpdateStartupRequest request, CancellationToken ct = default);
     Task<Result> SuspendAsync(Actor moderator, int startupId, string reason, CancellationToken ct = default);

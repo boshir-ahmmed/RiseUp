@@ -1,0 +1,19 @@
+@model FeedViewModel
+@if (Model.Recommended is { Items.Count: > 0 } matches)
+{
+    var founder = CurrentActor.From(User).IsFounder;
+    <section class="card feed-feature">
+        <header><h2>@(founder ? "Investors who fit your startup" : "Startups that fit your preferences")</h2><a href="/discover">See all</a></header>
+        <div class="feed-matches">
+            @foreach (var m in matches.Items)
+            {
+                <a class="feed-match" href="/@(founder ? "investors" : "startups")/@m.Id">
+                    @if (founder) { <partial name="_Avatar" model="(m.Name, m.PhotoUrl, m.ColorIndex, 40)" /> }
+                    else { <partial name="_Brand" model="(m.Name, m.ColorIndex, string.Empty, m.PhotoUrl)" /> }
+                    <strong>@m.Name</strong><small>@m.Subtitle</small>
+                    <span class="fit-score">@m.Score% match</span>
+                </a>
+            }
+        </div>
+    </section>
+}

@@ -11,6 +11,11 @@
                 <span class="pk-dur">@(Model.Teaser.Seconds / 60):@((Model.Teaser.Seconds % 60).ToString("00")) teaser</span>
             }
         </div>
+    </header>
+    <div class="pk-media">
+        <video src="@Model.Teaser.Url" poster="@Model.Teaser.PosterUrl" muted controls playsinline preload="none" data-feedvideo aria-label="@Model.Name teaser"></video>
+    </div>
+    <div class="pk-b">
         <div class="row pk-identity">
             <partial name="_Brand" model="(Model.Name, Model.ColorIndex, string.Empty, Model.LogoUrl)" />
             <div>
@@ -18,11 +23,6 @@
                 <p class="small muted">@Model.Tagline</p>
             </div>
         </div>
-    </header>
-    <div class="pk-media">
-        <video src="@Model.Teaser.Url" poster="@Model.Teaser.PosterUrl" muted controls playsinline preload="none" data-feedvideo aria-label="@Model.Name teaser"></video>
-    </div>
-    <div class="pk-b">
         <div class="row pk-meta">
             <partial name="_IndustryChip" model="Model.Industry" /><span class="chip">@Ui.Stage(Model.Stage)</span><span class="chip">@Model.Location</span>
             @if (Model.Demo is not null)

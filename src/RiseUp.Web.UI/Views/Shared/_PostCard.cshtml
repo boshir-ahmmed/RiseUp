@@ -17,35 +17,32 @@
     <header class="pc-h">
         <a href="/startups/@Model.StartupId" aria-label="@Model.StartupName profile"><partial name="_Brand" model="(Model.StartupName, Model.ColorIndex, string.Empty, Model.LogoUrl)" /></a>
         <div class="pc-author">
-            <div class="row pc-byline"><a href="/startups/@Model.StartupId" class="ig-name">@Model.StartupName</a>@if (Model.StartupVerified) {<span class="vtick" title="Verified Startup — identity and ownership checked, not an investment endorsement">✓</span>}<span class="tiny muted">· @Ui.Stage(Model.StartupStage)</span></div>
-            <div class="tiny muted ell">@Model.StartupTagline</div>
-            <div class="tiny muted">@if (Model.IsPromoted) {<span class="promo-l">Promoted</span><text> · </text>}@Ui.Ago(Model.PublishedAtUtc) · @Model.StartupLocation</div>
+            <div class="row pc-byline"><a href="/startups/@Model.StartupId" class="ig-name">@Model.StartupName</a>@if (Model.StartupVerified) { <span class="vtick" title="Verified startup">✓</span> }</div>
+            <div class="tiny muted">@Model.StartupIndustry · @Ui.Stage(Model.StartupStage) · @Model.StartupLocation · @Ui.Ago(Model.PublishedAtUtc)</div>
         </div>
-        <span class="catc @categoryClass">@Model.Category</span>
+        @if (Model.IsPromoted) { <span class="promo-l">Promoted</span> }
     </header>
-    <div class="@(hasMedia ? "ig-media" : "pc-text pc-text-only") @(hasMedia && Model.Category == PostCategory.Reel ? "portrait-frame" : "")" data-dbl="@Model.Id">
-        @if (Model.VideoUrl is not null)
-        {
-            <video src="@Model.VideoUrl" poster="@Model.PosterUrl" class="ig-img" controls muted playsinline preload="none" data-feedvideo aria-label="@Model.Title"></video>
-            @if (Model.VideoSeconds is int secs) {<span class="vd" aria-hidden="true">@(secs / 60):@((secs % 60).ToString("00"))</span>}
-        }
-        else if (Model.PosterUrl is not null)
-        {
-            <img class="ig-img" src="@Model.PosterUrl" alt="@Model.Title" loading="lazy" />
-        }
-        else
-        {
-            <h3 class="pc-title" id="pt-@Model.Id"><a href="/posts/@Model.Id">@Model.Title</a></h3>
-        }
-        <div class="ig-burst" data-burst="@Model.Id" aria-hidden="true">♥</div>
-    </div>
-    <div class="pc-text">
-        @if (hasMedia)
-        {
-            <h3 class="pc-title" id="pt-@Model.Id"><a href="/posts/@Model.Id">@Model.Title</a></h3>
-        }
+    <div class="pc-text" data-dbl="@(hasMedia ? null : Model.Id)">
+        <span class="catc @categoryClass">@Model.Category</span>
+        <h2 class="pc-title" id="pt-@Model.Id"><a href="/posts/@Model.Id">@Model.Title</a></h2>
         <div class="small pc-body"><partial name="_ReadMore" model="(Model.Body, 190)" /></div>
+        @if (!hasMedia) { <div class="ig-burst" data-burst="@Model.Id" aria-hidden="true">♥</div> }
     </div>
+    @if (hasMedia)
+    {
+        <div class="ig-media @(Model.Category == PostCategory.Reel ? "portrait-frame" : "")" data-dbl="@Model.Id">
+            @if (Model.VideoUrl is not null)
+            {
+                <video src="@Model.VideoUrl" poster="@Model.PosterUrl" class="ig-img" controls muted playsinline preload="none" data-feedvideo aria-label="@Model.Title"></video>
+                @if (Model.VideoSeconds is int secs) {<span class="vd" aria-hidden="true">@(secs / 60):@((secs % 60).ToString("00"))</span>}
+            }
+            else if (Model.PosterUrl is not null)
+            {
+                <img class="ig-img" src="@Model.PosterUrl" alt="@Model.Title" loading="lazy" />
+            }
+            <div class="ig-burst" data-burst="@Model.Id" aria-hidden="true">♥</div>
+        </div>
+    }
     <div class="pc-stats"><span><span class="hb" aria-hidden="true">♥</span> Likes <span data-likes="@Model.Id">@Model.Likes</span></span><span><a href="/posts/@Model.Id#comments">@Model.Comments comment@(Model.Comments == 1 ? "" : "s")</a> · @Model.Shares shares · @Model.Views.ToString("N0") views</span></div>
     <div class="pc-acts">
         <button type="button" class="@(Model.LikedByMe ? "on" : "")" data-like="@Model.Id" data-can="@(canInteract ? "1" : "0")" aria-pressed="@(Model.LikedByMe ? "true" : "false")" aria-label="Like"><svg width="20" height="20" viewBox="0 0 24 24" fill="@(Model.LikedByMe ? "#E11D48" : "none")" stroke="@(Model.LikedByMe ? "#E11D48" : "currentColor")" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5S3.5 15.4 3.5 9.3A4.6 4.6 0 0 1 12 6.6a4.6 4.6 0 0 1 8.5 2.7c0 6.1-8.5 11.2-8.5 11.2z"/></svg><span>Like</span></button>

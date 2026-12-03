@@ -21,12 +21,18 @@ public sealed class HomeController(IPostFacade posts, IStartupFacade startups, I
         var actor = Actor;
         if (tab == "reels") return Redirect("/reels");
         if (tab == "saved" && !(actor.IsFounder || actor.IsInvestor)) tab = "foryou";
-        var feed = await posts.GetFeedAsync(actor, tab, category, take, ct);
-        var stories = await startups.SearchAsync(actor, new SearchStartupsRequest(null, null, null, null, "views", 1, 12), ct);
-        var recommended = actor.IsInvestor ? await matching.RecommendStartupsForInvestorAsync(actor, 5, ct) : null;
-        return View(new FeedViewModel(feed, stories.Items.Where(s => s.Status == VerificationStatus.Verified).ToList(),
-            (await investors.ListAsync(actor, ct)).Take(4).ToList(), recommended, tab, category, take, await packages.ListSpotlightAsync(actor, 6, ct),
-            actor.StartupId, actor.IsFounder && stories.Items.Any(s => s.Id == actor.StartupId)));
+        if (tab is not ("foryou" or "latest" or "saved" or "pitches")) tab = "foryou";
+        take = Math.Clamp(take, 1, 50);
+        var mixed = tab == "foryou" && category is null;
+        var feed = tab == "pitches" ? [] : await posts.GetFeedAsync(actor, tab, category, take, ct);
+        MatchList? matches = null;
+        if (mixed && actor.IsFounder) matches = await matching.RecommendInvestorsForStartupAsync(actor, 3, ct);
+        if (mixed && actor.IsInvestor) matches = await matching.RecommendStartupsForInvestorAsync(actor, 3, ct);
+
+        return View(new FeedViewModel(feed, await startups.TrendingAsync(ct),
+            await investors.SearchAsync(actor, null, 4, ct), matches, tab, category, take,
+            mixed || tab == "pitches" ? await packages.ListSpotlightAsync(actor, tab == "pitches" ? 30 : 3, ct) : [],
+            mixed ? await posts.GetFeedAsync(actor, "foryou", PostCategory.Reel, 3, ct) : []));
     }
 
     [HttpGet("/about")] public IActionResult About() => View();

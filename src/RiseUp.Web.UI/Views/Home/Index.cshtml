@@ -7,10 +7,9 @@
     var canInteract = actor.IsFounder || actor.IsInvestor;   // re-checked server-side on every action
     ViewData["CanInteract"] = canInteract;
     var catQ = Model.Category is null ? "" : "&category=" + Model.Category;
-    IReadOnlyList<SpotlightDto> spots = Model.Tab == "saved" ? Array.Empty<SpotlightDto>() : Model.Spotlight;
-}
-@functions {
-    static readonly int[] SpotlightAfter = [0, 3, 6];
+    var mixed = Model.Tab == "foryou" && Model.Category is null;
+    var hiring = Model.Category == PostCategory.Hiring;
+    var weekly = Model.Trending.Any(s => s.RecentViews > 0);
 }
 @if (!actor.IsAuthenticated)
 {
@@ -24,13 +23,13 @@
                 <span class="intro-profile"><span><strong>@spotlight.Name</strong><span>Watch the startup teaser · @Ui.Stage(spotlight.Stage)</span></span><span aria-hidden="true">▶</span></span>
             </a>
         }
-        else if (Model.Stories.FirstOrDefault() is { } featured)
+        else if (Model.Trending.FirstOrDefault() is { } featured)
         {
-            <a class="intro-profile" href="/startups/@featured.Id"><partial name="_Brand" model="(featured.Name, featured.ColorIndex, string.Empty, featured.LogoUrl)" /><span><strong>@featured.Name</strong><span>@featured.Industry · @Ui.Stage(featured.Stage)</span></span><span aria-hidden="true">→</span></a>
+            <a class="intro-profile" href="/startups/@featured.Id"><partial name="_Brand" model="(featured.Name, featured.ColorIndex, string.Empty, featured.LogoUrl)" /><span><strong>@featured.Name</strong><span>@featured.Industry · @featured.Location</span></span><span aria-hidden="true">→</span></a>
         }
     </div></header>
 }
-<div class="@(actor.IsAuthenticated ? "feed-wrap in-app" : "container feed-wrap pub3")">
+<div class="home-feed @(actor.IsAuthenticated ? "feed-wrap in-app" : "container feed-wrap pub3")">
     @if (!actor.IsAuthenticated)
     {
         <aside class="feed-left" aria-label="Explore">
@@ -38,84 +37,103 @@
         </aside>
     }
     <div class="feed-stream">
+        @if (actor.IsAuthenticated) { <h1 class="sr">Home feed</h1> }
         @if (actor.IsFounder)
         {
-            <div class="card comp"><div class="comp-top"><a href="/me" aria-label="Your profile" class="comp-avatar">@await Component.InvokeAsync("Shell", new { part = "Avatar" })</a><a class="comp-fake" href="/my-posts">@(Model.CanPost ? "Share an update from your startup…" : "Posting unlocks after verification")</a></div>
-                <div class="comp-acts"><a href="/my-posts" class="comp-photo" aria-label="Photo"><partial name="_Icon" model='"cam"' /><span>Photo</span></a><a href="/my-posts?tab=reels" class="comp-reel" aria-label="Create reel"><partial name="_Icon" model='"vid"' /><span>Reel</span></a><a href="/my-posts" class="comp-milestone" aria-label="Milestone"><partial name="_Icon" model='"flag"' /><span>Milestone</span></a><a href="/pitches" class="comp-pitch" aria-label="Pitch"><partial name="_Icon" model='"pitch"' /><span>Pitch</span></a></div></div>
+            <section class="card feed-compose" aria-label="Create a post">
+                <a href="/me" aria-label="Your profile">@await Component.InvokeAsync("Shell", new { part = "Avatar" })</a>
+                <a class="compose-prompt" href="/my-posts#compose-heading">Share a milestone with investors…</a>
+                <a class="compose-tool" href="/my-posts?tab=reels#compose-heading" aria-label="Create a reel" title="Create a reel"><partial name="_Icon" model='"vid"' /></a>
+                <a class="compose-tool compose-pitch" href="/pitches" aria-label="Open Pitch Studio" title="Open Pitch Studio"><partial name="_Icon" model='"pitch"' /></a>
+            </section>
         }
-        @if (Model.Stories.Count > 0)
-        {
-            <nav class="stories" aria-label="Verified startups">
-                @foreach (var s in Model.Stories)
-                {
-                    <a class="story" href="/startups/@s.Id"><span class="ring"><partial name="_Brand" model="(s.Name, s.ColorIndex, string.Empty, s.LogoUrl)" /></span><span class="tiny">@s.Name</span></a>
-                }
+        <div class="feed-toolbar">
+            <nav class="feed-filters" aria-label="Feed filters">
+                <a href="/" aria-current="@(Model.Tab == "foryou" ? "page" : null)">For you</a>
+                <a href="/?tab=latest" aria-current="@(Model.Tab == "latest" && !hiring ? "page" : null)">Latest</a>
+                <a href="/reels">Reels</a>
+                <a href="/?tab=latest&amp;category=Hiring" aria-current="@(hiring && Model.Tab == "latest" ? "page" : null)">Hiring</a>
+                <a href="/?tab=pitches" aria-current="@(Model.Tab == "pitches" ? "page" : null)">Pitches</a>
+                @if (canInteract) { <a href="/?tab=saved" aria-current="@(Model.Tab == "saved" ? "page" : null)">Saved</a> }
             </nav>
-        }
-        @if (canInteract)
+            @if (Model.Tab != "pitches")
+            {
+                <form method="get" action="/" class="feed-category-form">
+                    <input type="hidden" name="tab" value="@Model.Tab" />
+                    <label class="sr" for="feed-category">Filter by category</label>
+                    <select class="input" id="feed-category" name="category" data-autosubmit>
+                        <option value="">All categories</option>
+                        @foreach (var c in Enum.GetValues<PostCategory>()) { <option value="@c" selected="@(Model.Category == c)">@c</option> }
+                    </select>
+                    <noscript><button class="btn btn-outline">Apply</button></noscript>
+                </form>
+            }
+            <a class="feed-compact-directory" href="/startups">Browse startups →</a>
+        </div>
+        @if (Model.Tab == "pitches")
         {
-            <a class="feed-directory-link small" href="/startups">Browse all startups <span aria-hidden="true">→</span></a>
+            @foreach (var pitch in Model.Spotlight) { <partial name="_Spotlight" model="pitch" /> }
+            @if (Model.Spotlight.Count == 0) { <p class="card empty">No public pitch teasers yet.</p> }
         }
-        <form class="feed-tabs" method="get" action="/" aria-label="Filter feed">
-            <a class="pill @(Model.Tab is not ("latest" or "saved") ? "on" : "")" aria-current="@(Model.Tab is not ("latest" or "saved") ? "page" : null)" href="/?tab=foryou@catQ">For you</a>
-            <a class="pill @(Model.Tab == "latest" ? "on" : "")" aria-current="@(Model.Tab == "latest" ? "page" : null)" href="/?tab=latest@catQ">Latest</a>
-            <a class="pill" href="/reels">Reels</a>
-            @if (canInteract) { <a class="pill @(Model.Tab == "saved" ? "on" : "")" aria-current="@(Model.Tab == "saved" ? "page" : null)" href="/?tab=saved">Saved</a> }
-            <input type="hidden" name="tab" value="@Model.Tab" />
-            <label class="sr" for="category">Category</label>
-            <select id="category" name="category" class="input feed-category" data-autosubmit>
-                <option value="">All categories</option>
-                @foreach (var c in Enum.GetValues<PostCategory>()) { <option value="@c" selected="@(Model.Category == c)">@c</option> }
-            </select>
-            <noscript><button class="btn btn-dark btn-sm">Filter</button></noscript>
-        </form>
-        @if (actor.IsInvestor && Model.Tab == "foryou") { <p class="tiny muted" style="margin:-6px 0 12px">Promoted posts appear first. Your preferences, post activity and recency help determine the order.</p> }
-        @if (Model.Posts.Count == 0)
+        else
         {
-            <div class="card"><div class="empty"><div class="ic">◌</div><div style="font-weight:650;color:var(--ink)">@(Model.Tab == "saved" ? "No saved posts yet" : "No posts in this category yet")</div><div class="small muted">@(Model.Tab == "saved" ? "Tap Save on any post to keep it here." : "Try another category.")</div></div></div>
-        }
-        @{ var si = 0; }
-        @for (var i = 0; i < Model.Posts.Count; i++)
-        {
-            <partial name="_PostCard" model="Model.Posts[i]" view-data="ViewData" />
-            if (SpotlightAfter.Contains(i) && si < spots.Count) { <partial name="_Spotlight" model="spots[si++]" /> }
-        }
-        @if (Model.Posts.Count >= Model.Take)
-        {
-            <a class="btn btn-outline" style="width:100%" href="/?tab=@Model.Tab&take=@(Model.Take + 10)@catQ">Load more posts</a>
-        }
-        else if (Model.Posts.Count > 0)
-        {
-            <p class="small muted" style="text-align:center">✓ You're all caught up</p>
+            @if (Model.Posts.Count == 0)
+            {
+                <div class="card empty"><h2>@(Model.Tab == "saved" ? "No saved posts here yet" : "No posts here yet")</h2>
+                    <p>@(Model.Tab == "saved" ? "Use Save on a post to find it here." : "Try another category or browse the full feed.")</p><a href="/">Back to For you</a></div>
+            }
+            @for (var i = 0; i < Model.Posts.Count; i++)
+            {
+                <partial name="_PostCard" model="Model.Posts[i]" view-data="ViewData" />
+                @if (mixed && i % 4 == 0 && i / 4 < Model.Spotlight.Count) { <partial name="_Spotlight" model="Model.Spotlight[i / 4]" /> }
+                @if (mixed && i == Math.Min(1, Model.Posts.Count - 1)) { <partial name="_FeedReels" model="Model.Reels" /> }
+                @if (mixed && i == Math.Min(2, Model.Posts.Count - 1)) { <partial name="_FeedMatches" model="Model" /> }
+            }
+            @if (mixed && Model.Posts.Count == 0)
+            {
+                @if (Model.Spotlight.FirstOrDefault() is { } pitch) { <partial name="_Spotlight" model="pitch" /> }
+                <partial name="_FeedMatches" model="Model" />
+            }
+            @if (Model.Posts.Count >= Model.Take && Model.Take < 50)
+            {
+                <a class="btn btn-outline feed-more" href="/?tab=@Model.Tab&amp;take=@(Math.Min(50, Model.Take + 10))@catQ">Load more posts</a>
+            }
+            else if (Model.Posts.Count > 0)
+            {
+                <p class="feed-end">@(Model.Posts.Count == 50 ? "Showing 50 posts" : "You’re all caught up")</p>
+            }
         }
     </div>
-    <aside class="feed-side" aria-label="Suggestions">
-
-        @if (Model.Spotlight.Count > 0)
-        {
-            <div class="card side-card @(actor.IsAuthenticated ? "" : "mt16")"><div class="row between"><h4 class="mb0">🔥 Startup teasers</h4><a class="tiny" href="/reels">See all</a></div>
-                @foreach (var s in Model.Spotlight.Take(4))
-                {
-                    <a class="tp" href="/reels#s-@s.StartupId"><span class="tp-th">@if (s.Teaser.PosterUrl is not null) {<img src="@s.Teaser.PosterUrl" alt="" loading="lazy" />}<span>▶</span></span><span style="min-width:0;text-align:left"><strong class="small ell" style="display:block">@s.Name</strong><span class="tiny muted ell" style="display:block">@s.Industry · @Ui.Stage(s.Stage)</span></span></a>
-                }
-            </div>
-        }
-        <div class="card side-card mt16">
-            <div class="row between"><h4 class="mb0">@(Model.Recommended is null ? "Popular startups" : "Recommended for you")</h4>@if (Model.Recommended is not null) {<span class="badge @(Model.Recommended.UsedFallback ? "b-warn" : "b-ver")">@Model.Recommended.Engine</span>}</div>
-            @foreach (var s in (Model.Recommended?.Items.Select(i => (i.Id, i.Name, i.Subtitle, i.ColorIndex, i.PhotoUrl)) ?? Model.Stories.Take(4).Select(s => (s.Id, s.Name, s.Industry + " · " + Ui.Stage(s.Stage), s.ColorIndex, s.LogoUrl))).Take(4))
+    <aside class="feed-side feed-discovery" aria-label="Discover on RiseUp">
+        <section class="card feed-panel">
+            <h2>@(weekly ? "Trending this week" : "Popular startups")</h2>
+            <ol class="feed-ranking">
+            @foreach (var s in Model.Trending.Where(s => !weekly || s.RecentViews > 0))
             {
-                <div class="sugg"><partial name="_Brand" model="(s.Name, s.ColorIndex, string.Empty, s.Item5)" /><div style="flex:1;min-width:0"><a href="/startups/@s.Id" class="small" style="font-weight:650;color:var(--ink)">@s.Name</a><div class="tiny muted ell">@s.Item3</div></div><a class="btn btn-outline btn-sm" href="/startups/@s.Id">View</a></div>
+                var views = weekly ? s.RecentViews : s.TotalViews;
+                <li><a href="/startups/@s.Id">
+                    <partial name="_Brand" model="(s.Name, s.ColorIndex, string.Empty, s.LogoUrl)" />
+                    <span class="feed-person"><strong>@s.Name</strong><small>@s.Industry · @s.Location</small></span>
+                    <span class="feed-count">@views.ToString("N0")<small>@(views == 1 ? "view" : "views")</small></span>
+                </a></li>
             }
-            <a class="small" href="/startups">See all startups →</a>
-        </div>
-        <div class="card side-card mt16"><h4>Verified investors</h4>
-            @foreach (var i in Model.Investors)
+            </ol>
+            @if (Model.Trending.Count == 0) { <p class="small muted">No verified startups yet.</p> }
+            <a class="feed-panel-link" href="/startups">Browse all startups <span aria-hidden="true">→</span></a>
+        </section>
+        <section class="card feed-panel">
+            <h2>Verified investors</h2>
+            @foreach (var investor in Model.Investors)
             {
-                <div class="sugg"><partial name="_Avatar" model="(i.Name, i.PhotoUrl, i.ColorIndex, 36)" /><div style="flex:1;min-width:0"><a href="/investors/@i.Id" class="small" style="font-weight:650;color:var(--ink)">@i.Name</a><div class="tiny muted ell">@i.Affiliation</div></div><a class="btn btn-outline btn-sm" href="/investors/@i.Id">View</a></div>
+                <a class="feed-investor" href="/investors/@investor.Id">
+                    <partial name="_Avatar" model="(investor.Name, investor.PhotoUrl, investor.ColorIndex, 36)" />
+                    <span class="feed-person"><strong>@investor.Name</strong><small>@investor.Affiliation</small></span><span class="feed-view">View</span>
+                </a>
             }
-            <a class="small" href="/investors">See all investors →</a>
-        </div>
-        <p class="tiny muted mt16">RiseUp is not an investment adviser or broker. Posts are founder-published and pass an automated safety check. <a href="/about">About</a> · <a href="/legal/terms">Terms</a> · <a href="/legal/privacy">Privacy</a></p>
+            @if (Model.Investors.Count == 0) { <p class="small muted">No verified investors yet.</p> }
+            <a class="feed-panel-link" href="/investors">Browse all investors <span aria-hidden="true">→</span></a>
+        </section>
+        <p class="tiny muted mt16">RiseUp is not an investment adviser or broker. <a href="/about">About</a> · <a href="/legal/terms">Terms</a> · <a href="/legal/privacy">Privacy</a></p>
     </aside>
 </div>
 @section Scripts { <script src="~/js/pages/studio.js" type="module" asp-append-version="true"></script> }
