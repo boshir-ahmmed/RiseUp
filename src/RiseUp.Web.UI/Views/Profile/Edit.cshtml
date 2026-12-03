@@ -64,7 +64,7 @@
             </form>
             @if (Model.PendingName is not null) { <form method="post" action="/me/name/cancel" asp-antiforgery="true"><button class="btn btn-ghost btn-sm">Cancel name-change request</button></form> }
             @if (Model.StartupId is not null && !Model.IsTeamMember) { <div class="card card-b row between"><div><strong>Startup profile</strong><div class="small muted">Logo, cover, tagline, description and metrics live on the startup profile.</div></div><a class="btn btn-outline" href="/settings">Edit startup profile</a></div> }
-            @if (Model.InvestorId is not null) { <div class="card card-b row between"><div><strong>Investment preferences</strong><div class="small muted">Receive Pitches and verification.</div></div><a class="btn btn-outline" href="/settings">Open preferences</a></div> }
+            @if (Model.InvestorId is not null) { <div class="card card-b row between"><div><strong>Investment preferences</strong><div class="small muted">Investment thesis, sectors, stages and BDT ticket range.</div></div><a class="btn btn-outline" href="/settings#investment-preferences">Open preferences</a></div> }
         }
     </div>
     <div class="stack" style="position:sticky;top:80px">

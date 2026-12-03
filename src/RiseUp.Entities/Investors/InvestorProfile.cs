@@ -2,6 +2,8 @@ using RiseUp.Entities.Common;
 
 namespace RiseUp.Entities.Investors;
 
+public sealed record PitchActivity(int Closed, int Decisions, double? MedianDays);
+
 public class InvestorProfile : BaseEntity, IConcurrencyAware
 {
     public int AccountId { get; set; }

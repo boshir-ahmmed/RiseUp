@@ -408,6 +408,14 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
         return RedirectToAction(nameof(Settings));
     }
 
+    [Authorize(Policy = Policies.Investor), HttpPost("/settings/investment-preferences")]
+    public async Task<IActionResult> InvestmentPreferences(InvestmentPreferences preferences, CancellationToken ct)
+    {
+        Flash(ModelState.IsValid ? await investors.UpdatePreferencesAsync(Actor, preferences, ct)
+            : Result.Failure(ErrorCodes.Validation, "Review your investment preferences and BDT amounts."));
+        return Redirect("/settings#investment-preferences");
+    }
+
     [Authorize(Policy = Policies.Investor), HttpPost("/settings/receive-pitches")]
     public async Task<IActionResult> ReceivePitches(bool receive, CancellationToken ct) => Back(await investors.SetReceivePitchesAsync(Actor, receive, ct), nameof(Settings));
 

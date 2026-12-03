@@ -10,6 +10,7 @@ using RiseUp.Facade.ConnectionRequests;
 using RiseUp.Facade.Conversations;
 using RiseUp.Facade.Identity;
 using RiseUp.Facade.Moderation;
+using RiseUp.Facade.Investors;
 using RiseUp.Facade.Notifications;
 using RiseUp.Facade.Payments;
 using RiseUp.Facade.Posts;
@@ -596,6 +597,32 @@ public class BusinessRuleTests
         Assert.True((await h.Run<IDocumentFacade, Result<(string, string)>>(f => f.AuthorizeDownloadAsync(sadia, docId))).IsSuccess);
         await h.Run<IDocumentFacade, Result>(f => f.RevokeAsync(founder, docId, sadia.InvestorId.Value));
         Assert.Equal(ErrorCodes.ForbiddenDocument, (await h.Run<IDocumentFacade, Result<(string, string)>>(f => f.AuthorizeDownloadAsync(sadia, docId))).Error.Code);
+    }
+
+    [Fact]
+    public async Task InvestorProfileScopesPitchHistoryContactAndFundingToTheViewer()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var investor = await h.Investor();
+        async Task<InvestorProfilePageDto> Profile(Actor actor) =>
+            (await h.Run<IInvestorFacade, Result<InvestorProfilePageDto>>(f => f.GetProfilePageAsync(actor, investor.InvestorId!.Value, default))).Value!;
+
+        var guest = await Profile(Actor.Anonymous);
+        Assert.Null(guest.Fit);
+        Assert.Null(guest.Request);
+        Assert.Null(guest.Detail.ContactEmail);
+        Assert.Null(guest.Detail.Card.TicketMaxBdt);
+        Assert.DoesNotContain(guest.Similar, i => i.Id == investor.InvestorId);
+
+        var connected = await Profile(await h.Founder());
+        Assert.NotNull(connected.Detail.ConversationId);
+        Assert.NotNull(connected.Detail.ContactEmail);
+        var pending = await Profile(await h.SignIn("hello@takaledger.example"));
+        Assert.Equal(RequestStatus.Pending, pending.Request!.Status);
+        Assert.NotEqual(connected.Request!.Id, pending.Request.Id);
+        Assert.NotNull(pending.Detail.Card.TicketMinBdt);
+        Assert.Null(pending.Detail.ContactEmail);
+        Assert.Null((await Profile(await h.PendingFounder())).Fit!.FundingGoalBdt);
     }
 
     [Fact]

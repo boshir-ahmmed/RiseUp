@@ -82,6 +82,16 @@ document.addEventListener('click', async e => {
     if (likeBtn.dataset.can !== '1') return toast('Only signed-in verified founders and investors can like posts.', false);
     await like(likeBtn.dataset.like, likeBtn);
   }
+  if (e.target.closest('[data-copy-profile]')) {
+    const url = location.origin + location.pathname;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast('Profile link copied.');
+    } catch {
+      window.prompt('Copy this profile link', url);
+    }
+    return;
+  }
   const shareBtn = e.target.closest('[data-share]');
   if (shareBtn) {
     if (shareBtn.dataset.can !== '1') return toast('Only verified founders and investors can share posts.', false);

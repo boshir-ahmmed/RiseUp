@@ -17,6 +17,22 @@ namespace RiseUp.DataAccess.Repositories;
 
 public sealed class ConnectionRepository(RiseUpDbContext db) : Repository<ConnectionRequest>(db), IConnectionRepository
 {
+    public Task<ConnectionRequest?> GetLatestForPairAsync(int startupId, int investorId, CancellationToken ct) =>
+        Set.AsNoTracking().Where(r => r.StartupId == startupId && r.InvestorId == investorId)
+            .OrderByDescending(r => r.SentAtUtc).ThenByDescending(r => r.Id).FirstOrDefaultAsync(ct);
+
+    public async Task<PitchActivity> GetPitchActivityAsync(int investorId, DateTime since, DateTime now, CancellationToken ct)
+    {
+        var closed = await Set.AsNoTracking().Where(r => r.InvestorId == investorId && r.Type == RequestType.Pitch
+            && r.SentAtUtc >= since && r.SentAtUtc <= now && (r.Status == RequestStatus.Accepted || r.Status == RequestStatus.Rejected
+            || r.Status == RequestStatus.Expired || (r.Status == RequestStatus.Pending && r.ExpiresAtUtc <= now)))
+            .Select(r => new { r.Status, r.SentAtUtc, r.DecidedAtUtc }).ToListAsync(ct);
+        var decisions = closed.Where(r => r.Status is RequestStatus.Accepted or RequestStatus.Rejected).ToList();
+        var days = decisions.Where(r => r.DecidedAtUtc >= r.SentAtUtc).Select(r => (r.DecidedAtUtc!.Value - r.SentAtUtc).TotalDays).Order().ToArray();
+        double? median = days.Length >= 3 ? (days[(days.Length - 1) / 2] + days[days.Length / 2]) / 2 : null;
+        return new(closed.Count, decisions.Count, median);
+    }
+
     public Task<ConnectionRequest?> GetPendingForPairAsync(int startupId, int investorId, CancellationToken ct = default) =>
         Set.FirstOrDefaultAsync(r => r.StartupId == startupId && r.InvestorId == investorId && r.Status == RequestStatus.Pending, ct);
     public Task<ConnectionRequest?> GetActiveCooldownAsync(int startupId, int investorId, RequestType type, DateTime nowUtc, CancellationToken ct = default) =>

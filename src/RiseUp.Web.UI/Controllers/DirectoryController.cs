@@ -77,7 +77,7 @@ public sealed class DirectoryController(IStartupFacade startups, IInvestorFacade
     [HttpGet("/" + UrlRewrite.InvestorDetail)]
     public async Task<IActionResult> Investor(int id, CancellationToken ct)
     {
-        var result = await investors.GetDetailAsync(Actor, id, ct);
+        var result = await investors.GetProfilePageAsync(Actor, id, ct);
         return result.IsFailure ? NotFound() : View(result.Value);
     }
 

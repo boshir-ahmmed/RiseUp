@@ -1106,3 +1106,78 @@ dialog.crop-dialog::backdrop{background:rgba(15,23,42,.55)}
   .investor-field{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:2px}
   .investor-sectors .industry-chip{font-size:12px;gap:5px;padding:4px 8px}
 }
+
+/* Investor directory profile */
+.investor-dossier { max-width:1180px; margin:auto; padding:24px clamp(12px,3vw,36px) 52px; overflow-wrap:anywhere }
+.main .investor-dossier { padding:0 0 36px }
+.dossier-back { display:inline-flex; align-items:center; gap:8px; font-weight:650; font-size:13px; margin-bottom:14px }
+.dossier-hero { overflow:hidden }
+.dossier-mast { position:relative; isolation:isolate; overflow:hidden; padding:clamp(24px,4vw,48px); color:#fff; background:#112d36 }
+.dossier-art,.dossier-mast::before { position:absolute; inset:0; z-index:-1 }
+.dossier-art { z-index:-2 }
+.dossier-mast::before { content:""; background:linear-gradient(95deg,rgba(9,30,40,.98) 0%,rgba(9,30,40,.94) 40%,rgba(9,30,40,.68) 68%,rgba(9,30,40,.20) 100%) }
+.dossier-identity,.dossier-tools,.dossier-heading,.dossier-person,.dossier-investment { display:flex; align-items:center; gap:14px }
+.dossier-identity { gap:20px }
+.dossier-portrait { padding:3px; border-radius:50%; background:#fff; line-height:0 }
+.dossier-portrait .avatar { object-fit:cover }
+.dossier-type,.dossier-facts dt { font-size:11px; font-weight:750; letter-spacing:.08em; text-transform:uppercase }
+.dossier-type { color:#b1e4dd; margin-bottom:6px }
+.dossier-identity h1 { color:#fff; font-size:clamp(28px,4vw,46px); letter-spacing:-.045em; margin:0; line-height:1.1 }
+.dossier-identity .vtick { width:20px; height:20px; font-size:13px; line-height:1; vertical-align:middle; outline:1px solid #d7eff9 }
+.dossier-identity p { color:#e1ecee; margin:6px 0 0 }
+.dossier-tools { margin-top:22px; gap:10px; flex-wrap:wrap }
+.dossier-availability { display:inline-flex; align-items:center; gap:7px; background:#183642; padding:6px 10px; border-radius:20px; font-size:12px; font-weight:650 }
+.dossier-availability span { width:8px; height:8px; border-radius:50%; background:#ebbf67 }
+.dossier-availability .open { background:#77dec3 }
+.dossier-facts,.dossier-fit-list { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin:0 }
+.dossier-facts div { padding:16px clamp(12px,2vw,26px); border-inline-end:1px solid var(--border) }
+.dossier-facts div:last-child { border:0 }
+.dossier-facts dt,.dossier-fit-list dt,.dossier-stats span { color:var(--muted) }
+.dossier-facts dd { margin:5px 0 0; font-size:clamp(14px,1.45vw,19px); font-weight:720; line-height:1.35; font-variant-numeric:tabular-nums }
+.dossier-nav { display:flex; flex-wrap:wrap; gap:4px 18px; margin:12px 0 18px; border-bottom:1px solid var(--border); padding:4px 2px }
+.dossier-nav a { color:var(--slate); padding:9px 0; font-size:13px; font-weight:650 }
+.dossier-grid { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(230px,1fr); gap:18px; align-items:start }
+.dossier-column { display:grid; min-width:0; gap:16px }
+.dossier-card { padding:clamp(16px,2vw,26px) }
+.dossier-card h2 { margin:0 0 14px; font-size:clamp(18px,1.8vw,23px); letter-spacing:-.03em }
+.dossier-heading { justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:14px }
+.dossier-heading h2 { margin:0 }
+.dossier-heading small,.dossier-card small,.dossier-fit-list dd span { color:var(--muted); font-size:12px }
+.dossier-thesis { white-space:pre-line; color:var(--slate); line-height:1.65; margin-bottom:16px }
+.dossier-row { display:grid; grid-template-columns:65px 1fr; align-items:baseline; gap:12px; padding-top:12px; margin-top:12px; border-top:1px solid var(--border) }
+.dossier-row h3 { font-family:inherit; font-size:13px; color:var(--muted); margin:0 }
+.dossier-fit { border-inline-start:4px solid var(--teal-d) }
+.dossier-fit-list { grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:18px }
+.dossier-fit-list dt,.dossier-stats span { font-size:12px; font-weight:650 }
+.dossier-fit-list dd { margin:4px 0 0 }
+.dossier-fit-list dd span,.dossier-person small,.dossier-investment small { display:block }
+.dossier-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+.dossier-stats div { display:flex; flex-direction:column; align-items:start; gap:6px; background:var(--surface-soft); padding:14px; border-radius:10px }
+.dossier-stats b { font-size:clamp(20px,2.6vw,32px); line-height:1.15; letter-spacing:-.045em; font-variant-numeric:tabular-nums }
+.dossier-method { margin-top:14px; font-size:13px; color:var(--slate) }
+.dossier-method summary,.dossier-request a { color:var(--teal-d); font-weight:650 }
+.dossier-method p { margin:8px 0 0 }
+.dossier-investment,.dossier-person { padding:12px 0; border-top:1px solid var(--border); gap:10px }
+.dossier-investment:last-child,.dossier-person:last-child { padding-bottom:0 }
+.dossier-investment .badge,.dossier-person > span:last-child { margin-inline-start:auto }
+.dossier-monogram { display:grid; place-items:center; flex:none; height:36px; width:36px; border-radius:9px; color:var(--teal-d); background:var(--teal-l); font-weight:750 }
+.dossier-person strong { color:var(--ink) }
+.dossier-request ul { padding-inline-start:18px; color:var(--slate); font-size:13px }
+.dossier-request li { padding:3px 0 }
+.dossier-request li::marker { color:var(--teal-d) }
+@media (max-width:900px) {
+    .dossier-grid { grid-template-columns:minmax(0,1.5fr) minmax(200px,1fr); gap:12px }
+    .dossier-facts { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .dossier-facts div:nth-child(2) { border-inline-end:0 }
+    .dossier-facts div:nth-child(-n+2) { border-bottom:1px solid var(--border) }
+}
+@media (max-width:720px) {
+    .dossier-grid { grid-template-columns:minmax(0,1fr) }
+    .dossier-column { gap:12px }
+    .dossier-identity { align-items:center; gap:12px }
+    .dossier-portrait .avatar { max-width:64px; max-height:64px }
+    .dossier-mast { padding:20px 16px }
+    .dossier-mast::before { background:linear-gradient(100deg,rgba(9,30,40,.98),rgba(9,30,40,.80)) }
+    .dossier-stats { gap:6px }
+    .dossier-stats div { padding:10px 8px }
+}
