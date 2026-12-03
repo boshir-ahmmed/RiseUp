@@ -38,15 +38,21 @@ jobs:
           demo=(database update --configuration Release --no-build -c RiseUpDbContext --project src/RiseUp.DataAccess --startup-project src/RiseUp.Web.UI -- --seed-demo)
           dotnet ef "${demo[@]}"
           find "$Storage__RootPath" -type f -printf '%f\n' | sort > "$RUNNER_TEMP/seed-first"
+          docker exec ${{ job.services.sql.id }} sh -c 'export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; exec /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -d RiseUpDemoCheck -Q "$1"' sh "UPDATE Startups SET Tagline='Edited demo tagline' WHERE Name='Aruna Dispatch';"
           dotnet ef "${demo[@]}"
           find "$Storage__RootPath" -type f -printf '%f\n' | sort > "$RUNNER_TEMP/seed-second"
           diff "$RUNNER_TEMP/seed-first" "$RUNNER_TEMP/seed-second"
           docker exec ${{ job.services.sql.id }} sh -c 'export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; exec /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -d RiseUpDemoCheck -Q "$1"' sh "
-            IF (SELECT COUNT(*) FROM MemberProfiles WHERE PhotoMediaId IS NOT NULL) <> 19 THROW 51000, 'Missing portraits', 1;
-            IF (SELECT COUNT(*) FROM Startups WHERE CoverMediaId IS NOT NULL AND LogoMediaId IS NOT NULL) <> 8 THROW 51000, 'Missing startup branding', 1;
+            IF NOT EXISTS (SELECT 1 FROM Startups WHERE Name='Aruna Dispatch' AND Tagline='Edited demo tagline') THROW 51000, 'Demo edit was overwritten', 1;
+            IF (SELECT COUNT(*) FROM MemberProfiles WHERE PhotoMediaId IS NOT NULL) <> 379 THROW 51000, 'Missing portraits', 1;
+            IF (SELECT COUNT(*) FROM Startups WHERE CoverMediaId IS NOT NULL AND LogoMediaId IS NOT NULL) <> 208 THROW 51000, 'Missing startup branding', 1;
             IF (SELECT COUNT(*) FROM Posts p JOIN MediaAssets m ON m.Id=p.VideoMediaId WHERE m.FileName LIKE 'reel-%.mp4' AND p.LiveTitle IS NOT NULL) <> 4 THROW 51000, 'Missing reels', 1;
             IF (SELECT COUNT(*) FROM Posts p JOIN MediaAssets m ON m.Id=p.PosterMediaId WHERE m.FileName LIKE 'field-%.jpg') <> 4 THROW 51000, 'Missing image posts', 1;
-            IF (SELECT COUNT(*) FROM UserAccounts) <> 18 THROW 51000, 'Unexpected account count', 1;"
+            IF (SELECT COUNT(*) FROM Posts p JOIN MediaAssets m ON m.Id=p.VideoMediaId WHERE m.FileName LIKE 'network-reel-%.mp4' AND p.LiveTitle IS NOT NULL) <> 21 THROW 51000, 'Missing network reels', 1;
+            IF (SELECT COUNT(*) FROM InvestorClaims) <> 362 THROW 51000, 'Missing investments', 1;
+            IF (SELECT COUNT(*) FROM DocumentAccessGrants) <> 40 THROW 51000, 'Missing demo library grants', 1;
+            IF (SELECT COUNT(*) FROM TeamAccounts) <> 41 THROW 51000, 'Missing demo teams', 1;
+            IF (SELECT COUNT(*) FROM UserAccounts) <> 338 THROW 51000, 'Unexpected account count', 1;"
       - name: Serve SQL Server profile artwork with a fresh media directory
         env:
           ASPNETCORE_ENVIRONMENT: Development

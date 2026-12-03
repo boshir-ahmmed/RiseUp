@@ -48,7 +48,32 @@ JOIN dbo.MediaAssets AS m ON m.Id = p.VideoMediaId
 WHERE m.FileName LIKE 'reel-%.mp4';
 ```
 
-A fresh demo has 19 member portraits, eight startups with logos and covers, and four gallery reels. Repeating the import preserves existing demo edits and balances.
+### Explore the expanded demo
+
+A fresh installation has **338 user accounts** (208 founders, 126 investors and four administrators) plus **41 team-member logins**. It includes 208 startup profiles across 21 sectors with logos and covers, 379 member portraits and 362 investment claims. The additional profiles reuse the bundled fictional artwork. The 21 additional reels use the four bundled field films.
+
+| Sign in as | Demo email | What to open |
+|---|---|---|
+| Founder of Aruna Dispatch | `founder001@network.riseup.example` | Open **Requests** for a pending pitch with a question and an information request. Open **Library** for the operating review shared with the connected investor. |
+| Connected investor | `investor001@network.riseup.example` | Open **Conversations** for the operating review, team messages and meeting proposal. View the public investor profile for the investment record. |
+| Investor reviewing the pitch | `investor009@network.riseup.example` | Open **Requests** and select Aruna Dispatch to view the pitch room. |
+| Operations team member | `team001@network.riseup.example` | Open **Conversations** to see the founder and investor discussion. |
+
+All these logins use `Demo#2026pass`. Existing demo accounts also work. The network includes pitches in several decision states, invitations, investment shortlists, saved posts, comments, attachments, meetings, sample PDFs, promotions, BDT sandbox payment orders and corresponding credit ledgers. Original demo accounts provide the verification and moderation queues.
+
+Run the same install command after pulling the update to add the network to an existing RiseUp demo. It is installed in a transaction and recorded once. Later runs retain edits, deleted samples, wallet balances and activity dates. For a small test fixture on a fresh database, set `Seed:IncludeNetwork` to `false`.
+
+To verify the imported network in SSMS, select the same database you configured for the site and run:
+
+```sql
+SELECT DB_NAME() AS DatabaseName,
+       (SELECT COUNT(*) FROM dbo.UserAccounts) AS UserAccounts,
+       (SELECT COUNT(*) FROM dbo.Startups) AS Startups,
+       (SELECT COUNT(*) FROM dbo.InvestorProfiles) AS Investors,
+       (SELECT COUNT(*) FROM dbo.InvestorClaims) AS Investments,
+       (SELECT COUNT(*) FROM dbo.TeamAccounts) AS TeamLogins;
+```
+
 
 ## When a profile image is missing
 

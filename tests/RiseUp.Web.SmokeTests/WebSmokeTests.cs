@@ -19,6 +19,7 @@ public sealed class RiseUpFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Development");
         builder.UseSetting("Database:Provider", "SqliteDemo");
         builder.UseSetting("ConnectionStrings:RiseUpDemo", $"Data Source={_db}");
+        builder.UseSetting("Seed:IncludeNetwork", "false");
         builder.UseSetting("Jobs:Enabled", "false");
         builder.UseSetting("RateLimits:AuthPerMinute", "1000");
     }

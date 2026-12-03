@@ -46,7 +46,7 @@ public sealed class TestHost : IAsyncDisposable
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Scanning:DemoSignatures"] = "true", ["Payments:Gateway"] = "Sandbox", ["Payments:WebhookSecret"] = "test-secret", ["Mfa:AllowDemoCodes"] = "true",
-            ["Seed:DemoMediaPath"] = DemoMediaPath(), ["Storage:RootPath"] = _storageRoot,
+            ["Seed:IncludeNetwork"] = "false", ["Seed:DemoMediaPath"] = DemoMediaPath(), ["Storage:RootPath"] = _storageRoot,
         }.Where(kv => !settings.ContainsKey(kv.Key)).Concat(settings).ToDictionary(k => k.Key, v => v.Value)).Build();
         var services = new ServiceCollection();
         services.AddLogging(b => b.SetMinimumLevel(LogLevel.Warning));
