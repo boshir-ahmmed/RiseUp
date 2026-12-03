@@ -13,7 +13,7 @@
             <div class="prof-av prof-startup-logo"><partial name="_Brand" model='(s.Name, s.ColorIndex, "lg", s.LogoUrl)' /></div>
             <h1 class="prof-n">@s.Name</h1>
             <p class="lead prof-hl">@s.Tagline</p>
-            <div class="row prof-meta">@if (s.Status == VerificationStatus.Verified) {<span class="badge b-ver" title="Identity and business ownership manually checked. Not an investment endorsement.">✓ Verified Startup</span>} else {<span class="badge b-pend">Verification @s.Status.ToString().ToLowerInvariant()</span>}<span class="chip">@s.Industry</span><span class="chip">@Ui.Stage(s.Stage)</span><span class="chip">@s.Location</span><span class="chip">Founded @s.FoundingYear</span></div>
+            <div class="row prof-meta">@if (s.Status == VerificationStatus.Verified) {<span class="badge b-ver" title="Identity and business ownership manually checked. Not an investment endorsement.">✓ Verified Startup</span>} else {<span class="badge b-pend">Verification @s.Status.ToString().ToLowerInvariant()</span>}<partial name="_IndustryChip" model="s.Industry" /><span class="chip">@Ui.Stage(s.Stage)</span><span class="chip">@s.Location</span><span class="chip">Founded @s.FoundingYear</span></div>
             @if (s.Status != VerificationStatus.Verified) { <div class="notice n-warn mt16">This is a basic public profile. This startup cannot pitch, post or receive invitations until verified.</div> }
             <div class="row prof-actions">
                 @if (s.ViewerIsConnected) { <span class="badge b-ver">Connected</span> <a class="btn btn-primary" href="/conversations">Message</a> }

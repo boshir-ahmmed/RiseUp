@@ -24,7 +24,7 @@
     </div>
     <div class="pk-b">
         <div class="row pk-meta">
-            <span class="chip">@Model.Industry</span><span class="chip">@Ui.Stage(Model.Stage)</span><span class="chip">@Model.Location</span>
+            <partial name="_IndustryChip" model="Model.Industry" /><span class="chip">@Ui.Stage(Model.Stage)</span><span class="chip">@Model.Location</span>
             @if (Model.Demo is not null)
             {
                 <a class="chip chip-btn" href="@Model.Demo.Url" target="_blank" rel="noopener">Watch product demo<span class="sr"> (opens in a new tab)</span></a>

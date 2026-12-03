@@ -1,0 +1,27 @@
+@model (string Selected, bool FilterLinks)
+@{
+    // Keep stored sector names stable so existing profiles and bookmarked searches still match.
+    string[] sectors = [
+        "AI", "Agritech", "Biotech", "Climate & Energy",
+        "Consumer", "CPG / D2C", "Cybersecurity", "Deeptech / Hardware",
+        "Defense", "Devtools", "E-commerce", "Edtech",
+        "Fintech", "Gaming / VR", "Generalist", "Healthtech",
+        "Logistics", "Manufacturing", "Robotics", "SaaS",
+        "Web3 / Crypto",
+    ];
+    var options = string.IsNullOrWhiteSpace(Model.Selected) || sectors.Contains(Model.Selected, StringComparer.OrdinalIgnoreCase)
+        ? sectors : sectors.Append(Model.Selected);
+    var query = Context.Request.Query["q"].ToString();
+}
+@foreach (var sector in options)
+{
+    var active = string.Equals(Model.Selected, sector, StringComparison.OrdinalIgnoreCase);
+    if (Model.FilterLinks)
+    {
+        <a class="industry-filter-link" asp-action="Investors" asp-route-q="@query" asp-route-industry="@sector" aria-current="@(active ? "true" : null)"><partial name="_IndustryChip" model="sector" /></a>
+    }
+    else
+    {
+        <option value="@sector" selected="@active">@(sector == "Edtech" ? "Education (Edtech)" : sector)</option>
+    }
+}

@@ -167,6 +167,15 @@ textarea.input{resize:vertical;min-height:110px}
 .err{color:var(--danger);font-size:12.5px;margin-top:5px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{font-size:12.5px;background:var(--surface-soft);border:1px solid var(--border);border-radius:var(--r-pill);padding:3px 10px;color:var(--slate)}
+.chip.industry-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 9px;background:var(--surface);color:var(--ink);border-radius:8px;font-size:12px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
+.industry-chip svg{flex:none;color:var(--teal-d)}
+.industry-filter-link{display:inline-flex;align-items:center;min-height:44px;max-width:100%}
+.industry-picker{padding:0 var(--space-4)}
+.industry-picker summary{padding:var(--space-3) 0;min-height:44px;overflow-wrap:anywhere}
+.industry-picker summary span{margin-inline-start:8px;color:var(--muted);font-size:13px;font-weight:500}
+.industry-picker nav{display:flex;flex-wrap:wrap;gap:0 var(--space-2);padding-bottom:var(--space-3)}
+.industry-filter-link[aria-current=true] .industry-chip{background:var(--teal-l);border-color:var(--teal-d);color:var(--teal-d)}
+.industry-filter-link:hover{text-decoration:none}.industry-filter-link:is(:hover,:focus-visible) .industry-chip{background:var(--teal-l);border-color:var(--teal-d)}
 .chip.x{cursor:pointer}.chip.x:hover{background:#E2E8F0}
 .check{display:flex;gap:9px;align-items:flex-start;font-size:14px}
 .check input{margin-top:3px;accent-color:var(--teal);width:16px;height:16px}
@@ -347,7 +356,16 @@ details>summary.linkbtn::-webkit-details-marker{display:none}
 /* ===== v3/v4: video pitching, modern shell, profiles (ported from the HTML prototype) ===== */
 /* v3 — video, pitch room, reels */
 .vp{position:relative}.vp video{width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;display:block}
-.chapters{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chip.x{font-size:12px;padding:4px 10px;border-radius:var(--r-pill);border:1px solid var(--border);background:var(--surface);color:var(--ink);cursor:pointer}.chip.x:hover{border-color:var(--teal);color:var(--teal-d)}
+.chapters{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.industry-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 9px;background:var(--surface);color:var(--ink);border-radius:8px;font-size:12px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
+.industry-chip svg{flex:none;color:var(--teal-d)}
+.industry-filter-link{display:inline-flex;align-items:center;min-height:44px;max-width:100%}
+.industry-picker{padding:0 var(--space-4)}
+.industry-picker summary{padding:var(--space-3) 0;min-height:44px;overflow-wrap:anywhere}
+.industry-picker summary span{margin-inline-start:8px;color:var(--muted);font-size:13px;font-weight:500}
+.industry-picker nav{display:flex;flex-wrap:wrap;gap:0 var(--space-2);padding-bottom:var(--space-3)}
+.industry-filter-link[aria-current=true] .industry-chip{background:var(--teal-l);border-color:var(--teal-d);color:var(--teal-d)}
+.industry-filter-link:hover{text-decoration:none}.industry-filter-link:is(:hover,:focus-visible) .industry-chip{background:var(--teal-l);border-color:var(--teal-d)}
+.chip.x{font-size:12px;padding:4px 10px;border-radius:var(--r-pill);border:1px solid var(--border);background:var(--surface);color:var(--ink);cursor:pointer}.chip.x:hover{border-color:var(--teal);color:var(--teal-d)}
 .deck .slide{position:relative;aspect-ratio:16/9;border-radius:12px;color:#fff;padding:28px 32px;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
 .deck .sl-k{position:absolute;top:12px;right:16px;font-size:12px;opacity:.75}.deck .sl-t{font-size:clamp(18px,2.6vw,28px);font-weight:800;letter-spacing:-.01em;margin-bottom:10px}.deck .sl-b{font-size:clamp(12px,1.4vw,15px);opacity:.92;line-height:1.5;max-width:60ch}
 .wm{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:11px;letter-spacing:.04em;opacity:.55;pointer-events:none}
@@ -1048,4 +1066,43 @@ dialog.crop-dialog::backdrop{background:rgba(15,23,42,.55)}
 @media (max-width: 760px) {
   .app { grid-template-columns: minmax(0, 1fr); }
   .tb-nav { padding-bottom: env(safe-area-inset-bottom); height: calc(60px + env(safe-area-inset-bottom)); }
+}
+
+/* Investor directory and founder discovery panels. */
+.investor-results{container-type:inline-size;overflow:hidden}
+.investor-comparison{width:100%;border-collapse:collapse;color:var(--ink);font-size:14px}
+.investor-comparison th{padding:12px;text-align:start;background:var(--inverse);color:white;font-size:12px;letter-spacing:.04em}
+.investor-comparison td{padding:14px 12px;vertical-align:middle;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.investor-comparison tr:last-child td{border-bottom:0}
+.investor-comparison tbody tr:focus-within,.investor-comparison tbody tr:hover{background:var(--surface-soft)}
+.investor-who{width:30%}
+.investor-person,.investor-companies,.investor-sectors{display:flex;align-items:center}
+.investor-person{gap:12px}
+.investor-name{font-weight:700;color:var(--ink)}
+.investor-photo{position:relative;flex:none;line-height:0}
+.investor-photo .vtick{position:absolute;bottom:0;right:0;outline:2px solid var(--surface)}
+.investor-comparison small,.investor-comparison summary{display:block;font-size:12px;color:var(--muted)}
+.investor-comparison summary{display:list-item;cursor:pointer}
+.investor-who details,.investor-who>small{margin-top:8px}
+.investor-who p,.investor-who ul{margin:6px 0}
+.investor-who ul{padding-inline-start:18px}
+.investor-action,.investor-companies{display:inline-flex;align-items:center;min-height:44px;font-weight:650;font-size:13px}
+.investor-companies{padding-inline:4px;gap:2px}
+.investor-company{display:grid;place-items:center;flex:none;width:30px;height:30px;margin-inline-start:-4px;border:2px solid var(--surface);border-radius:50%;background:var(--teal-l);color:var(--teal-d);overflow:hidden;font-size:10px;font-weight:700}
+.investor-company img{width:100%;height:100%;object-fit:contain;background:var(--surface)}
+.investor-sectors{flex-wrap:wrap;gap:4px}
+.investor-sectors a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;text-decoration:none}
+.sector-overflow summary{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;color:var(--teal-d)}
+.investor-sectors .industry-chip{font-size:0;gap:0;padding:8px}
+.investor-sectors a:is(:hover,:focus-visible) .chip{border-color:var(--teal-d)}
+.investor-field{display:none}
+@container (max-width:760px){
+  .investor-comparison,.investor-comparison tbody{display:block}
+  .investor-comparison thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .investor-comparison tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px;border-bottom:1px solid var(--border)}
+  .investor-comparison tbody tr:last-child{border-bottom:0}
+  .investor-comparison td{display:block;width:auto;padding:0;border:0}
+  .investor-comparison td:first-child,.investor-comparison td:nth-child(3){grid-column:1/-1}
+  .investor-field{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:2px}
+  .investor-sectors .industry-chip{font-size:12px;gap:5px;padding:4px 8px}
 }

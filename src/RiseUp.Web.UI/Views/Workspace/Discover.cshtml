@@ -19,17 +19,23 @@
     <div class="card empty"><p>@(Model.Query.Length > 0 ? "No matches for this search." : "There are no suggested profiles for your account yet.")</p>
     <a href="@(Model.Query.Length > 0 ? "/discover" : directory)">@(Model.Query.Length > 0 ? "Show all matches" : "Explore the directory")</a></div>
 }
-<div class="grid g2">
-@foreach (var m in Model.Matches)
+@if (!investor && Model.Matches.Count > 0)
 {
-    var href = $"{directory}/{m.Id}";
-    <article class="card card-b match-card">
-        <div class="row"><partial name="_Avatar" model="(m.Name, m.PhotoUrl ?? (investor ? Ui.DefaultStartupLogo : Ui.DefaultAvatar), m.ColorIndex, 44)" /><div><h3 class="mb0"><a href="@href">@m.Name</a></h3><div class="small muted">@m.Subtitle</div></div></div>
-        @if (m.Reasons.Count > 0) { <div><strong class="small">Why you matched</strong><div>@foreach (var r in m.Reasons) { <span class="reason">@r</span> }</div></div> }
-        <div class="row"><a class="btn btn-outline btn-sm" href="@href">View profile</a>
-            @if (investor) { <form method="post" action="/shortlist/@m.Id/toggle" asp-antiforgery="true"><button class="btn btn-ghost btn-sm" aria-pressed="@Model.Shortlisted.Contains(m.Id).ToString().ToLowerInvariant()">@(Model.Shortlisted.Contains(m.Id) ? "Remove from shortlist" : "Shortlist")</button></form> }
-            else { <a class="btn btn-primary btn-sm" href="/pitches?to=@m.Id">Prepare pitch</a> }
-        </div>
-    </article>
+    <partial name="_InvestorPanel" model="(Model.Matches.Select(m => m.Id).ToArray(), Model.Matches.ToArray(), Array.Empty<ConnectedProfileDto>())" />
 }
-</div>
+else if (investor)
+{
+    <div class="grid g2">
+    @foreach (var m in Model.Matches)
+    {
+        var href = $"{directory}/{m.Id}";
+        <article class="card card-b match-card">
+            <div class="row"><partial name="_Avatar" model="(m.Name, m.PhotoUrl ?? Ui.DefaultStartupLogo, m.ColorIndex, 44)" /><div><h3 class="mb0"><a href="@href">@m.Name</a></h3><div class="small muted">@m.Subtitle</div></div></div>
+            @if (m.Reasons.Count > 0) { <div><strong class="small">Why you matched</strong><div>@foreach (var r in m.Reasons) { <span class="reason">@r</span> }</div></div> }
+            <div class="row"><a class="btn btn-outline btn-sm" href="@href">View profile</a>
+                <form method="post" action="/shortlist/@m.Id/toggle" asp-antiforgery="true"><button class="btn btn-ghost btn-sm" aria-pressed="@Model.Shortlisted.Contains(m.Id).ToString().ToLowerInvariant()">@(Model.Shortlisted.Contains(m.Id) ? "Remove from shortlist" : "Shortlist")</button></form>
+            </div>
+        </article>
+    }
+    </div>
+}

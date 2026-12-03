@@ -119,10 +119,22 @@ function enhanceSearch(root, index) {
       const name = document.createElement('strong');
       name.textContent = row.name;
       const detail = document.createElement('small');
-      const context = select ? (row.accepting ? 'Accepting pitches' : 'Pitches paused') : (row.kind === 'investors' ? 'Investor' : 'Startup');
+      const context = select ? (row.accepting ? 'Accepting pitches' : 'Pitches paused') : (row.kind === 'investors' ? 'Verified investor' : 'Startup');
       detail.textContent = [row.detail, context].filter(Boolean).join(' · ');
       copy.append(name, detail);
-      item.append(avatar(row), copy);
+      const photo = avatar(row);
+      if (row.kind === 'investors') {
+        const frame = document.createElement('span');
+        frame.className = 'investor-photo';
+        const tick = document.createElement('span');
+        tick.className = 'vtick';
+        tick.textContent = '✓';
+        tick.setAttribute('aria-hidden', 'true');
+        frame.append(photo, tick);
+        item.append(frame, copy);
+      } else {
+        item.append(photo, copy);
+      }
       item.addEventListener('mousedown', event => event.preventDefault()); // Keep input focus until click.
       item.addEventListener('click', () => choose(row));
       list.append(item);

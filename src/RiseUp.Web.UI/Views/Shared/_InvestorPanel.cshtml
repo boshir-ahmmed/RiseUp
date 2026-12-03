@@ -1,0 +1,116 @@
+@model (int[] Ids, MatchItem[] Matches, ConnectedProfileDto[] Connections)
+@inject IInvestorFacade Investors
+@inject IStartupFacade Startups
+@{
+    var actor = CurrentActor.From(User);
+    var ct = Context.RequestAborted;
+    var matches = Model.Matches.ToDictionary(m => m.Id);
+    var connected = Model.Connections.ToDictionary(c => c.ProfileId);
+    var logos = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+    const int pageSize = 8;
+    var pages = (Model.Ids.Length + pageSize - 1) / pageSize;
+    var currentPage = Math.Clamp(int.TryParse(Context.Request.Query["p"], out var number) ? number : 1, 1, Math.Max(pages, 1));
+    string PageUrl(int p) => Context.Request.Path + QueryString.Create(Context.Request.Query.Where(k => k.Key != "p"))
+        .Add("p", p.ToString()) + "#investor-results";
+}
+<div id="investor-results" class="investor-results card mt16">
+    <table class="investor-comparison">
+        <caption class="sr">Investor comparison</caption>
+        <thead><tr><th scope="col">Investor</th><th scope="col">Portfolio</th><th scope="col">Active in</th><th scope="col">Rounds</th><th scope="col">Ticket range</th></tr></thead>
+        <tbody>
+        @foreach (var id in Model.Ids.Skip((currentPage - 1) * pageSize).Take(pageSize))
+        {
+            var connection = connected.GetValueOrDefault(id);
+            var match = matches.GetValueOrDefault(id);
+            var detail = connection?.ProfileAvailable == false ? null : (await Investors.GetDetailAsync(actor, id, ct)).Value;
+            if (detail is null)
+            {
+                if (connection is not null)
+                {
+                    <tr><td colspan="5"><strong>Investor profile unavailable</strong> <a href="/conversations/@connection.ConversationId">Open conversation</a></td></tr>
+                }
+                continue;
+            }
+            var i = detail.Card;
+            var companies = detail.Claims.GroupBy(c => c.Startup.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Key.Length > 0).OrderByDescending(g => g.Any(c => c.Confirmed)).ThenBy(g => g.Key).ToArray();
+            <tr>
+                <td class="investor-who">
+                    <div class="investor-person">
+                        <span class="investor-photo"><partial name="_Avatar" model="(i.Name, i.PhotoUrl, i.ColorIndex, 48)" />
+                            @if (detail.Status == VerificationStatus.Verified) { <partial name="_InvestorVerified" /> }
+                        </span>
+                        <div><a class="investor-name" href="/investors/@id">@i.Name</a><small>@(string.IsNullOrWhiteSpace(i.Headline) ? i.Affiliation : i.Headline)</small>
+                            @if (!string.IsNullOrWhiteSpace(i.Headline) && !string.IsNullOrWhiteSpace(i.Affiliation) && !i.Headline.Contains(i.Affiliation, StringComparison.OrdinalIgnoreCase)) { <small>@i.Affiliation</small> }</div>
+                    </div>
+                    @if (match is not null)
+                    {
+                        @if (match.Reasons.Count > 0) { <details><summary>Why you matched</summary><ul>@foreach (var reason in match.Reasons) { <li>@reason</li> }</ul></details> }
+                        <a class="investor-action" href="/pitches?to=@id">Prepare pitch</a>
+                    }
+                    else if (connection is not null)
+                    {
+                        <small>Connected @Ui.Dhaka(connection.ConnectedAtUtc)</small>
+                        <a class="investor-action" href="/conversations/@connection.ConversationId">Open conversation</a>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(i.Bio))
+                    {
+                        <details><summary>About</summary><p>@i.Bio</p></details>
+                    }
+                </td>
+                <td><span class="investor-field">Portfolio</span>
+                    @if (companies.Length == 0) { <span class="muted">None listed</span> }
+                    else
+                    {
+                        <a class="investor-companies" href="/investors/@id#investments" aria-label="View prior investments for @i.Name, including @string.Join(", ", companies.Take(3).Select(g => g.Key))">
+                            @foreach (var company in companies.Take(3))
+                            {
+                                var confirmed = company.Any(c => c.Confirmed);
+                                if (confirmed && !logos.ContainsKey(company.Key))
+                                {
+                                    var found = await Startups.SearchAsync(actor, new(company.Key, null, null, null, "relevance", PageSize: 3), ct);
+                                    var exact = found.Items.Where(s => s.Name.Equals(company.Key, StringComparison.OrdinalIgnoreCase)).ToArray();
+                                    logos[company.Key] = exact.Length == 1 && found.Total == found.Items.Count
+                                        ? exact[0].LogoUrl : null;
+                                }
+                                var caption = company.Key + (confirmed ? " · confirmed" : " · unconfirmed claim");
+                                <span class="investor-company" title="@caption">
+                                    @if (confirmed && logos.GetValueOrDefault(company.Key) is string logo) { <img src="@logo" alt="@caption" loading="lazy" /> }
+                                    else { <span aria-label="@caption">@Ui.Initials(company.Key)</span> }
+                                </span>
+                            }
+                            @if (companies.Length > 3) { <span>+@(companies.Length - 3)</span> }
+                        </a>
+                        @if (companies.Any(g => !g.Any(c => c.Confirmed))) { <small>Includes unconfirmed claims</small> }
+                    }
+                </td>
+                <td><span class="investor-field">Active in</span>
+                    <div class="investor-sectors">
+                        @foreach (var sector in i.Industries.Take(3))
+                        {
+                            <partial name="_InvestorSectorLink" model="sector" />
+                        }
+                        @if (i.Industries.Count > 3)
+                        {
+                            <details class="sector-overflow"><summary aria-label="Show additional industries">+@(i.Industries.Count - 3)</summary>
+                                @foreach (var sector in i.Industries.Skip(3)) { <partial name="_InvestorSectorLink" model="sector" /> }
+                            </details>
+                        }
+                        @if (i.Industries.Count == 0) { <span class="muted">Unspecified</span> }
+                    </div>
+                </td>
+                <td><span class="investor-field">Rounds</span>@(i.Stages.Count == 0 ? "Unspecified" : string.Join(" · ", i.Stages.Select(Ui.Stage)))</td>
+                <td><span class="investor-field">Ticket range</span>@if (i.TicketMinUsd is not null) { <span>@Ui.Usd(i.TicketMinUsd) – @Ui.Usd(i.TicketMaxUsd) USD</span> } else { <small>Visible to verified startups</small> }</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+@if (pages > 1)
+{
+    <nav class="row mt16" aria-label="Investor result pages">
+        @if (currentPage > 1) { <a class="btn btn-outline btn-sm" href="@PageUrl(currentPage - 1)">Previous</a> }
+        <span>Page @currentPage of @pages</span>
+        @if (currentPage < pages) { <a class="btn btn-outline btn-sm" href="@PageUrl(currentPage + 1)">Next</a> }
+    </nav>
+}
