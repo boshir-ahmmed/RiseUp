@@ -52,6 +52,10 @@
                 }
             </nav>
         }
+        @if (canInteract)
+        {
+            <a class="feed-directory-link small" href="/startups">Browse all startups <span aria-hidden="true">→</span></a>
+        }
         <form class="feed-tabs" method="get" action="/" aria-label="Filter feed">
             <a class="pill @(Model.Tab is not ("latest" or "saved") ? "on" : "")" aria-current="@(Model.Tab is not ("latest" or "saved") ? "page" : null)" href="/?tab=foryou@catQ">For you</a>
             <a class="pill @(Model.Tab == "latest" ? "on" : "")" aria-current="@(Model.Tab == "latest" ? "page" : null)" href="/?tab=latest@catQ">Latest</a>

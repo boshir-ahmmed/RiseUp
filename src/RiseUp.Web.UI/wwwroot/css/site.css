@@ -462,6 +462,10 @@ img.avatar{border-radius:50%}
 .feed-wrap.pub3{grid-template-columns:230px minmax(0,600px) 300px;gap:22px;justify-content:center}
 .feed-left{position:sticky;top:calc(var(--dbh,0px) + 86px);align-self:start}
 .feed-side{position:sticky;top:calc(var(--dbh,0px) + 86px);align-self:start}
+.feed-directory-link { display: none; }
+@media (max-width: 1240px) {
+  .feed-directory-link { display: flex; align-items: center; gap: .35rem; width: fit-content; min-height: 44px; margin-inline-start: auto; }
+}
 .in-app .feed-side{top:calc(var(--dbh,0px) + 82px)}
 @media(max-width:1240px){.feed-wrap.in-app{grid-template-columns:minmax(0,640px)}.in-app .feed-side{display:none}.feed-wrap.pub3{grid-template-columns:minmax(0,600px) 300px}.feed-left{display:none}}
 @media(max-width:1060px){.feed-wrap.pub3{grid-template-columns:minmax(0,640px)}}

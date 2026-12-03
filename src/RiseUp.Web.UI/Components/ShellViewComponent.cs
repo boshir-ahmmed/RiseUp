@@ -48,14 +48,27 @@ public sealed class ShellViewComponent(IProfileFacade profiles) : ViewComponent
     {
         var n = new List<NavItem>();
         if (a.IsFounder)
-            n.AddRange([new("Workspace", "/", "Home feed"), new("Workspace", "/dashboard", "Dashboard"), new("Workspace", "/discover", "Discover investors"), new("Workspace", "/pitches", "Pitch Studio"),
-                new("Workspace", "/requests", "Requests", s.PendingBadge), new("Workspace", "/conversations", "Conversations", s.UnreadMessages),
-                new("Startup", "/my-posts", "Post & Reels"), new("Startup", "/team", "Team accounts"), new("Startup", "/library", "Confidential library"), new("Startup", "/settings", "Startup profile"), new("Startup", "/verification", "Verification"),
-                new("Account", "/me", "My profile"), new("Account", "/me/edit", "Edit profile"), new("Account", "/wallet", "Wallet"), new("Account", "/notifications", "Notifications", s.UnreadNotifications)]);
+            n.AddRange([
+                new("Workspace", "/", "Home feed"),
+                new("Workspace", "/dashboard", "Dashboard"),
+                new("Workspace", "/discover", "Discover investors"),
+                new("Workspace", "/pitches", "Pitch Studio"),
+                new("Workspace", "/requests", "Requests", s.PendingBadge),
+                new("Startup", "/my-posts", "Post & Reels"),
+                new("Startup", "/team", "Team accounts"),
+                new("Startup", "/library", "Confidential library"),
+                new("Startup", "/settings", "Startup profile"),
+                new("Startup", "/verification", "Verification"),
+                new("Startup", "/wallet", "Wallet")]);
         else if (a.IsInvestor)
-            n.AddRange([new("Workspace", "/", "Home feed"), new("Workspace", "/dashboard", "Dashboard"), new("Workspace", "/discover", "Discover startups"), new("Workspace", "/requests", "Pitches & invitations", s.PendingBadge),
-                new("Workspace", "/shortlist", "Shortlist"), new("Workspace", "/conversations", "Conversations", s.UnreadMessages), new("Workspace", "/library", "Shared documents"),
-                new("Account", "/me", "My profile"), new("Account", "/me/edit", "Edit profile"), new("Account", "/settings", "Preferences"), new("Account", "/verification", "Verification"), new("Account", "/notifications", "Notifications", s.UnreadNotifications)]);
+            n.AddRange([
+                new("Workspace", "/dashboard", "Dashboard"),
+                new("Workspace", "/discover", "Discover startups"),
+                new("Workspace", "/requests", "Pitches & invitations", s.PendingBadge),
+                new("Workspace", "/shortlist", "Shortlist"),
+                new("Workspace", "/library", "Shared documents"),
+                new("Account", "/settings", "Preferences"),
+                new("Account", "/verification", "Verification")]);
         else if (a.IsTeamMember)
             n.AddRange([new("Workspace", "/", "Home feed"), new("Workspace", "/conversations", "Conversations", s.UnreadMessages), new("Workspace", "/notifications", "Notifications", s.UnreadNotifications),
                 new("Account", "/me", "My profile"), new("Account", "/me/edit", "Edit profile photo")]);
@@ -69,6 +82,8 @@ public sealed class ShellViewComponent(IProfileFacade profiles) : ViewComponent
             if (a.AdminRole == Entities.Common.AdminRole.SuperAdmin) n.Add(new("Administration", "/admin/audit", "Audit log"));
             n.AddRange([new("Account", "/", "Home feed"), new("Account", "/me", "My profile"), new("Account", "/me/edit", "Edit profile")]);
         }
+        if (a.IsTeamMember || a.IsAnyAdmin)
+            n.AddRange([new("More", "/reels", "Reels"), new("More", "/startups", "Browse all startups")]);
         return n;
     }
 }
