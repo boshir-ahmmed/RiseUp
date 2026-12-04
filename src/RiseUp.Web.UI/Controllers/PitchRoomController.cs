@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RiseUp.Entities.Common;
@@ -11,7 +12,7 @@ using RiseUp.Web.UI.Infrastructure;
 
 namespace RiseUp.Web.UI.Controllers;
 
-public sealed record TrackBody(string Kind, PitchVideoSlot? Slot, int? Percent, int? Slide, int? DocumentId);
+public sealed record TrackBody(string Kind, [property: JsonConverter(typeof(JsonStringEnumConverter<PitchVideoSlot>))] PitchVideoSlot? Slot, int? Percent, int? Slide, int? DocumentId);
 
 /// <summary>Pitch room for the receiving investor and the owning founder (id 0 = founder preview).</summary>
 [Authorize(Policy = Policies.FounderOrInvestor)]
@@ -26,8 +27,12 @@ public sealed class PitchRoomController(IPitchRoomFacade rooms, IConnectionReque
     }
 
     [HttpPost("/pitch-room/{id:int}/track")]
-    public async Task<IActionResult> Track(int id, [FromBody] TrackBody body, CancellationToken ct) =>
-        Json(await rooms.TrackAsync(Actor, id, new TrackInput(body.Kind ?? "", body.Slot, body.Percent, body.Slide, body.DocumentId), ct));
+    public async Task<IActionResult> Track(int id, [FromBody] TrackBody? body, CancellationToken ct)
+    {
+        if (body is null || !ModelState.IsValid)
+            return Json(Result.Failure(ErrorCodes.Validation, "Invalid pitch tracking event."));
+        return Json(await rooms.TrackAsync(Actor, id, new TrackInput(body.Kind, body.Slot, body.Percent, body.Slide, body.DocumentId), ct));
+    }
 
     [HttpPost("/pitch-room/{id:int}/questions")]
     public async Task<IActionResult> Ask(int id, string text, CancellationToken ct) { Flash(await rooms.AskAsync(Actor, id, text, ct)); return Redirect($"/pitch-room/{id}#qa"); }

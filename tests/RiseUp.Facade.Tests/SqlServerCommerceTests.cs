@@ -15,6 +15,7 @@ using RiseUp.Facade.Payments;
 using RiseUp.Facade.Notifications;
 using RiseUp.Facade.Pitching;
 using RiseUp.Facade.TeamAccounts;
+using RiseUp.Facade.Startups;
 using RiseUp.Framework.Results;
 
 namespace RiseUp.Facade.Tests;
@@ -143,9 +144,28 @@ public class SqlServerCommerceTests
             Assert.Single(replies, r => r.Error.Code == ErrorCodes.Conflict);
             Assert.Equal(1, await db.Notifications.CountAsync(n => n.Text.Contains("replied to your information request")));
             var recipient = new Actor(investor.AccountId, investor.DisplayName, PrimaryRole.Investor, InvestorId: investor.Id);
+            var room = await Run<IPitchRoomFacade, Result<PitchRoomDto>>(f => f.GetAsync(recipient, sent.Id));
+            Assert.True(room.IsSuccess, room.Error.Message);
+            Assert.Null(room.Value!.Package);
+            Assert.Equal(request.Text, room.Value.Note);
+            Assert.True(room.Value.CanDecide);
+            var profile = await Run<IStartupFacade, Result<StartupDetailDto>>(f => f.GetDetailAsync(recipient, startup.Id, recipient.ViewerKey));
+            Assert.Equal(sent.Id, profile.Value!.PendingPitchRequestId);
+            Assert.False(profile.Value.ViewerCanInvite);
+            var moreInfo = await Run<IPitchRoomFacade, Result>(f => f.RequestMoreInfoAsync(recipient, sent.Id, "Retention by cohort\nNext hires"));
+            Assert.True(moreInfo.IsSuccess, moreInfo.Error.Message);
+            Assert.Equal(3, await db.PitchInfoItems.CountAsync(i => i.RequestId == sent.Id));
             var signals = await Run<INotificationFacade, RiseUp.Entities.Governance.InboxState>(f => f.GetInboxAsync(recipient));
             Assert.True(signals.LatestAlertId > 0);
             Assert.Equal(0, signals.LatestMessageId);
+
+            var decline = await Run<IConnectionRequestFacade, Result>(f => f.RespondAsync(recipient, sent.Id, false, null));
+            Assert.True(decline.IsSuccess, decline.Error.Message);
+            var invite = await Run<IConnectionRequestFacade, Result<int>>(f => f.SendInvitationAsync(recipient, startup.Id, "Let's connect.", "invite-after-pitch"));
+            Assert.True(invite.IsSuccess, invite.Error.Message);
+            var invited = await Run<IStartupFacade, Result<StartupDetailDto>>(f => f.GetDetailAsync(recipient, startup.Id, recipient.ViewerKey));
+            Assert.True(invited.Value!.InvitationPending);
+            Assert.False(invited.Value.ViewerCanInvite);
         }
         finally { await db.Database.EnsureDeletedAsync(); }
     }
