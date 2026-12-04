@@ -76,6 +76,7 @@ public class RiseUpDbContext(DbContextOptions<RiseUpDbContext> options, IClock c
     public async Task InitializeDemoDatabaseAsync()
     {
         await Database.EnsureCreatedAsync();
+        await Migrations.SqliteInvestorPublications.UpgradeAsync(this);
         await using var transaction = await Database.BeginTransactionAsync();
         var columns = await Database.SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('VerificationDocuments')").ToListAsync();
         if (!columns.Contains("Retention"))

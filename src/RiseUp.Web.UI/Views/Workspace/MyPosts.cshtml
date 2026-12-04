@@ -1,6 +1,7 @@
 @model MyPostsViewModel
 @{
     ViewData["Title"] = "Post & Reels";
+    var investor = CurrentActor.From(User).IsInvestor;
     var reels = Model.Tab == "reels";
     var noun = reels ? "reel" : "post";
     var items = Model.Posts.Where(p => (p.Category == PostCategory.Reel) == reels).ToList();
@@ -15,9 +16,21 @@
     var balance = Model.Wallet?.PurchasedBalance ?? 0;
     var campaigns = Model.Promotions.Where(c => items.Any(p => p.Id == c.PostId)).ToList();
 }
+@functions {
+    static string InvestorPrompt(PostCategory category) => category switch
+    {
+        PostCategory.FounderRequests => "What problem would you like founders to tackle, and who should reach out?",
+        PostCategory.PortfolioNews => "Which company are you announcing, and why did you back the team?",
+        PostCategory.FounderAdvice => "What question do founders ask you, and what would you suggest?",
+        PostCategory.OfficeHours => "Who can attend, when is the session, and how can founders join?",
+        PostCategory.Reel => "What should founders take away from this reel?",
+        _ => "Which sectors and stages interest you, and what evidence do you look for?"
+    };
+}
 <div class="post-studio">
-    <header class="page-h"><div><h1>Post &amp; Reels</h1><p>Share what’s happening at @Model.StartupName.</p></div>
-        <a class="studio-wallet" href="/wallet"><strong>@balance.ToString("N0")</strong> purchased credits</a>
+    <header class="page-h"><div><h1>Post &amp; Reels</h1><p>@(investor ? "Share what you invest in, how you evaluate pitches, or when founders can meet you." : $"Share what’s happening at {Model.PublisherName}.")</p></div>
+        @if (investor) { <a class="btn btn-outline" href="/me#publications">View my publications</a> }
+        else { <a class="studio-wallet" href="/wallet"><strong>@balance.ToString("N0")</strong> purchased credits</a> }
     </header>
     <nav class="studio-tabs content-tabs" aria-label="Publication format">
         <a href="/my-posts?tab=posts" class="@(!reels ? "on" : null)" aria-current="@(!reels ? "page" : null)"><partial name="_Icon" model='"edit"' /> Posts</a>
@@ -29,7 +42,7 @@
                 <span class="preview-state" data-preview-state>@(teaserPreview is not null ? "Existing teaser" : editing is null && preview is not null ? "Latest publication" : "Draft preview")</span></header>
             <div class="preview-canvas">
                 <article class="preview-card @(reels ? "preview-reel" : "")">
-                    <div class="preview-author"><partial name="_Brand" model="(Model.StartupName, 0, string.Empty, Model.LogoUrl)" /><div><strong>@Model.StartupName</strong><small data-preview-category>@(preview?.Category.ToString() ?? (reels ? "Reel" : "Announcements"))</small></div></div>
+                    <div class="preview-author">@if (investor) { <partial name="_Avatar" model="(Model.PublisherName, Model.LogoUrl, 0, 40)" /> } else { <partial name="_Brand" model="(Model.PublisherName, 0, string.Empty, Model.LogoUrl)" /> }<div><strong>@Model.PublisherName</strong><small data-preview-category>@(preview?.Category.Label() ?? (reels ? "Reel" : investor ? "Investment thesis" : "Announcements"))</small></div></div>
                     <div class="preview-media @(reels ? "portrait-frame" : "")">
                         <div class="preview-art" data-preview-art hidden="@(previewVideo is not null || previewPoster is not null)">
                             <partial name="_Icon" model='@(reels ? "vid" : "edit")' /><span data-art-title>@(previewTitle ?? (reels ? "Your reel" : "Your next update"))</span>
@@ -55,10 +68,10 @@
                 @if (reels) { <input type="hidden" name="category" value="Reel" /> }
                 else
                 {
-                    <label class="field"><span>Category</span><select class="input" name="category">@foreach (var c in Enum.GetValues<PostCategory>().Where(c => c != PostCategory.Reel)) { <option value="@c" selected="@(editing?.Category == c)">@c</option> }</select></label>
+                    <label class="field"><span>Category</span><select class="input" name="category">@foreach (var c in Enum.GetValues<PostCategory>().Where(c => c != PostCategory.Reel && c.CanPublish(investor))) { <option value="@c" data-prompt="@(investor ? InvestorPrompt(c) : null)" selected="@(editing?.Category == c)">@c.Label()</option> }</select></label>
                 }
                 <label class="field"><span>Title</span><input class="input" name="title" placeholder="Give your @noun a title" maxlength="150" data-count="150" required value="@title" /></label>
-                <label class="field"><span>@(reels ? "Caption" : "Post content")</span><textarea class="input" name="body" placeholder="@(reels ? "Tell people what they’re watching…" : "What would you like to share?")" maxlength="5000" data-count="5000" rows="4" required>@editing?.Body</textarea></label>
+                <label class="field"><span>@(reels ? "Caption" : "Post content")</span><textarea class="input" name="body" placeholder="@(investor ? InvestorPrompt(editing?.Category ?? (reels ? PostCategory.Reel : PostCategory.InvestmentThesis)) : reels ? "Tell people what they’re watching…" : "What would you like to share?")" maxlength="5000" data-count="5000" rows="4" required>@editing?.Body</textarea></label>
                 @if (!liveEdit)
                 {
                     <label class="media-picker"><strong>@(reels ? "Reel video" : "Add media (optional)")</strong>
@@ -84,7 +97,7 @@
                     @if (p.PosterUrl is not null) { <img src="@p.PosterUrl" alt="" loading="lazy" /> }
                     else { <partial name="_Icon" model='@(reels || p.VideoUrl is not null ? "vid" : "edit")' /> }
                 </div><div><h3>@(string.IsNullOrWhiteSpace(name) ? "Untitled " + noun : name)</h3>
-                    <small>@p.Category @if (p.PublishedAtUtc is DateTime date) {<text> · @Ui.Dhaka(date)</text>}</small></div></div>
+                    <small>@p.Category.Label() @if (p.PublishedAtUtc is DateTime date) {<text> · @Ui.Dhaka(date)</text>}</small></div></div>
                 <div class="entry-actions">
                     <span class="badge @(live ? "b-ver" : "b-gray")">@(p.IsHidden ? "Hidden" : live ? "Published" : "Draft")</span>
                     @if (p.PendingState is ModerationState.Rejected or ModerationState.AiUnavailable) { <span class="small">@(p.PendingState == ModerationState.Rejected ? "Needs revision" : "Awaiting safety check") @p.ReasonCode</span> }
@@ -96,7 +109,7 @@
                             <label class="field"><span>Promotion package</span><select class="input" name="days">
                                 @foreach (var package in Model.Packages) { <option value="@package.Days" disabled="@(package.Cost > balance)">@package.Days @(package.Days == 1 ? "day" : "days") · @package.Cost credits</option> }
                             </select></label>
-                            @if (Model.Packages.All(x => x.Cost > balance)) { <a href="/wallet">Buy purchased credits</a> }
+                            @if (Model.Packages.All(x => x.Cost > balance)) { <a href="/wallet">Buy purchased credits</a> } }
                             else { <button class="btn btn-primary btn-sm">Confirm promotion</button> }
                         </form></details>
                     }
@@ -123,6 +136,8 @@
                 </div></div>
         </section>
     }
+    @if (!investor)
+    {
     <section class="studio-panel" id="campaigns">
         <header class="studio-panel-head"><h2>Promotions</h2><span class="small muted">@campaigns.Count campaigns</span></header>
         @if (campaigns.Count == 0) { <p class="empty">Choose Promote on a published @noun to start a campaign.</p> }
@@ -135,6 +150,7 @@
             </details>
         }
     </section>
+    }
 </div>
 @section Scripts {
     <script src="~/js/pages/studio.js" type="module" asp-append-version="true"></script>

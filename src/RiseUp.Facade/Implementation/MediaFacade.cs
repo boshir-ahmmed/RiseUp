@@ -22,6 +22,9 @@ public sealed class MediaFacade(IMediaRepository media, IFileStorage storage, IM
         var asset = await media.GetByIdAsync(mediaId, ct);
         if (asset is null) return Guard.NotFound("File");
         var ownerView = actor.IsFounder && asset.OwnerStartupId is int sid && actor.StartupId == sid;
+        if (actor.IsInvestor && actor.AccountId is int account && asset.OwnerAccountId == account &&
+            asset.Kind is MediaKind.PostImage or MediaKind.PostVideo or MediaKind.VideoPoster)
+            ownerView = true;
         // Owners may preview their own quarantined uploads; nobody else sees anything that is not scanned clean.
         if (asset.ScanStatus != ScanStatus.Clean && !(ownerView && asset.ScanStatus == ScanStatus.Pending)) return Guard.NotFound("File");
         var allowDownload = false;
@@ -64,7 +67,7 @@ public sealed class MediaFacade(IMediaRepository media, IFileStorage storage, IM
                 return attached;
             }
         }
-        if (asset.Kind == MediaKind.VideoPoster && await postsByMedia.FindPostByMediaAsync(asset.Id, ct) is { } post) return owner || (post.IsLive && await IsVisibleStartupAsync(post.StartupId, ct));
+        if (asset.Kind == MediaKind.VideoPoster && await postsByMedia.FindPostByMediaAsync(asset.Id, ct) is { } post) return owner || (post.IsLive && await IsVisiblePublisherAsync(post, ct));
         // Pitch package media: pitch/demo/teaser videos, their posters and the deck.
         var package = await pitches.FindPackageByMediaAsync(asset.Id, ct);
         if (package is null) return owner;
@@ -78,10 +81,11 @@ public sealed class MediaFacade(IMediaRepository media, IFileStorage storage, IM
     }
 
     private async Task<bool> IsPublicPostMediaAsync(int id, CancellationToken ct) =>
-        await postsByMedia.FindPostByMediaAsync(id, ct) is { IsLive: true } post && await IsVisibleStartupAsync(post.StartupId, ct);
+        await postsByMedia.FindPostByMediaAsync(id, ct) is { IsLive: true } post && await IsVisiblePublisherAsync(post, ct);
 
-    private async Task<bool> IsVisibleStartupAsync(int id, CancellationToken ct) =>
-        await startups.GetByIdAsync(id, ct) is { IsSuspended: false, IsDeleted: false };
+    private async Task<bool> IsVisiblePublisherAsync(RiseUp.Entities.Social.StartupPost post, CancellationToken ct) =>
+        post.InvestorId is int iid ? (await investors.GetByIdAsync(iid, ct))?.IsActiveVerifiedAt(clock.UtcNow) == true :
+        post.StartupId is int sid && await startups.GetByIdAsync(sid, ct) is { IsSuspended: false, IsDeleted: false };
 
     /// <summary>An investor with a pending or accepted pitch from this startup.</summary>
     private async Task<bool> IsRecipientAsync(Actor actor, int startupId, CancellationToken ct)

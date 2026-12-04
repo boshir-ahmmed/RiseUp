@@ -15,8 +15,10 @@ namespace RiseUp.Entities.Abstractions;
 
 public interface IPostRepository : IRepository<StartupPost>
 {
+    Task<StartupPost?> GetLiveAsync(int id, CancellationToken ct);
     Task<IReadOnlyList<StartupPost>> ListLiveAsync(PostCategory? category, int take, bool prioritizePromotions, CancellationToken ct = default);
     Task<IReadOnlyList<StartupPost>> ListByStartupAsync(int startupId, bool liveOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<StartupPost>> ListByInvestorAsync(int investorId, bool liveOnly, CancellationToken ct);
     Task<PostReaction?> GetReactionAsync(int postId, int accountId, CancellationToken ct = default);
     Task AddReactionAsync(PostReaction reaction, CancellationToken ct = default);
     void RemoveReaction(PostReaction reaction);

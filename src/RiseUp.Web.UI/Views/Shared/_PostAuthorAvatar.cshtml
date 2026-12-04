@@ -1,0 +1,9 @@
+@model FeedItemDto
+@if (Model.InvestorId.HasValue)
+{
+    <partial name="_Avatar" model="(Model.AuthorName, Model.LogoUrl, Model.ColorIndex, 44)" />
+}
+else
+{
+    <partial name="_Brand" model="(Model.AuthorName, Model.ColorIndex, string.Empty, Model.LogoUrl)" />
+}

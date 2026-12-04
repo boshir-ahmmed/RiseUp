@@ -1,13 +1,13 @@
-@model InvestorProfilePageDto
+@model InvestorDetailViewModel
 @{
-    var detail = Model.Detail;
+    var detail = Model.Profile.Detail;
     var i = detail.Card;
     var actor = CurrentActor.From(User);
     Layout = "_AppLayout";
     ViewData["Title"] = i.Name;
     var verified = detail.Status == VerificationStatus.Verified;
-    var request = Model.Request;
-    var record = Model.Activity;
+    var request = Model.Profile.Request;
+    var record = Model.Profile.Activity;
     var confirmed = detail.Claims.Count(c => c.Confirmed);
     var ticket = i.TicketMinBdt is null ? "Verified startups only" : i.TicketMaxBdt > 0 ? $"{Ui.Bdt(i.TicketMinBdt)} – {Ui.Bdt(i.TicketMaxBdt)}" : "Not listed";
     var stages = i.Stages.Count > 0 ? string.Join(" · ", i.Stages.Select(Ui.Stage)) : "Not listed";
@@ -47,10 +47,11 @@
             <div><dt>Based in</dt><dd>@(string.IsNullOrWhiteSpace(i.Location) ? "Not listed" : i.Location)</dd></div>
         </dl>
     </header>
+    <partial name="_ProfilePublications" model="Model.Publications" />
     <nav class="dossier-nav" aria-label="On this investor profile">
         <a href="#investment-focus">Investment focus</a><a href="#track-record">Track record</a>
         <a href="#investments">Investments</a>
-        @if (Model.Similar.Count > 0) { <a href="#similar-investors">Similar investors</a> }
+        @if (Model.Profile.Similar.Count > 0) { <a href="#similar-investors">Similar investors</a> }
         <a href="#investor-contact">Contact</a>
     </nav>
     <div class="dossier-grid">
@@ -67,7 +68,7 @@
                     @foreach (var stage in i.Stages) { <span class="chip">@Ui.Stage(stage)</span> }
                 </div></div>
             </section>
-            @if (Model.Fit is { } fit)
+            @if (Model.Profile.Fit is { } fit)
             {
                 <section class="card dossier-card dossier-fit">
                     <h2>How @fit.Name fits</h2>
@@ -117,11 +118,11 @@
                     else { <a href="/requests">View requests →</a> }
                 </section>
             }
-            @if (Model.Similar.Count > 0)
+            @if (Model.Profile.Similar.Count > 0)
             {
                 <section id="similar-investors" class="card dossier-card">
                     <h2>Similar investors</h2>
-                    @foreach (var other in Model.Similar)
+                    @foreach (var other in Model.Profile.Similar)
                     {
                         <a class="dossier-person" href="/investors/@other.Id">
                             <partial name="_Avatar" model="(other.Name, other.Photo, other.ColorIndex, 40)" />

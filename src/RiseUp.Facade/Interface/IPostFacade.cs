@@ -21,6 +21,7 @@ public interface IPostFacade
     Task<Result<int>> SubmitAsync(Actor actor, SubmitPostRequest request, CancellationToken ct = default);
     Task<IReadOnlyList<FeedItemDto>> GetFeedAsync(Actor actor, string tab, PostCategory? category, int take, CancellationToken ct = default);
     Task<Result<PostDetailDto>> GetDetailAsync(Actor actor, int postId, CancellationToken ct = default);
+    Task<IReadOnlyList<FeedItemDto>> ListForInvestorAsync(Actor actor, int investorId, CancellationToken ct = default);
     Task<IReadOnlyList<FeedItemDto>> ListForStartupAsync(Actor actor, int startupId, CancellationToken ct = default);
     Task<IReadOnlyList<OwnPostDto>> ListOwnAsync(Actor actor, CancellationToken ct = default);
     Task<Result<bool>> ToggleLikeAsync(Actor actor, int postId, CancellationToken ct = default);

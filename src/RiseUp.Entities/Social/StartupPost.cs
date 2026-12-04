@@ -7,7 +7,8 @@ namespace RiseUp.Entities.Social;
 /// </summary>
 public class StartupPost : BaseEntity
 {
-    public int StartupId { get; set; }
+    public int? StartupId { get; set; }
+    public int? InvestorId { get; set; }
     public PostCategory Category { get; set; }
     public string? LiveTitle { get; set; }
     public string? LiveBody { get; set; }

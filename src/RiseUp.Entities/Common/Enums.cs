@@ -10,7 +10,7 @@ public enum TokenBucket { Welcome = 1, Purchased = 2 }
 public enum TeamGroupMode { Selected = 0, All = 1, AllExcept = 2 }
 public enum TeamAccountStatus { Active = 1, Deactivated = 2, Deleted = 3 }
 public enum MemberKind { Owner = 1, Investor = 2, Team = 3 }
-public enum PostCategory { Announcements = 1, Milestones = 2, Products = 3, Achievements = 4, Funding = 5, Hiring = 6, Reel = 7 }
+public enum PostCategory { Announcements = 1, Milestones = 2, Products = 3, Achievements = 4, Funding = 5, Hiring = 6, Reel = 7, InvestmentThesis = 8, FounderRequests = 9, PortfolioNews = 10, FounderAdvice = 11, OfficeHours = 12 }
 public enum ModerationState { None = 0, PendingCheck = 1, Approved = 2, Rejected = 3, AiUnavailable = 4 }
 public enum PaymentStatus { Pending = 0, Paid = 1, Failed = 2, Refunded = 3, RequiresReview = 4 }
 public enum PromotionStatus { Active = 1, Paused = 2, Completed = 3 }

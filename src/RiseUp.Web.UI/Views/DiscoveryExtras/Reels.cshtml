@@ -32,7 +32,7 @@
                         </div>
                         <div class="reel-caption">
                             @if (reel.IsPromoted) { <span class="badge b-promo">Promoted</span> }
-                            <a class="reel-author" href="/startups/@reel.StartupId?tab=reels"><partial name="_Brand" model="(reel.StartupName, reel.ColorIndex, string.Empty, reel.LogoUrl)" />@reel.StartupName</a>
+                            <a class="reel-author" href="@(reel.AuthorUrl)?tab=reels"><partial name="_PostAuthorAvatar" model="reel" />@reel.AuthorName</a>
                             <h2><a href="/posts/@reel.Id">@reel.Title</a></h2>
                             @if (!string.IsNullOrWhiteSpace(reel.Body)) { <div class="reel-description"><partial name="_ReadMore" model="(reel.Body, 110)" /></div> }
                         </div>

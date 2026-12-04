@@ -71,8 +71,8 @@ public class PromotionTargetingTests
         var first = await host.Db(db => db.Promotions.SingleAsync(p => p.Status == PromotionStatus.Active));
         var second = await host.Db(async db =>
         {
-            var post = await db.Posts.FirstAsync(p => p.StartupId != first.StartupId && p.LiveTitle != null && !p.IsHidden);
-            db.Promotions.Add(new() { PostId = post.Id, StartupId = post.StartupId, Status = PromotionStatus.Active,
+            var post = await db.Posts.FirstAsync(p => p.StartupId.HasValue && p.StartupId != first.StartupId && p.LiveTitle != null && !p.IsHidden);
+            db.Promotions.Add(new() { PostId = post.Id, StartupId = post.StartupId!.Value, Status = PromotionStatus.Active,
                 Days = 1, RemainingSeconds = 86400, StartedAtUtc = host.Clock.UtcNow, LastTickUtc = host.Clock.UtcNow });
             await db.SaveChangesAsync();
             return post;

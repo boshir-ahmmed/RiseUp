@@ -41,7 +41,9 @@ function update(event) {
   if (!previewingDraft || event.target === fields.attachment) updateMedia();
   previewingDraft = true;
   preview.querySelector('[data-preview-state]').textContent = 'Draft preview';
-  preview.querySelector('[data-preview-category]').textContent = fields.category.value;
+  const option = fields.category.selectedOptions?.[0];
+  if (option?.dataset.prompt) fields.body.placeholder = option.dataset.prompt;
+  preview.querySelector('[data-preview-category]').textContent = option?.textContent ?? fields.category.value;
   preview.querySelector('[data-preview-title]').textContent = fields.title.value.trim() || 'Your title';
   preview.querySelector('[data-art-title]').textContent = fields.title.value.trim() || (reel ? 'Your reel' : 'Your next update');
   preview.querySelector('[data-preview-body]').textContent = fields.body.value.trim() || (reel ? 'Your caption will appear here.' : 'Your update will appear here.');

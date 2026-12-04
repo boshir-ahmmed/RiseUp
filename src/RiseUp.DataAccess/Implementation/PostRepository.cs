@@ -15,13 +15,18 @@ using RiseUp.Entities.Wallets;
 
 namespace RiseUp.DataAccess.Repositories;
 
-public sealed class PostRepository(RiseUpDbContext db) : Repository<StartupPost>(db), IPostRepository
+public sealed class PostRepository(RiseUpDbContext db, RiseUp.Framework.Time.IClock clock) : Repository<StartupPost>(db), IPostRepository
 {
+    private IQueryable<StartupPost> Live => Set.Where(p => p.LiveTitle != null && !p.IsHidden &&
+        (Db.Startups.Any(s => s.Id == p.StartupId && !s.IsDeleted && !s.IsSuspended) ||
+         Db.InvestorProfiles.Any(i => i.Id == p.InvestorId && !i.IsDeleted && !i.IsSuspended &&
+             i.VerificationStatus == VerificationStatus.Verified && i.VerifiedUntilUtc > clock.UtcNow)));
+
+    public Task<StartupPost?> GetLiveAsync(int id, CancellationToken ct) => Live.FirstOrDefaultAsync(p => p.Id == id, ct);
+
     public async Task<IReadOnlyList<StartupPost>> ListLiveAsync(PostCategory? category, int take, bool prioritizePromotions, CancellationToken ct = default)
     {
-        var activeStartups = Db.Startups.Where(s => !s.IsSuspended && !s.IsDeleted).Select(s => s.Id);
-        var live = Set.AsNoTracking()
-            .Where(p => p.LiveTitle != null && !p.IsHidden && activeStartups.Contains(p.StartupId) && (category == null || p.Category == category));
+        var live = Live.AsNoTracking().Where(p => category == null || p.Category == category);
         var ordered = prioritizePromotions
             ? live.OrderByDescending(p => Db.Promotions.Any(c => c.PostId == p.Id && c.Status == PromotionStatus.Active)).ThenByDescending(p => p.PublishedAtUtc)
             : live.OrderByDescending(p => p.PublishedAtUtc);
@@ -29,6 +34,9 @@ public sealed class PostRepository(RiseUpDbContext db) : Repository<StartupPost>
     }
     public async Task<IReadOnlyList<StartupPost>> ListByStartupAsync(int startupId, bool liveOnly, CancellationToken ct = default) =>
         await Set.AsNoTracking().Where(p => p.StartupId == startupId && (!liveOnly || (p.LiveTitle != null && !p.IsHidden)))
+            .OrderByDescending(p => p.PublishedAtUtc ?? p.CreatedAtUtc).ToListAsync(ct);
+    public async Task<IReadOnlyList<StartupPost>> ListByInvestorAsync(int investorId, bool liveOnly, CancellationToken ct) =>
+        await (liveOnly ? Live : Set).AsNoTracking().Where(p => p.InvestorId == investorId)
             .OrderByDescending(p => p.PublishedAtUtc ?? p.CreatedAtUtc).ToListAsync(ct);
     public Task<PostReaction?> GetReactionAsync(int postId, int accountId, CancellationToken ct = default) =>
         Db.PostReactions.FirstOrDefaultAsync(r => r.PostId == postId && r.ActorAccountId == accountId, ct);
