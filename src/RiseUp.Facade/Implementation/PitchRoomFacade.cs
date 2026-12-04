@@ -50,11 +50,7 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
         var s = await startups.GetByIdAsync(startupId, ct);
         if (s is null || s.IsDeleted) return Guard.NotFound("Startup");
         var package = await pitches.GetPackageAsync(startupId, ct);
-        if (package is null)
-        {
-            if (role != Role.Founder || requestId != 0) return Guard.NotFound("Pitch package");
-            package = new PitchPackage { StartupId = startupId };
-        }
+        if (package is null && requestId == 0) package = new PitchPackage { StartupId = startupId };
         var now = clock.UtcNow;
         PitchEngagement? engagement = null;
         if (r is not null)
@@ -71,9 +67,9 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
             try { await uow.SaveChangesAsync(ct); } catch (PersistenceConflictException) { /* concurrent first-open: harmless */ }
         }
         var attached = r is null ? null : r.AttachedDocuments.ToHashSet();
-        var dto = await packages.ToDtoAsync(package, s, attached, ct);
+        var dto = package is null ? null : await packages.ToDtoAsync(package, s, attached, ct);
         // Investors never see quarantined media.
-        if (role == Role.Investor) dto = dto with
+        if (role == Role.Investor && dto is not null) dto = dto with
         {
             Pitch = dto.Pitch is { Scan: ScanStatus.Clean } ? dto.Pitch : null, Demo = dto.Demo is { Scan: ScanStatus.Clean } ? dto.Demo : null,
             Teaser = dto.Teaser is { Scan: ScanStatus.Clean } ? dto.Teaser : null, DeckFile = dto.DeckFile is { Scan: ScanStatus.Clean } ? dto.DeckFile : null,
@@ -92,7 +88,7 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
         var shortlisted = role == Role.Investor && await shortlist.GetAsync(r!.InvestorId, r.StartupId, ct) is not null;
         return Result.Success(new PitchRoomDto(r?.Id, r is null, role == Role.Investor, role == Role.Founder, s.Id, s.Name, s.Tagline, s.Industry, s.Stage, s.Location, s.ColorIndex,
             s.LogoMediaId is null ? null : UrlRewrite.Media(s.LogoMediaId), s.IsActiveVerifiedAt(clock.UtcNow), s.IsSuspended, investor?.DisplayName, r?.SentAtUtc, r?.ExpiresAtUtc, r?.Status,
-            r?.PackageVersion, package.PackageVersion, r?.Message, r?.InfoRequestedAtUtc, r?.InfoRequestMessage, dto, questions,
+            r?.PackageVersion, r?.Message, r?.InfoRequestedAtUtc, r?.InfoRequestMessage, dto, questions,
             role == Role.Investor && pending && questions.Count < BusinessRules.PitchQuestionsMax && !s.IsSuspended, Math.Max(0, BusinessRules.PitchQuestionsMax - questions.Count),
             role == Role.Investor && pending && !s.IsSuspended, role == Role.Founder && pending, role == Role.Founder && r is not null ? Stats(engagement) : null,
             shortlisted, conn?.ConversationId, infoItems));

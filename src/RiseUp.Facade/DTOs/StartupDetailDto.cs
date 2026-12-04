@@ -10,4 +10,4 @@ public sealed record StartupDetailDto(int Id, string Name, string Tagline, strin
     int FoundingYear, string? BusinessModel, string? Website, IReadOnlyList<string> Tags, VerificationStatus Status, DateTime? VerifiedUntilUtc, int Views, int ColorIndex,
     decimal? FundingGoalBdt, IReadOnlyList<(string Name, string Value)>? Metrics, string? OwnerName, string? ContactEmail, string? ContactPhone,
     bool ViewerIsOwner, bool ViewerIsConnected, bool ViewerCanInvite, string? LogoUrl = null, string? CoverUrl = null,
-    string? OwnerPhotoUrl = null, string? OwnerLogoUrl = null);
+    string? OwnerPhotoUrl = null, string? OwnerLogoUrl = null, int? PendingPitchRequestId = null, bool InvitationPending = false);

@@ -21,7 +21,8 @@
                 {
                     <form method="post" action="/startups/@s.Id/invite" class="row profile-invite" asp-antiforgery="true"><input type="hidden" name="idempotencyKey" value="@Guid.NewGuid().ToString("N")" /><label class="sr" for="note">Note</label><input class="input" id="note" name="note" maxlength="500" placeholder="Optional note" /><button class="btn btn-primary">Invite to connect</button></form>
                 }
-                @if (spot is { ViewerIsVerifiedInvestor: true, PendingPitchRequestId: int prid }) { <a class="btn btn-primary" href="/pitch-room/@prid">Open pitch room</a> }
+                @if (s.PendingPitchRequestId is int prid) { <a class="btn btn-primary" href="/pitch-room/@prid">Open pitch room</a> }
+                else if (s.InvitationPending) { <a class="btn btn-outline" href="/requests?show=sent">View pending invitation</a> }
                 @if (actor.IsInvestor) { <form method="post" action="/shortlist/@s.Id/toggle" class="inline" asp-antiforgery="true"><button class="btn btn-outline">@(spot?.Shortlisted == true ? "Shortlisted" : "Shortlist")</button></form> }
                 @if (s.ViewerIsOwner) { <a class="btn btn-outline" href="/settings">Edit startup</a><a class="btn btn-outline" href="/pitches">Pitch Studio</a> }
                 @if (actor.IsAuthenticated && !s.ViewerIsOwner)

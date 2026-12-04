@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using RiseUp.DataAccess;
@@ -161,6 +162,29 @@ public class WebSmokeTests(RiseUpFactory factory) : IClassFixture<RiseUpFactory>
         var admin = await client.GetAsync("/admin");
         Assert.True(admin.StatusCode is HttpStatusCode.Redirect or HttpStatusCode.Forbidden);
         Assert.Contains("access-denied", admin.Headers.Location?.ToString() ?? "access-denied");
+    }
+
+    [Fact]
+    public async Task ReceivingInvestorCanReportVideoProgressBySlotName()
+    {
+        using var client = Client();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        var pitch = await db.ConnectionRequests.SingleAsync(r => r.IdempotencyKey == "seed:r4");
+        static string Token(string html) => Regex.Match(html, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
+        var login = await client.GetStringAsync("/login");
+        using var signedIn = await client.PostAsync("/login", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["Identifier"] = "sadia@padmavc.example", ["Password"] = DemoDataSeeder.DemoPassword, ["__RequestVerificationToken"] = Token(login)
+        }));
+        Assert.Equal(HttpStatusCode.Redirect, signedIn.StatusCode);
+        var room = $"/pitch-room/{pitch.Id}";
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", Token(await client.GetStringAsync(room)));
+        using var tracked = await client.PostAsJsonAsync(room + "/track", new { kind = "video", slot = "Demo", percent = 93 });
+        Assert.Equal(HttpStatusCode.OK, tracked.StatusCode);
+        Assert.True(await db.PitchEngagements.AnyAsync(e => e.RequestId == pitch.Id && e.DemoWatchPercent >= 93));
+        using var invalid = await client.PostAsJsonAsync(room + "/track", new { kind = "video", slot = "missing", percent = 93 });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
     }
 
     [Theory]

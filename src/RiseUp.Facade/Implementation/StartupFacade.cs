@@ -55,7 +55,10 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
         var canSeeContact = isOwner || isConnected;               // FR-041
         var owner = canSeeContact ? await accounts.GetByIdAsync(s.OwnerAccountId, ct) : null;
         var ownerProfile = owner is null ? null : await profiles.GetForAccountAsync(owner.Id, ct);
-        var canInvite = verifiedInvestor && s.IsActiveVerifiedAt(clock.UtcNow) && !isConnected && await connections.GetPendingForPairAsync(s.Id, investor!.Id, ct) is null;
+        var pending = investor is null ? null : await connections.GetPendingForPairAsync(s.Id, investor.Id, ct);
+        var canInvite = verifiedInvestor && s.IsActiveVerifiedAt(now) && !isConnected && pending is null
+            && await connections.GetBlockAsync(s.Id, investor!.Id, ct) is null
+            && await connections.GetActiveCooldownAsync(s.Id, investor.Id, RequestType.Invitation, now, ct) is null;
 
         return Result.Success(new StartupDetailDto(s.Id, s.Name, s.Tagline, s.Description, s.Industry, s.Stage, s.Location, s.FoundingYear,
             s.BusinessModel, s.Website, s.Tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
@@ -66,7 +69,8 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
             owner?.FullName, owner?.Email, owner?.Phone, isOwner, isConnected, canInvite,
             s.LogoMediaId is null ? null : UrlRewrite.Media(s.LogoMediaId), s.CoverMediaId is null ? null : UrlRewrite.Media(s.CoverMediaId),
             ownerProfile?.PhotoMediaId is int photo ? UrlRewrite.Media(photo) : null,
-            ownerProfile?.LogoMediaId is int personalLogo ? UrlRewrite.Media(personalLogo) : null));
+            ownerProfile?.LogoMediaId is int personalLogo ? UrlRewrite.Media(personalLogo) : null,
+            pending?.Type == RequestType.Pitch ? pending.Id : null, pending?.Type == RequestType.Invitation));
     }
 
     /// <summary>FR-020: ordinary edits keep verification; a legal-name change triggers re-verification and restrictions.</summary>
