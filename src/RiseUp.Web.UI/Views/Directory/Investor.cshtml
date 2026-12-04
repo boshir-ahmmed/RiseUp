@@ -3,7 +3,7 @@
     var detail = Model.Detail;
     var i = detail.Card;
     var actor = CurrentActor.From(User);
-    if (actor.IsAuthenticated) Layout = "_AppLayout";
+    Layout = "_AppLayout";
     ViewData["Title"] = i.Name;
     var verified = detail.Status == VerificationStatus.Verified;
     var request = Model.Request;

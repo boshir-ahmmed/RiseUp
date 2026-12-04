@@ -1,9 +1,8 @@
 @model FeedViewModel
 @{
     ViewData["Title"] = "Home";
-    ViewData["HideFooter"] = true;
     var actor = CurrentActor.From(User);
-    Layout = actor.IsAuthenticated ? "_AppLayout" : "_Layout";
+    Layout = "_AppLayout";
     var canInteract = actor.IsFounder || actor.IsInvestor;   // re-checked server-side on every action
     ViewData["CanInteract"] = canInteract;
     var catQ = Model.Category is null ? "" : "&category=" + Model.Category;
@@ -11,33 +10,9 @@
     var hiring = Model.Category == PostCategory.Hiring;
     var weekly = Model.Trending.Any(s => s.RecentViews > 0);
 }
-@if (!actor.IsAuthenticated)
-{
-    <header class="public-intro"><div class="container public-intro-inner">
-        <div><h1>Meet the startups building in Bangladesh.</h1><p>Explore startup profiles and investor interests. A verified badge means RiseUp has reviewed the member’s credentials.</p>
-            <div class="row"><a class="btn workspace-action" href="/startups">Explore startups</a><a class="intro-link" href="/investors">Find investors →</a></div></div>
-        @if (Model.Spotlight.FirstOrDefault(s => s.Teaser.PosterUrl is not null) is { } spotlight)
-        {
-            <a class="intro-spotlight" href="/reels#s-@spotlight.StartupId">
-                <img src="@spotlight.Teaser.PosterUrl" alt="" width="384" height="192" />
-                <span class="intro-profile"><span><strong>@spotlight.Name</strong><span>Watch the startup teaser · @Ui.Stage(spotlight.Stage)</span></span><span aria-hidden="true">▶</span></span>
-            </a>
-        }
-        else if (Model.Trending.FirstOrDefault() is { } featured)
-        {
-            <a class="intro-profile" href="/startups/@featured.Id"><partial name="_Brand" model="(featured.Name, featured.ColorIndex, string.Empty, featured.LogoUrl)" /><span><strong>@featured.Name</strong><span>@featured.Industry · @featured.Location</span></span><span aria-hidden="true">→</span></a>
-        }
-    </div></header>
-}
-<div class="home-feed @(actor.IsAuthenticated ? "feed-wrap in-app" : "container feed-wrap pub3")">
-    @if (!actor.IsAuthenticated)
-    {
-        <aside class="feed-left" aria-label="Explore">
-            <nav class="card side-nav"><div class="grp">Explore</div><a href="/" class="on"><span>🏠 Home feed</span></a><a href="/reels"><span>▶ Reels</span></a><a href="/startups"><span>🚀 Startups</span></a><a href="/investors"><span>💼 Investors</span></a><a href="/how-it-works"><span>🧭 How it works</span></a><a href="/pricing"><span>🪙 Pricing</span></a><a href="/faq"><span>❓ FAQ</span></a></nav>
-        </aside>
-    }
+<div class="home-feed feed-wrap in-app">
     <div class="feed-stream">
-        @if (actor.IsAuthenticated) { <h1 class="sr">Home feed</h1> }
+        <h1 class="sr">Home feed</h1>
         @if (actor.IsFounder)
         {
             <section class="card feed-compose" aria-label="Create a post">

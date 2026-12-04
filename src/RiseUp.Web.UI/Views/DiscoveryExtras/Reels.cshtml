@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "Reels";
     var actor = CurrentActor.From(User);
-    Layout = actor.IsAuthenticated ? "_AppLayout" : "_Layout";
+    Layout = "_AppLayout";
     var canInteract = actor.IsFounder || actor.IsInvestor;
     var reels = Model.Reels.Where(r => r.VideoUrl is not null).ToList();
     var total = reels.Count + Model.Teasers.Count;
