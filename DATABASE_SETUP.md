@@ -2,7 +2,28 @@
 
 The solution includes versioned migrations and a development demo. One Package Manager Console command applies the schema, creates the fictional data, and imports the bundled media. You can run it again after pulling updates.
 
-## Connect Visual Studio Community to your instance
+## Open RiseUp on local SQL Express
+
+If SSMS connects to `.\SQLEXPRESS` with Windows Authentication and your database is **RiseUp**, use this shortcut.
+
+1. Stop debugging, pull the updated branch, open **RiseUp.slnx**, and set **RiseUp.Web.UI** as the startup project.
+2. In the dropdown beside Visual Studio’s green Run button, choose **RiseUp (SQL Express - RiseUp)** and press **F5**. This Development profile sets the server and catalog for this run. The app applies pending migrations to that connection before accepting requests. It creates the database if it is missing and your Windows login has permission. On a fresh database it also imports the demo.
+3. In SSMS, connect to **.\SQLEXPRESS**, refresh **Databases → RiseUp → Views**, and right-click **dbo.FounderDirectory → Select Top 1000 Rows**. The same menu works for **dbo.InvestorDirectory**, **dbo.TeamDirectory**, and **dbo.AdminDirectory**.
+
+An existing installation can be upgraded in place. Keep a backup of its database and private media if you plan to replace it. To try an independent fresh demo, use the configurable setup below with a new database name such as **RiseUpDemo**.
+
+### How accounts are stored
+
+| SSMS view | Source records |
+|---|---|
+| `dbo.FounderDirectory` | A founder in `UserAccounts`, plus their startup in `Startups` through `OwnerAccountId`. |
+| `dbo.InvestorDirectory` | An investor in `UserAccounts`, plus investment preferences and affiliation in `InvestorProfiles` through `AccountId`. |
+| `dbo.TeamDirectory` | A managed login in `TeamAccounts`, plus its startup through `StartupId`. Team login IDs belong to this table. |
+| `dbo.AdminDirectory` | An administrator in `UserAccounts` with an assigned admin role. |
+
+Each view reads current records when queried, including suspended or deleted accounts that still have rows. Use the application for registration and edits so its validation, contact uniqueness and permission checks run. The views are SQL Server reporting objects for operators with database access. Application permissions are enforced separately.
+
+## Configure another database or instance in Visual Studio Community
 
 1. In SSMS, connect to the instance you intend to use. Copy the **Server name** and note the authentication method. The steps below use Windows Authentication and a dedicated database named **RiseUpDemo**. Your Windows account needs permission to create the database, or an administrator can create an empty database and grant you permission to apply its schema and write data.
 2. Pull the updated main branch and open **RiseUp.slnx** in Visual Studio Community 2026 with the **ASP.NET and web development** workload and .NET 10 SDK. In Solution Explorer, right-click **RiseUp.Web.UI** and choose **Set as Startup Project**.
@@ -114,6 +135,7 @@ dotnet ef database update --project src/RiseUp.DataAccess --startup-project src/
 | Migration reports a duplicate account email or contact number | Review the owner IDs in the error in SSMS. Confirm a distinct address or number with the affected users, correct the source records, then rerun `Update-Database`. For a changed member email, keep `UserAccounts.NormalizedEmail` in sync with the uppercased address. |
 | PMC does not recognize Update-Database | Restore NuGet packages, build the solution and reopen Package Manager Console. |
 | Cannot connect or login fails | Try the same server name and authentication in SSMS. Check database creation and schema permissions. |
+| SQL Server reports “Invalid column name InvestorId” on the feed | In Development, find **RiseUp registration database** in the application output. On that exact server and database run `SELECT DB_NAME(), COL_LENGTH(N'dbo.Posts', N'InvestorId');`. The expected length is 4. For local SQL Express, select **RiseUp (SQL Express - RiseUp)** and start a new debug session. For another database, apply the existing migrations to the target you just checked. If EF records `20261204073000_InvestorPublications` there and the column is missing, inspect the schema and migration history before making any manual edits. |
 | Site shows SQLite or a different data set | Select the SQL Server launch profile. Check the startup project’s User Secrets and environment overrides. |
 | Database already contains objects and EF reports a conflict | Check the selected database and its `__EFMigrationsHistory`. A new, empty demo database avoids conflicts with another schema. |
 | Videos or photos return 404 after moving the database | Restore the matching private media directory and configure its path. Bundled source files are in `DemoMedia`. |
