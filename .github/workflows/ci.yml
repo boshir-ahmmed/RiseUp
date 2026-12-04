@@ -52,8 +52,12 @@ jobs:
             IF (SELECT COUNT(*) FROM InvestorClaims) <> 362 THROW 51000, 'Missing investments', 1;
             IF (SELECT COUNT(*) FROM DocumentAccessGrants) <> 40 THROW 51000, 'Missing demo library grants', 1;
             IF (SELECT COUNT(*) FROM TeamAccounts) <> 41 THROW 51000, 'Missing demo teams', 1;
+            IF (SELECT COUNT(*) FROM dbo.FounderDirectory) <> 208 THROW 51000, 'Unexpected founder directory', 1;
+            IF (SELECT COUNT(*) FROM dbo.InvestorDirectory) <> 126 THROW 51000, 'Unexpected investor directory', 1;
+            IF (SELECT COUNT(*) FROM dbo.TeamDirectory) <> 41 THROW 51000, 'Unexpected team directory', 1;
+            IF (SELECT COUNT(*) FROM dbo.AdminDirectory) <> 4 THROW 51000, 'Unexpected administrator directory', 1;
             IF (SELECT COUNT(*) FROM UserAccounts) <> 338 THROW 51000, 'Unexpected account count', 1;"
-      - name: Serve SQL Server profile artwork with a fresh media directory
+      - name: Serve the SQL Server feed and profile artwork
         env:
           ASPNETCORE_ENVIRONMENT: Development
           ASPNETCORE_URLS: http://127.0.0.1:5087
@@ -66,6 +70,8 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           base="$ASPNETCORE_URLS"
           curl -fsS --retry 15 --retry-connrefused --retry-delay 1 "$base/health" || { cat "$RUNNER_TEMP/gallery-server.log"; exit 1; }
+          curl -fsS "$base/" -o "$RUNNER_TEMP/feed.html" || { cat "$RUNNER_TEMP/gallery-server.log"; exit 1; }
+          grep -Fq 'class="home-feed ' "$RUNNER_TEMP/feed.html"
           web=src/RiseUp.Web.UI
           curl -fsS "$base/images/identity/member.jpg" | cmp - "$web/wwwroot/images/identity/member.jpg"
           check_image() {
