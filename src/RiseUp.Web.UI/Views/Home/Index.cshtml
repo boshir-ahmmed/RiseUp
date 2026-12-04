@@ -13,13 +13,13 @@
 <div class="home-feed feed-wrap in-app">
     <div class="feed-stream">
         <h1 class="sr">Home feed</h1>
-        @if (actor.IsFounder)
+        @if (actor.IsFounder || actor.IsInvestor)
         {
             <section class="card feed-compose" aria-label="Create a post">
                 <a href="/me" aria-label="Your profile">@await Component.InvokeAsync("Shell", new { part = "Avatar" })</a>
-                <a class="compose-prompt" href="/my-posts#compose-heading">Share a milestone with investors…</a>
+                <a class="compose-prompt" href="/my-posts#compose-heading">@(actor.IsInvestor ? "Share an investment insight…" : "Share a milestone with investors…")</a>
                 <a class="compose-tool" href="/my-posts?tab=reels#compose-heading" aria-label="Create a reel" title="Create a reel"><partial name="_Icon" model='"vid"' /></a>
-                <a class="compose-tool compose-pitch" href="/pitches" aria-label="Open Pitch Studio" title="Open Pitch Studio"><partial name="_Icon" model='"pitch"' /></a>
+                @if (actor.IsFounder) { <a class="compose-tool compose-pitch" href="/pitches" aria-label="Open Pitch Studio" title="Open Pitch Studio"><partial name="_Icon" model='"pitch"' /></a> }
             </section>
         }
         <div class="feed-toolbar">
@@ -38,7 +38,7 @@
                     <label class="sr" for="feed-category">Filter by category</label>
                     <select class="input" id="feed-category" name="category" data-autosubmit>
                         <option value="">All categories</option>
-                        @foreach (var c in Enum.GetValues<PostCategory>()) { <option value="@c" selected="@(Model.Category == c)">@c</option> }
+                        @foreach (var c in Enum.GetValues<PostCategory>()) { <option value="@c" selected="@(Model.Category == c)">@c.Label()</option> }
                     </select>
                     <noscript><button class="btn btn-outline">Apply</button></noscript>
                 </form>

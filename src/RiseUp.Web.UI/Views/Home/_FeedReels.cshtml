@@ -2,14 +2,14 @@
 @{ var reels = Model.Where(r => r.VideoUrl is not null).ToList(); }
 @if (reels.Count > 0)
 {
-    <section class="card feed-feature"><header><h2>Startup reels</h2><a href="/reels">See all</a></header>
+    <section class="card feed-feature"><header><h2>Recent reels</h2><a href="/reels">See all</a></header>
         <div class="feed-reel-grid">
             @foreach (var r in reels)
             {
                 <a class="feed-reel" href="/reels#reel-@r.Id">
                     @if (r.PosterUrl is not null) { <img src="@r.PosterUrl" loading="lazy" alt="" /> }
                     <span class="feed-play"><partial name="_Icon" model='"play"' /></span>
-                    <span class="feed-reel-text"><small>@r.StartupName</small><strong>@r.Title</strong>@if (r.IsPromoted) { <small>Promoted</small> }</span>
+                    <span class="feed-reel-text"><small>@r.AuthorName</small><strong>@r.Title</strong>@if (r.IsPromoted) { <small>Promoted</small> }</span>
                 </a>
             }
         </div>

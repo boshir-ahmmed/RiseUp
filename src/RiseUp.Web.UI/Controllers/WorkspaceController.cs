@@ -296,19 +296,26 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     }
 
     // ------------------------------------------------------------ posts & promotions (owner)
-    [Authorize(Policy = Policies.Founder), HttpGet("/my-posts")]
+    [Authorize(Policy = Policies.FounderOrInvestor), HttpGet("/my-posts")]
     public async Task<IActionResult> MyPosts(int? edit, string? tab, CancellationToken ct)
     {
         var library = await posts.ListOwnAsync(Actor, ct);
         var editing = library.FirstOrDefault(p => p.Id == edit);
         var reels = editing is null ? tab == "reels" : editing.Category == PostCategory.Reel;
+        if (Actor.IsInvestor)
+        {
+            var author = await investors.GetDetailAsync(Actor, Actor.InvestorId!.Value, ct);
+            if (author.IsFailure) return Forbid();
+            var card = author.Value!.Card;
+            return View(new MyPostsViewModel(library, [], null, editing?.Id, reels ? "reels" : "posts", card.Name, null, false, [], card.PhotoUrl));
+        }
         var settings = await pitchPackage.GetTeaserSettingsAsync(Actor, ct);
         return View(new MyPostsViewModel(library, await promotions.ListForStartupAsync(Actor, ct), (await wallets.GetAsync(Actor, ct)).Value,
             editing?.Id, reels ? "reels" : "posts", settings.Name, settings.Teaser, settings.Public,
             await promotions.ListPackagesAsync(ct), settings.LogoUrl));
     }
 
-    [Authorize(Policy = Policies.Founder), HttpPost("/my-posts"), RequestSizeLimit(110 * 1024 * 1024), RequestFormLimits(MultipartBodyLengthLimit = 110 * 1024 * 1024)]
+    [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/my-posts"), RequestSizeLimit(110 * 1024 * 1024), RequestFormLimits(MultipartBodyLengthLimit = 110 * 1024 * 1024)]
     public async Task<IActionResult> SubmitPost(int? postId, PostCategory category, string? title, string? body, string? intent,
         IFormFile? attachment, double? clientDuration, CancellationToken ct)
     {
@@ -357,7 +364,7 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     }
 
     /// <summary>Adds a ≤90 s video to a post (AJAX upload from the post editor; poster frame captured in the browser).</summary>
-    [Authorize(Policy = Policies.Founder), HttpPost("/my-posts/{id:int}/video"), RequestSizeLimit(110 * 1024 * 1024), RequestFormLimits(MultipartBodyLengthLimit = 110 * 1024 * 1024)]
+    [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/my-posts/{id:int}/video"), RequestSizeLimit(110 * 1024 * 1024), RequestFormLimits(MultipartBodyLengthLimit = 110 * 1024 * 1024)]
     public async Task<IActionResult> PostVideo(int id, IFormFile? video, IFormFile? poster, double? clientDuration, CancellationToken ct)
     {
         var (file, error) = await UploadSaver.SaveAsync(video, UploadSaver.VideoExtensions, storage, clientDuration, ct);

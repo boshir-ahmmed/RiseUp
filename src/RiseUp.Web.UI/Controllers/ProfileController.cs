@@ -20,7 +20,8 @@ public sealed class ProfileController(IProfileFacade profiles, IFileStorage stor
         if (r.IsFailure) return Forbid();
         var publications = Actor.IsFounder && Actor.StartupId is int id
             ? new ViewModels.ProfilePublications(await posts.ListForStartupAsync(Actor, id, ct), await packages.GetPublicTeaserAsync(id, ct), tab == "reels", "/me")
-            : null;
+            : Actor.IsInvestor && Actor.InvestorId is int iid
+                ? new ViewModels.ProfilePublications(await posts.ListForInvestorAsync(Actor, iid, ct), null, tab == "reels", "/me") : null;
         return View(new ViewModels.PersonalProfileViewModel(r.Value!, publications));
     }
 

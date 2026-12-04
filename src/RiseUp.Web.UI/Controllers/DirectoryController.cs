@@ -75,10 +75,12 @@ public sealed class DirectoryController(IStartupFacade startups, IInvestorFacade
     }
 
     [HttpGet("/" + UrlRewrite.InvestorDetail)]
-    public async Task<IActionResult> Investor(int id, CancellationToken ct)
+    public async Task<IActionResult> Investor(int id, string? tab, CancellationToken ct)
     {
         var result = await investors.GetProfilePageAsync(Actor, id, ct);
-        return result.IsFailure ? NotFound() : View(result.Value);
+        if (result.IsFailure) return NotFound();
+        return View(new InvestorDetailViewModel(result.Value!, new ProfilePublications(await posts.ListForInvestorAsync(Actor, id, ct),
+            null, tab == "reels", $"/investors/{id}")));
     }
 
     [HttpGet("/" + UrlRewrite.PostDetail)]

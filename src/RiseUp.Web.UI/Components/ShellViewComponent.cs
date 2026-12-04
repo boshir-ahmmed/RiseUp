@@ -79,6 +79,7 @@ public sealed class ShellViewComponent(IProfileFacade profiles) : ViewComponent
                 new("Workspace", "/requests", "Pitches & invitations", s.PendingBadge),
                 new("Workspace", "/shortlist", "Shortlist"),
                 new("Workspace", "/library", "Shared documents"),
+                new("Workspace", "/my-posts", "Post & Reels"),
                 new("Account", "/settings", "Preferences"),
                 new("Account", "/verification", "Verification")]);
         else if (a.IsTeamMember)

@@ -1895,6 +1895,9 @@ namespace RiseUp.DataAccess.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<int?>("InvestorId")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsHidden")
                         .HasColumnType("bit");
 
@@ -1930,7 +1933,7 @@ namespace RiseUp.DataAccess.Migrations
                     b.Property<int>("ShareCount")
                         .HasColumnType("int");
 
-                    b.Property<int>("StartupId")
+                    b.Property<int?>("StartupId")
                         .HasColumnType("int");
 
                     b.Property<DateTime?>("UpdatedAtUtc")
@@ -1949,11 +1952,16 @@ namespace RiseUp.DataAccess.Migrations
 
                     b.HasIndex("VideoMediaId");
 
+                    b.HasIndex("InvestorId", "PublishedAtUtc");
+
                     b.HasIndex("StartupId", "PublishedAtUtc");
 
                     b.HasIndex("IsHidden", "Category", "PublishedAtUtc");
 
-                    b.ToTable("Posts");
+                    b.ToTable("Posts", t =>
+                        {
+                            t.HasCheckConstraint("CK_Posts_Publisher", "([StartupId] IS NULL AND [InvestorId] IS NOT NULL) OR ([StartupId] IS NOT NULL AND [InvestorId] IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("RiseUp.Entities.Startups.DocumentAccessGrant", b =>
@@ -2793,11 +2801,15 @@ namespace RiseUp.DataAccess.Migrations
 
             modelBuilder.Entity("RiseUp.Entities.Social.StartupPost", b =>
                 {
+                    b.HasOne("RiseUp.Entities.Investors.InvestorProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InvestorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("RiseUp.Entities.Startups.Startup", null)
                         .WithMany()
                         .HasForeignKey("StartupId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("RiseUp.Entities.Startups.DocumentAccessGrant", b =>
