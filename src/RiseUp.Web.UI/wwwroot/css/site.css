@@ -1253,3 +1253,13 @@ dialog.crop-dialog::backdrop{background:rgba(15,23,42,.55)}
   .feed-filters { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
   .feed-filters a { flex: none; min-height: 44px; padding-inline: 10px; }
 }
+
+.guest-actions { gap: 5px; flex: none; }
+.guest-actions .btn { white-space: nowrap; }
+.guest-card .spc-b { padding: 16px; }
+.guest-card h2 { font-size: 18px; margin: 0 0 6px; }
+.guest-card p { margin: 0 0 12px; }
+@media (max-width: 760px) {
+  .tb-in:has(.guest-actions) { gap: 5px; padding-inline: 10px; }
+  .guest-actions { padding-left: 0; }
+}

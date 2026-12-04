@@ -1,8 +1,5 @@
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
-    var actor = CurrentActor.From(User);
-    var path = Context.Request.Path.Value ?? "/";
-    string On(string p) => (p == "/" ? path == "/" : path.StartsWith(p)) ? "on" : "";
     var token = Antiforgery.GetAndStoreTokens(Context).RequestToken;
 }
 <!DOCTYPE html>
@@ -26,32 +23,7 @@
     {
         <div class="devbar">DEVELOPMENT · @(Configuration["Database:Provider"] == "SqliteDemo" ? "SQLite" : "SQL Server") · demo password <code>Demo#2026pass</code></div>
     }
-    @if (actor.IsAuthenticated)
-    {
-        @await Component.InvokeAsync("Shell", new { part = "TopBar" })
-    }
-    else
-    {
-    <header class="site-h" style="top:0">
-        <div class="container">
-            <a class="brand" href="/" aria-label="RiseUp home"><span class="brand-mark"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 12l4-4 2.5 2.5L13 5" stroke="#36D3C4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.5 5H13v3.5" stroke="#36D3C4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>RiseUp</a>
-            <nav class="nav" id="pubnav" aria-label="Main">
-                <a href="/" class="@On("/")">Home</a>
-                <a href="/startups" class="@On("/startups")">Startups</a>
-                <a href="/investors" class="@On("/investors")">Investors</a>
-                <a href="/how-it-works" class="@On("/how-it-works")">How it works</a>
-                <a href="/about" class="@On("/about")">About</a>
-                <a href="/pricing" class="@On("/pricing")">Pricing</a>
-                <a href="/faq" class="@On("/faq")">FAQ</a>
-            </nav>
-            <div class="row h-actions" style="gap:8px;margin-left:auto">
-                <a class="btn btn-ghost btn-sm" href="/login">Sign in</a>
-                <a class="btn btn-primary btn-sm" href="/register">Join RiseUp</a>
-                <button class="btn btn-outline btn-sm hamb" type="button" data-toggle="#pubnav" aria-label="Main menu" aria-expanded="false" aria-controls="pubnav">☰</button>
-            </div>
-        </div>
-    </header>
-    }
+    @await Component.InvokeAsync("Shell", new { part = "TopBar" })
     <main id="main" tabindex="-1">
         <partial name="_Flash" />
         @RenderBody()

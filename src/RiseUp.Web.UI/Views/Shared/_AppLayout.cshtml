@@ -1,5 +1,6 @@
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
+    var signedIn = User.Identity?.IsAuthenticated == true;
     var token = Antiforgery.GetAndStoreTokens(Context).RequestToken;
 }
 <!DOCTYPE html>
@@ -8,7 +9,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light" />
-    <meta name="robots" content="noindex, nofollow" />
+    @if (signedIn) { <meta name="robots" content="noindex, nofollow" /> }
     <meta name="csrf-token" content="@token" />
     <script src="~/js/core/theme.js" asp-append-version="true"></script>
     <title>@(ViewData["Title"] is string t ? t + " · " : "")RiseUp</title>
@@ -26,7 +27,7 @@
     }
     @await Component.InvokeAsync("Shell", new { part = "TopBar" })
     <div class="app">
-        <button class="btn btn-outline btn-sm mtoggle" type="button" data-toggle="#side" aria-controls="side" aria-expanded="false">Workspace menu</button>
+        <button class="btn btn-outline btn-sm mtoggle" type="button" data-toggle="#side" aria-controls="side" aria-expanded="false">@(signedIn ? "Workspace menu" : "Explore menu")</button>
         <aside class="side" id="side" aria-label="Navigation">
             @await Component.InvokeAsync("Shell", new { part = "Side" })
         </aside>

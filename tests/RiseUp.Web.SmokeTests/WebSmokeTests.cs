@@ -115,6 +115,20 @@ public class WebSmokeTests(RiseUpFactory factory) : IClassFixture<RiseUpFactory>
         Assert.True(res.Headers.Contains("X-Correlation-ID"));
     }
 
+    [Theory]
+    [InlineData("/"), InlineData("/reels")]
+    public async Task GuestFeedShellHasPublicNavigationAndNoMemberControls(string path)
+    {
+        var html = await Client().GetStringAsync(path);
+        Assert.Contains("aria-label=\"Primary\"", html);
+        Assert.Contains("aria-label=\"Explore\"", html);
+        Assert.Contains("action=\"/search\"", html);
+        Assert.Contains("href=\"/login\"", html);
+        Assert.DoesNotContain("action=\"/logout\"", html);
+        Assert.DoesNotContain("data-sound-account", html);
+        Assert.DoesNotContain("noindex, nofollow", html);
+    }
+
     [Fact]
     public async Task VisitorHtml_NeverContainsRestrictedFields()
     {

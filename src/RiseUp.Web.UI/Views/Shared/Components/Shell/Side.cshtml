@@ -1,17 +1,31 @@
 @model RiseUp.Web.UI.Components.ShellModel
 @{ var s = Model.Shell; }
-<div class="card spc">
-    <div class="spc-cover"><img src="@(s.CoverUrl ?? Ui.DefaultCover)" data-image-fallback="@Ui.DefaultCover" alt="" /></div>
-    <a href="/me" class="spc-av" aria-label="View your profile"><partial name="_Avatar" model="(s.Name, s.PhotoUrl, s.ColorIndex, 64)" /></a>
-    <div class="spc-b"><a href="/me" class="spc-n">@s.Name</a>@if (s.IsVerified) {<text> </text><span class="vtick" title="Verified account">✓</span>}<div class="tiny muted">@s.Headline</div>
-        @if (s.HasPendingName) { <div class="tiny mt8"><span class="badge b-pend">Name change pending review</span></div> }</div>
-    @if (s.Stats.Count > 0) { <div class="spc-s">@foreach (var st in s.Stats) {<a href="@st.Href"><span>@st.Label</span><b>@st.Value</b></a>}</div> }
-    @if (Model.Actor.IsTeamMember || Model.Actor.IsAnyAdmin)
-    {
-        <a class="spc-e" href="/me/edit"><partial name="_Icon" model='"edit"' /> Edit profile</a>
-    }
-</div>
-<nav class="card side-nav" aria-label="Workspace">
+@if (!Model.Actor.IsAuthenticated)
+{
+    <section class="card spc guest-card" aria-labelledby="guest-heading">
+        <div class="spc-cover"><img src="@Ui.DefaultCover" alt="" /></div>
+        <div class="spc-b">
+            <h2 id="guest-heading">Welcome to RiseUp</h2>
+            <p class="small muted">Join the community to save posts and connect with founders and investors.</p>
+            <a class="btn btn-primary btn-sm" href="/register">Join RiseUp</a>
+        </div>
+    </section>
+}
+else
+{
+    <div class="card spc">
+        <div class="spc-cover"><img src="@(s.CoverUrl ?? Ui.DefaultCover)" data-image-fallback="@Ui.DefaultCover" alt="" /></div>
+        <a href="/me" class="spc-av" aria-label="View your profile"><partial name="_Avatar" model="(s.Name, s.PhotoUrl, s.ColorIndex, 64)" /></a>
+        <div class="spc-b"><a href="/me" class="spc-n">@s.Name</a>@if (s.IsVerified) {<text> </text><span class="vtick" title="Verified account">✓</span>}<div class="tiny muted">@s.Headline</div>
+            @if (s.HasPendingName) { <div class="tiny mt8"><span class="badge b-pend">Name change pending review</span></div> }</div>
+        @if (s.Stats.Count > 0) { <div class="spc-s">@foreach (var st in s.Stats) {<a href="@st.Href"><span>@st.Label</span><b>@st.Value</b></a>}</div> }
+        @if (Model.Actor.IsTeamMember || Model.Actor.IsAnyAdmin)
+        {
+            <a class="spc-e" href="/me/edit"><partial name="_Icon" model='"edit"' /> Edit profile</a>
+        }
+    </div>
+}
+<nav class="card side-nav" aria-label="@(Model.Actor.IsAuthenticated ? "Workspace" : "Explore")">
     @foreach (var g in Model.Nav.GroupBy(i => i.Group))
     {
         <div class="grp">@g.Key</div>
@@ -21,7 +35,10 @@
             var icon = i.Href switch
             {
                 "/" => "home",
-                "/discover" => "compass",
+                "/how-it-works" => "list",
+                "/pricing" => "wallet",
+                "/faq" => "cmt",
+                "/discover" or "/investors" => "compass",
                 "/dashboard" => "dashboard",
                 "/pitches" => "pitch",
                 "/requests" => "inbox",

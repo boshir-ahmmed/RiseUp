@@ -15,17 +15,19 @@ public sealed record ShellModel(Actor Actor, ShellDto Shell, string Path, IReadO
 }
 
 /// <summary>
-/// Signed-in shell: LinkedIn-style top bar (Home on every page) and the left sidebar (profile card + navigation).
+/// Shared top bar and sidebar for public browsing and member workspaces.
 /// The shell data is loaded once per request and shared by both parts.
 /// </summary>
 public sealed class ShellViewComponent(IProfileFacade profiles) : ViewComponent
 {
+    private static readonly ShellDto Guest = new("Guest", "", null, null, 0, false, false, 0, 0, 0, []);
+
     public async Task<IViewComponentResult> InvokeAsync(string part)
     {
         var actor = CurrentActor.From(HttpContext.User);
         if (HttpContext.Items["shell"] is not ShellDto shell)
         {
-            shell = await profiles.GetShellAsync(actor, HttpContext.RequestAborted);
+            shell = actor.IsAuthenticated ? await profiles.GetShellAsync(actor, HttpContext.RequestAborted) : Guest;
             HttpContext.Items["shell"] = shell;
         }
         var path = HttpContext.Request.Path.Value ?? "/";
@@ -35,7 +37,8 @@ public sealed class ShellViewComponent(IProfileFacade profiles) : ViewComponent
     private static List<TopItem> TopItems(Actor a, ShellDto s)
     {
         var list = new List<TopItem> { new("/", "Home", "home") };
-        if (a.IsFounder) list.AddRange([new("/discover", "Investors", "compass"), new("/pitches", "Pitch Studio", "pitch"), new("/requests", "Requests", "inbox", s.PendingBadge),
+        if (!a.IsAuthenticated) list.AddRange([new("/startups", "Startups", "building"), new("/investors", "Investors", "compass"), new("/reels", "Reels", "play")]);
+        else if (a.IsFounder) list.AddRange([new("/discover", "Investors", "compass"), new("/pitches", "Pitch Studio", "pitch"), new("/requests", "Requests", "inbox", s.PendingBadge),
             new("/conversations", "Messages", "msg", s.UnreadMessages), new("/notifications", "Alerts", "bell", s.UnreadNotifications)]);
         else if (a.IsInvestor) list.AddRange([new("/discover", "Startups", "compass"), new("/requests", "Pitches", "pitch", s.PendingBadge), new("/shortlist", "Shortlist", "star"),
             new("/conversations", "Messages", "msg", s.UnreadMessages), new("/notifications", "Alerts", "bell", s.UnreadNotifications)]);
@@ -47,7 +50,16 @@ public sealed class ShellViewComponent(IProfileFacade profiles) : ViewComponent
     private static List<NavItem> NavItems(Actor a, ShellDto s)
     {
         var n = new List<NavItem>();
-        if (a.IsFounder)
+        if (!a.IsAuthenticated)
+            n.AddRange([
+                new("Explore", "/", "Home feed"),
+                new("Explore", "/startups", "Discover startups"),
+                new("Explore", "/investors", "Discover investors"),
+                new("Explore", "/reels", "Reels"),
+                new("About RiseUp", "/how-it-works", "How it works"),
+                new("About RiseUp", "/pricing", "Pricing"),
+                new("About RiseUp", "/faq", "FAQ")]);
+        else if (a.IsFounder)
             n.AddRange([
                 new("Workspace", "/", "Home feed"),
                 new("Workspace", "/dashboard", "Dashboard"),

@@ -20,7 +20,7 @@
   });
 
   document.addEventListener('DOMContentLoaded', () => {
-    const host = document.getElementById('memenu') || document.getElementById('pubnav');
+    const host = document.getElementById('memenu');
     if (!host) return;
 
     toggle = document.createElement('button');
