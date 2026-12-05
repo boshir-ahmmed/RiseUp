@@ -32,7 +32,7 @@
             </div>
             <div class="dossier-tools">
                 <span class="dossier-availability"><span aria-hidden="true" class="@(verified && i.ReceivePitches ? "open" : "")"></span>@(verified ? (i.ReceivePitches ? "Accepting pitches" : "Pitches paused") : $"Verification · {detail.Status}")</span>
-                @if (detail.ConversationId is int cid) { <a class="btn btn-primary" href="/conversations/@cid">Message investor</a> }
+                @if (detail.ConversationId is int cid) { <a class="btn btn-primary" href="/conversations/@cid">Message investor</a> <a class="btn btn-outline" href="/investments/@actor.StartupId/@i.Id">Investment record</a> }
                 else if (request is { Status: RequestStatus.Pending, Type: RequestType.Pitch }) { <a class="btn btn-primary" href="/pitch-room/@request.Id">Open pitch room</a> }
                 else if (request is { Status: RequestStatus.Pending, Type: RequestType.Invitation }) { <a class="btn btn-primary" href="/requests">Review invitation</a> }
                 else if (detail.ViewerCanPitch) { <a class="btn btn-primary" href="/pitches?to=@i.Id">Write a pitch</a> }
@@ -43,14 +43,14 @@
         <dl class="dossier-facts">
             <div><dt>Ticket range</dt><dd>@ticket</dd></div>
             <div><dt>Investment stages</dt><dd>@stages</dd></div>
-            <div><dt>Prior investments</dt><dd><a href="#investments">@detail.Claims.Count listed <span aria-hidden="true">↓</span></a></dd></div>
+            <div><dt>Confirmed portfolio</dt><dd><a href="#confirmed-investments">@Model.Investments.Count @(Model.Investments.Count == 1 ? "startup" : "startups") <span aria-hidden="true">↓</span></a></dd></div>
             <div><dt>Based in</dt><dd>@(string.IsNullOrWhiteSpace(i.Location) ? "Not listed" : i.Location)</dd></div>
         </dl>
     </header>
     <partial name="_ProfilePublications" model="Model.Publications" />
     <nav class="dossier-nav" aria-label="On this investor profile">
         <a href="#investment-focus">Investment focus</a><a href="#track-record">Track record</a>
-        <a href="#investments">Investments</a>
+        <a href="#confirmed-investments">Invested in</a><a href="#investments">Investment history</a>
         @if (Model.Profile.Similar.Count > 0) { <a href="#similar-investors">Similar investors</a> }
         <a href="#investor-contact">Contact</a>
     </nav>
@@ -89,9 +89,10 @@
                 </div>
                 <details class="dossier-method"><summary>How RiseUp calculates this</summary><p>Includes pitches sent in the past 180 days. Accepted and declined pitches count as decisions. Expired pitches count toward the decision rate. Open and cancelled pitches are excluded.</p></details>
             </section>
+            <partial name="_Investments" model="(Model.Investments, false)" />
             <section id="investments" class="card dossier-card">
                 <div class="dossier-heading"><h2>Investments on record</h2><small>@confirmed confirmed</small></div>
-                @if (detail.Claims.Count == 0) { <p class="muted mb0">This investor hasn’t listed any investments yet.</p> }
+                @if (detail.Claims.Count == 0) { <p class="muted mb0">No additional investment claims listed.</p> }
                 @foreach (var claim in detail.Claims.OrderByDescending(c => c.Year).ThenBy(c => c.Startup))
                 {
                     <div class="dossier-investment">

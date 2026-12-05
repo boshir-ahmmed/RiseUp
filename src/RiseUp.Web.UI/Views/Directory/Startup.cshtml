@@ -16,7 +16,7 @@
             <div class="row prof-meta">@if (s.Status == VerificationStatus.Verified) {<span class="badge b-ver" title="Identity and business ownership manually checked. Not an investment endorsement.">✓ Verified Startup</span>} else {<span class="badge b-pend">Verification @s.Status.ToString().ToLowerInvariant()</span>}<partial name="_IndustryChip" model="s.Industry" /><span class="chip">@Ui.Stage(s.Stage)</span><span class="chip">@s.Location</span><span class="chip">Founded @s.FoundingYear</span></div>
             @if (s.Status != VerificationStatus.Verified) { <div class="notice n-warn mt16">This is a basic public profile. This startup cannot pitch, post or receive invitations until verified.</div> }
             <div class="row prof-actions">
-                @if (s.ViewerIsConnected) { <span class="badge b-ver">Connected</span> <a class="btn btn-primary" href="/conversations">Message</a> }
+                @if (s.ViewerIsConnected) { <span class="badge b-ver">Connected</span> <a class="btn btn-primary" href="/conversations">Message</a> <a class="btn btn-outline" href="/investments/@s.Id/@actor.InvestorId">Investment record</a> }
                 else if (s.ViewerCanInvite)
                 {
                     <form method="post" action="/startups/@s.Id/invite" class="row profile-invite" asp-antiforgery="true"><input type="hidden" name="idempotencyKey" value="@Guid.NewGuid().ToString("N")" /><label class="sr" for="note">Note</label><input class="input" id="note" name="note" maxlength="500" placeholder="Optional note" /><button class="btn btn-primary">Invite to connect</button></form>
@@ -35,6 +35,7 @@
     <div class="grid mt24 g-detail profile-details">
         <div class="stack">
             <partial name="_ProfilePublications" model="Model.Publications" />
+            <partial name="_Investments" model="(Model.Investments, true)" />
             <div class="card card-b"><h3>About</h3><p><partial name="_ReadMore" model="(s.Description, 260)" /></p>
                 <dl class="kv"><dt>Business model</dt><dd>@(s.BusinessModel ?? "—")</dd><dt>Website</dt><dd>@(s.Website ?? "—")</dd><dt>Tags</dt><dd><div class="chips">@foreach (var t in s.Tags) {<span class="chip">@t</span>}</div></dd></dl></div>
             @if (spot?.Demo is not null) { <a href="@spot.Demo.Url" class="btn btn-outline">Watch product demo</a> }

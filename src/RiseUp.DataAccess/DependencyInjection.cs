@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
         services.AddScoped<IStartupRepository, StartupRepository>();
         services.AddScoped<IInvestorRepository, InvestorRepository>();
+        services.AddScoped<IInvestmentRepository, InvestmentRepository>();
         services.AddScoped<IConnectionRepository, ConnectionRepository>();
         services.AddScoped<IConversationRepository, ConversationRepository>();
         services.AddScoped<IWalletRepository, WalletRepository>();
