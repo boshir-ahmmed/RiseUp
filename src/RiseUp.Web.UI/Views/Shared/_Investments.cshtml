@@ -1,0 +1,15 @@
+@model (IReadOnlyList<PublishedInvestment> Rows, bool Startup)
+<section class="card card-b" id="confirmed-investments">
+    <h2>@(Model.Startup ? "Investors" : "Invested in")</h2>
+    @if (Model.Rows.Count == 0) { <p class="small muted mb0">No investments have been confirmed by both parties yet.</p> }
+    @foreach (var row in Model.Rows)
+    {
+        var name = Model.Startup ? row.InvestorName : row.StartupName;
+        var href = Model.Startup ? $"/investors/{row.InvestorId}" : $"/startups/{row.StartupId}";
+        <div class="dossier-investment">
+            <span class="dossier-monogram" aria-hidden="true">@Ui.Initials(name)</span>
+            <div><a href="@href"><strong>@name</strong></a><small>@Ui.Bdt(row.AmountBdt) · @row.AsOf.ToString("dd MMM yyyy")</small></div>
+            <span class="badge b-ver">@(row.DocumentReviewed ? "Document verified by counterparty" : "Confirmed by both parties")</span>
+        </div>
+    }
+</section>

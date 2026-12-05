@@ -33,6 +33,7 @@ public class RiseUpDbContext(DbContextOptions<RiseUpDbContext> options, IClock c
     public DbSet<VerificationApplication> VerificationApplications => Set<VerificationApplication>();
     public DbSet<VerificationDocument> VerificationDocuments => Set<VerificationDocument>();
     public DbSet<OwnershipTransferCase> OwnershipTransferCases => Set<OwnershipTransferCase>();
+    public DbSet<InvestmentRevision> InvestmentRevisions => Set<InvestmentRevision>();
     public DbSet<ConnectionRequest> ConnectionRequests => Set<ConnectionRequest>();
     public DbSet<StartupInvestorConnection> Connections => Set<StartupInvestorConnection>();
     public DbSet<BlockRelationship> Blocks => Set<BlockRelationship>();
@@ -125,6 +126,20 @@ public class RiseUpDbContext(DbContextOptions<RiseUpDbContext> options, IClock c
             foreach (var sql in Migrations.FundingCurrencyV1.DemoTextUpdates(sqlServer: false, forward: true))
                 await Database.ExecuteSqlRawAsync(sql);
         }
+        await Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS InvestmentRevisions (
+                Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                ConnectionId INTEGER NOT NULL REFERENCES Connections(Id) ON DELETE RESTRICT,
+                PreviousRevisionId INTEGER NOT NULL, AmountPaisa INTEGER NOT NULL CHECK (AmountPaisa > 0),
+                AsOf TEXT NOT NULL, ProposedByAccountId INTEGER NOT NULL REFERENCES UserAccounts(Id) ON DELETE RESTRICT,
+                DecidedByAccountId INTEGER NULL REFERENCES UserAccounts(Id) ON DELETE RESTRICT,
+                Decision INTEGER NOT NULL, EvidenceKey TEXT NULL, EvidenceOpenedByAccountId INTEGER NULL, Version TEXT NOT NULL,
+                CreatedAtUtc TEXT NOT NULL, UpdatedAtUtc TEXT NULL);
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_InvestmentRevisions_ConnectionId_PreviousRevisionId ON InvestmentRevisions(ConnectionId, PreviousRevisionId);
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_InvestmentRevisions_ConnectionId ON InvestmentRevisions(ConnectionId) WHERE Decision = 0;
+            CREATE INDEX IF NOT EXISTS IX_InvestmentRevisions_ProposedByAccountId ON InvestmentRevisions(ProposedByAccountId);
+            CREATE INDEX IF NOT EXISTS IX_InvestmentRevisions_DecidedByAccountId ON InvestmentRevisions(DecidedByAccountId);
+            """);
         await transaction.CommitAsync();
     }
 

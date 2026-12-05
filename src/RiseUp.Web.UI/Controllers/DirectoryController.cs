@@ -1,3 +1,4 @@
+using RiseUp.Facade.Investments;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -16,7 +17,7 @@ namespace RiseUp.Web.UI.Controllers;
 
 /// <summary>Public directory: startups, investors and posts. Restricted fields are filtered in the Facade.</summary>
 public sealed class DirectoryController(IStartupFacade startups, IInvestorFacade investors, IPostFacade posts,
-    IConnectionRequestFacade requests, IModerationFacade moderation, IPitchPackageFacade packages) : AppController
+    IConnectionRequestFacade requests, IModerationFacade moderation, IPitchPackageFacade packages, IInvestmentFacade investments) : AppController
 {
     [HttpGet("/" + UrlRewrite.Startups)]
     public async Task<IActionResult> Startups([FromQuery] SearchStartupsRequest query, CancellationToken ct) =>
@@ -37,7 +38,7 @@ public sealed class DirectoryController(IStartupFacade startups, IInvestorFacade
         if (result.IsFailure) return NotFound();
         var spotlight = (await packages.ListSpotlightAsync(Actor, 30, ct)).FirstOrDefault(s => s.StartupId == id);
         return View(new StartupDetailViewModel(result.Value!, new ProfilePublications(await posts.ListForStartupAsync(Actor, id, ct),
-            await packages.GetPublicTeaserAsync(id, ct), tab == "reels", $"/startups/{id}"), spotlight));
+            await packages.GetPublicTeaserAsync(id, ct), tab == "reels", $"/startups/{id}"), spotlight, await investments.ForStartupAsync(id, ct)));
     }
 
     [HttpGet("/" + UrlRewrite.Investors)]
@@ -80,7 +81,7 @@ public sealed class DirectoryController(IStartupFacade startups, IInvestorFacade
         var result = await investors.GetProfilePageAsync(Actor, id, ct);
         if (result.IsFailure) return NotFound();
         return View(new InvestorDetailViewModel(result.Value!, new ProfilePublications(await posts.ListForInvestorAsync(Actor, id, ct),
-            null, tab == "reels", $"/investors/{id}")));
+            null, tab == "reels", $"/investors/{id}"), await investments.ForInvestorAsync(id, ct)));
     }
 
     [HttpGet("/" + UrlRewrite.PostDetail)]

@@ -145,6 +145,71 @@ namespace RiseUp.DataAccess.Migrations
                     b.ToTable("ConnectionRequests");
                 });
 
+            modelBuilder.Entity("RiseUp.Entities.Connections.InvestmentRevision", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<long>("AmountPaisa")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly>("AsOf")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ConnectionId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("DecidedByAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Decision")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EvidenceKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int?>("EvidenceOpenedByAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PreviousRevisionId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProposedByAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConnectionId")
+                        .IsUnique()
+                        .HasFilter("[Decision] = 0");
+
+                    b.HasIndex("DecidedByAccountId");
+
+                    b.HasIndex("ProposedByAccountId");
+
+                    b.HasIndex("ConnectionId", "PreviousRevisionId")
+                        .IsUnique();
+
+                    b.ToTable("InvestmentRevisions", t =>
+                        {
+                            t.HasCheckConstraint("CK_Investment_Positive", "[AmountPaisa] > 0");
+                        });
+                });
+
             modelBuilder.Entity("RiseUp.Entities.Connections.InvitationDailyCounter", b =>
                 {
                     b.Property<int>("Id")
@@ -2555,6 +2620,26 @@ namespace RiseUp.DataAccess.Migrations
                     b.HasOne("RiseUp.Entities.Startups.Startup", null)
                         .WithMany()
                         .HasForeignKey("StartupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RiseUp.Entities.Connections.InvestmentRevision", b =>
+                {
+                    b.HasOne("RiseUp.Entities.Connections.StartupInvestorConnection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RiseUp.Entities.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedByAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RiseUp.Entities.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ProposedByAccountId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

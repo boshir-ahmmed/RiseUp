@@ -7,6 +7,7 @@ using RiseUp.Facade.Conversations;
 using RiseUp.Facade.Discovery;
 using RiseUp.Facade.Identity;
 using RiseUp.Facade.Investors;
+using RiseUp.Facade.Investments;
 using RiseUp.Facade.Media;
 using RiseUp.Facade.Pitching;
 using RiseUp.Facade.Profiles;
@@ -34,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<IAccountFacade, AccountFacade>();
         services.AddScoped<IStartupFacade, StartupFacade>();
         services.AddScoped<IInvestorFacade, InvestorFacade>();
+        services.AddScoped<IInvestmentFacade, InvestmentFacade>();
         services.AddScoped<IVerificationFacade, VerificationFacade>();
         services.AddScoped<MatchRanker>();
         services.AddScoped<IMatchingFacade, MatchingFacade>();

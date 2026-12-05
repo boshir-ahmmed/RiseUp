@@ -45,7 +45,7 @@ else
                 <div class="small muted">Connected @Ui.Dhaka(profile.ConnectedAtUtc)</div>
                 <div class="row">
                     <a class="btn btn-primary btn-sm" href="/conversations/@profile.ConversationId">Open conversation</a>
-                    @if (profile.ProfileAvailable) { <a class="btn btn-outline btn-sm" href="@directory/@profile.ProfileId">View profile</a> }
+                    @if (profile.ProfileAvailable) { <a class="btn btn-outline btn-sm" href="@directory/@profile.ProfileId">View profile</a> <a class="btn btn-outline btn-sm" href="/investments/@profile.ProfileId/@CurrentActor.From(User).InvestorId">Investment record</a> }
                 </div>
             </article>
         }

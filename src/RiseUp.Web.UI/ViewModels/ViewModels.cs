@@ -1,3 +1,4 @@
+using RiseUp.Entities.Connections;
 using System.ComponentModel.DataAnnotations;
 using RiseUp.Entities.Common;
 using RiseUp.Facade.ConfidentialDocuments;
@@ -58,7 +59,7 @@ public sealed record ProfileSuggestion(int Id, string Kind, string Name, string 
 public sealed record ProfileSearchViewModel(string Query, IReadOnlyList<ProfileSuggestion> Results);
 
 public sealed record StartupSearchViewModel(SearchStartupsRequest Query, PagedResult<StartupCardDto> Result);
-public sealed record StartupDetailViewModel(StartupDetailDto Startup, ProfilePublications Publications, SpotlightDto? Spotlight = null);
+public sealed record StartupDetailViewModel(StartupDetailDto Startup, ProfilePublications Publications, SpotlightDto? Spotlight, IReadOnlyList<PublishedInvestment> Investments);
 public sealed record ProfilePublications(IReadOnlyList<FeedItemDto> Items, VideoDto? Teaser, bool Reels, string Path);
 public sealed record PersonalProfileViewModel(MyProfileDto Profile, ProfilePublications? Publications);
 
@@ -102,7 +103,7 @@ public sealed class RequestsViewModel
 
 public sealed record ConversationsViewModel(IReadOnlyList<ConversationSummaryDto> List, IReadOnlyDictionary<int, int> Unread, ConversationDto? Selected, IReadOnlyList<TeamAccountDto> Team, IReadOnlyList<MeetingDto>? Meetings = null);
 public sealed record LibraryViewModel(IReadOnlyList<DocumentDto> Documents, IReadOnlyList<(int InvestorId, string Name)> ConnectedInvestors);
-public sealed record InvestorDetailViewModel(InvestorProfilePageDto Profile, ProfilePublications Publications);
+public sealed record InvestorDetailViewModel(InvestorProfilePageDto Profile, ProfilePublications Publications, IReadOnlyList<PublishedInvestment> Investments);
 public sealed record MyPostsViewModel(IReadOnlyList<OwnPostDto> Posts, IReadOnlyList<PromotionDto> Promotions, WalletDto? Wallet, int? EditId,
     string Tab, string PublisherName, VideoDto? Teaser, bool PublicTeaser, IReadOnlyList<(int Days, int Cost)> Packages, string? LogoUrl);
 

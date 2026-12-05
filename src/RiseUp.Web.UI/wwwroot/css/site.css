@@ -1162,6 +1162,8 @@ dialog.crop-dialog::backdrop{background:rgba(15,23,42,.55)}
 .dossier-method summary,.dossier-request a { color:var(--teal-d); font-weight:650 }
 .dossier-method p { margin:8px 0 0 }
 .dossier-investment,.dossier-person { padding:12px 0; border-top:1px solid var(--border); gap:10px }
+#confirmed-investments .dossier-investment { flex-wrap:wrap; overflow-wrap:anywhere }
+#confirmed-investments .badge { white-space:normal }
 .dossier-investment:last-child,.dossier-person:last-child { padding-bottom:0 }
 .dossier-investment .badge,.dossier-person > span:last-child { margin-inline-start:auto }
 .dossier-monogram { display:grid; place-items:center; flex:none; height:36px; width:36px; border-radius:9px; color:var(--teal-d); background:var(--teal-l); font-weight:750 }

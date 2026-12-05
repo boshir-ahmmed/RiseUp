@@ -1,3 +1,4 @@
+using RiseUp.Entities.Connections;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -11,6 +12,7 @@ using RiseUp.Facade;
 using RiseUp.Facade.Common;
 using RiseUp.Facade.ConnectionRequests;
 using RiseUp.Facade.Identity;
+using RiseUp.Facade.Investments;
 using RiseUp.Facade.Payments;
 using RiseUp.Facade.Notifications;
 using RiseUp.Facade.Pitching;
@@ -166,6 +168,18 @@ public class SqlServerCommerceTests
             var invited = await Run<IStartupFacade, Result<StartupDetailDto>>(f => f.GetDetailAsync(recipient, startup.Id, recipient.ViewerKey));
             Assert.True(invited.Value!.InvitationPending);
             Assert.False(invited.Value.ViewerCanInvite);
+            var accepted = await Run<IConnectionRequestFacade, Result>(f => f.RespondAsync(actor, invite.Value, true, null));
+            Assert.True(accepted.IsSuccess, accepted.Error.Message);
+            var investment = await Run<IInvestmentFacade, Result>(f => f.ProposeAsync(recipient, startup.Id, investor.Id, 0,
+                1200000.75m, DateOnly.FromDateTime(DateTime.UtcNow), null, default));
+            Assert.True(investment.IsSuccess, investment.Error.Message);
+            var revisionId = await db.InvestmentRevisions.Select(r => r.Id).SingleAsync();
+            var confirmed = await Run<IInvestmentFacade, Result>(f => f.DecideAsync(actor, startup.Id, investor.Id, revisionId, true, false, default));
+            Assert.True(confirmed.IsSuccess, confirmed.Error.Message);
+            var backer = Assert.Single(await Run<IInvestmentFacade, IReadOnlyList<PublishedInvestment>>(f => f.ForStartupAsync(startup.Id, default)));
+            Assert.Equal(1200000.75m, backer.AmountBdt);
+            var portfolio = await Run<IInvestmentFacade, IReadOnlyList<PublishedInvestment>>(f => f.ForInvestorAsync(investor.Id, default));
+            Assert.Equal(backer, Assert.Single(portfolio));
         }
         finally { await db.Database.EnsureDeletedAsync(); }
     }
