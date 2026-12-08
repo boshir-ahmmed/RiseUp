@@ -39,6 +39,10 @@ public sealed class ProfileController(IProfileFacade profiles, IFileStorage stor
         return Redirect("/me/edit");
     }
 
+    [Authorize(Policy = Policies.Founder), HttpPost("/me/public-name")]
+    public async Task<IActionResult> PublicName(string? publicName, CancellationToken ct) =>
+        Back(await profiles.SetPublicNameAsync(Actor, publicName, ct), nameof(Edit));
+
     [HttpPost("/me/name/cancel")]
     public async Task<IActionResult> CancelName(CancellationToken ct) { Flash(await profiles.CancelNameChangeAsync(Actor, ct)); return Redirect("/me/edit"); }
 

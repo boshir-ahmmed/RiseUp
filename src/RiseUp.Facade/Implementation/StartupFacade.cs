@@ -53,7 +53,8 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
         var isConnected = investor is not null && await connections.GetConnectionAsync(s.Id, investor.Id, ct) is not null;
         var canSeeRestricted = isOwner || verifiedInvestor;       // FR-027
         var canSeeContact = isOwner || isConnected;               // FR-041
-        var owner = canSeeContact ? await accounts.GetByIdAsync(s.OwnerAccountId, ct) : null;
+        var founder = await accounts.GetByIdAsync(s.OwnerAccountId, ct);
+        var owner = canSeeContact ? founder : null;
         var ownerProfile = owner is null ? null : await profiles.GetForAccountAsync(owner.Id, ct);
         var pending = investor is null ? null : await connections.GetPendingForPairAsync(s.Id, investor.Id, ct);
         var canInvite = verifiedInvestor && s.IsActiveVerifiedAt(now) && !isConnected && pending is null
@@ -66,11 +67,11 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
             s.ViewCount, s.ColorIndex,
             canSeeRestricted ? s.FundingGoalBdt : null,
             canSeeRestricted ? s.Metrics.Select(m => (m.Name, m.Value)).ToList() : null,
-            owner?.FullName, owner?.Email, owner?.Phone, isOwner, isConnected, canInvite,
+            owner?.DisplayName, owner?.Email, owner?.Phone, isOwner, isConnected, canInvite,
             s.LogoMediaId is null ? null : UrlRewrite.Media(s.LogoMediaId), s.CoverMediaId is null ? null : UrlRewrite.Media(s.CoverMediaId),
             ownerProfile?.PhotoMediaId is int photo ? UrlRewrite.Media(photo) : null,
             ownerProfile?.LogoMediaId is int personalLogo ? UrlRewrite.Media(personalLogo) : null,
-            pending?.Type == RequestType.Pitch ? pending.Id : null, pending?.Type == RequestType.Invitation));
+            pending?.Type == RequestType.Pitch ? pending.Id : null, pending?.Type == RequestType.Invitation, founder?.PublicName));
     }
 
     /// <summary>FR-020: ordinary edits keep verification; a legal-name change triggers re-verification and restrictions.</summary>

@@ -13,7 +13,7 @@ public sealed class NameDirectory(IUserAccountRepository accounts, IInvestorRepo
     {
         if (actor.IsInvestor && await investors.GetByIdAsync(actor.InvestorId!.Value, ct) is { } i) return i.DisplayName;
         if (actor.IsTeamMember && await team.GetByIdAsync(actor.TeamAccountId!.Value, ct) is { } t) return t.FullName;
-        if (actor.AccountId is int a && await accounts.GetByIdAsync(a, ct) is { } u) return u.FullName;
+        if (actor.AccountId is int a && await accounts.GetByIdAsync(a, ct) is { } u) return u.DisplayName;
         return actor.Name;
     }
 }

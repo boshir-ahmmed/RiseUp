@@ -68,7 +68,7 @@ public sealed class AccountController(IAccountFacade accounts, IWebHostEnvironme
     {
         if (!RegistrationOpen) return View("RegistrationClosed");
         if (!ModelState.IsValid) return View("Register", model);
-        var result = await accounts.RegisterAsync(new RegisterRequest(model.Role, model.FullName, model.Email, model.Phone, model.Password, model.AcceptTerms, model.StartupName, model.Affiliation), ct);
+        var result = await accounts.RegisterAsync(new RegisterRequest(model.Role, model.FullName, model.Email, model.Phone, model.Password, model.AcceptTerms, model.StartupName, model.Affiliation, model.PublicName), ct);
         if (result.IsFailure)
         {
             var field = result.Error.Code switch

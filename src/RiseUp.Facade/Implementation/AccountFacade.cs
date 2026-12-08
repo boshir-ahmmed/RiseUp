@@ -26,6 +26,9 @@ public sealed class AccountFacade(
     public async Task<Result<RegisteredAccount>> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
     {
         if (await Guard.ValidateAsync(validator, request, ct) is { } invalid) return invalid;
+        var publicName = request.Role == PrimaryRole.Founder && !string.IsNullOrWhiteSpace(request.PublicName) ? request.PublicName.Trim() : null;
+        if (publicName is not null && Profiles.ProfileFacade.ValidateName(publicName) is { } error)
+            return new Error(ErrorCodes.Validation, $"Public name: {error}");
         var normalized = request.Email.Trim().ToUpperInvariant();
         if (await accounts.FindByNormalizedEmailAsync(normalized, ct) is not null)
             return Result.Failure<RegisteredAccount>(ErrorCodes.EmailTaken, "An account with this email already exists.");
@@ -33,7 +36,7 @@ public sealed class AccountFacade(
         var now = clock.UtcNow;
         var account = new UserAccount
         {
-            Email = request.Email.Trim(), NormalizedEmail = normalized, FullName = request.FullName.Trim(), Phone = request.Phone.Trim(),
+            Email = request.Email.Trim(), NormalizedEmail = normalized, FullName = request.FullName.Trim(), PublicName = publicName, Phone = request.Phone.Trim(),
             PasswordHash = hasher.Hash(request.Password), PrimaryRole = request.Role,
             AcceptedTermsVersion = BusinessRules.TermsVersion, AcceptedPrivacyVersion = BusinessRules.PrivacyVersion, PolicyAcceptedAtUtc = now,
         };
@@ -141,7 +144,7 @@ public sealed class AccountFacade(
         if (account.PrimaryRole == PrimaryRole.Founder) startupId = (await startups.GetByOwnerAsync(account.Id, ct))?.Id;
         if (account.PrimaryRole == PrimaryRole.Investor) investorId = (await investors.GetByAccountAsync(account.Id, ct))?.Id;
         var mfaRequired = account.PrimaryRole == PrimaryRole.Admin || account.MfaEnabled;
-        return Result.Success(new SignedInUser(account.Id, null, account.FullName, account.PrimaryRole, account.AdminRole, startupId, investorId, mfaRequired));
+        return Result.Success(new SignedInUser(account.Id, null, account.DisplayName, account.PrimaryRole, account.AdminRole, startupId, investorId, mfaRequired));
     }
 
     public async Task<Result<SignedInUser>> SignInTeamMemberAsync(string identifier, string password, CancellationToken ct = default)
@@ -221,7 +224,7 @@ public sealed class AccountFacade(
             foreach (var r in await connections.ListPendingForInvestorAsync(investor.Id, ct)) { r.Status = Entities.Common.RequestStatus.Cancelled; r.DecidedAtUtc = now; r.DecisionNote = "account deleted"; cancelled++; }
             investor.IsDeleted = true; investor.DisplayName = "Deleted investor"; investor.Bio = "";
         }
-        account.DeletedAtUtc = now; account.FullName = "Deleted user"; account.Phone = null; account.PasswordHash = "";
+        account.DeletedAtUtc = now; account.FullName = "Deleted user"; account.PublicName = null; account.Phone = null; account.PasswordHash = "";
         account.Email = $"deleted-{account.Id}@invalid"; account.NormalizedEmail = account.Email.ToUpperInvariant();
         await activity.AuditAsync(Actor.System, "Account permanently deleted", $"account:{account.Id}", $"{cancelled} pending request(s) cancelled; balances forfeited; eligible identity documents scheduled for erasure", ct: ct);
         await uow.SaveChangesAsync(ct);

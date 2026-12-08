@@ -9,7 +9,7 @@ namespace RiseUp.Web.UI.Hubs;
 
 /// <summary>Membership is verified on join AND on every send via the Facade — never trusting client group claims.</summary>
 [Authorize(Policy = Policies.ChatParticipant)]
-public sealed class ChatHub(IConversationFacade conversations, IAccountFacade accounts) : Hub
+public sealed class ChatHub(IConversationFacade conversations, IAccountFacade accounts, RiseUp.Facade.Common.NameDirectory names) : Hub
 {
     public static string Group(int conversationId) => $"conversation:{conversationId}";
 
@@ -40,7 +40,7 @@ public sealed class ChatHub(IConversationFacade conversations, IAccountFacade ac
         var peers = await conversations.TypingPeersAsync(actor, conversationId, Context.ConnectionAborted);
         if (peers.Count == 0) return;
         var groups = peers.Select(p => PeerGroup(conversationId, p.ViewerKey, p.SessionVersion)).ToArray();
-        await Clients.Groups(groups).SendAsync("typing", conversationId, actor.ViewerKey, actor.Name, active);
+        await Clients.Groups(groups).SendAsync("typing", conversationId, actor.ViewerKey, await names.CurrentNameAsync(actor, Context.ConnectionAborted), active);
     }
 
     public async Task Send(int conversationId, string body)
