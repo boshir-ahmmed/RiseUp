@@ -116,7 +116,7 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
         foreach (var m in c.Members.Where(m => m.RemovedAtUtc == null))
             members.Add(m.Kind switch
             {
-                MemberKind.Owner => $"{(await accounts.GetByIdAsync(m.AccountId!.Value, ct))?.FullName} (owner)",
+                MemberKind.Owner => $"{(await accounts.GetByIdAsync(m.AccountId!.Value, ct))?.DisplayName} (owner)",
                 MemberKind.Investor => $"{investor?.DisplayName} (investor)",
                 _ => $"{(await team.GetByIdAsync(m.TeamAccountId!.Value, ct))?.FullName} (team)",
             });

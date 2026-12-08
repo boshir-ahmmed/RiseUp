@@ -36,19 +36,19 @@ public sealed partial class ProfileFacade(IProfileRepository profiles, IUserAcco
         return p;
     }
 
-    private async Task<(string Name, string DefaultHeadline, int Color, bool Verified, string RoleLine, string? StartupName)> IdentityAsync(Actor actor, CancellationToken ct)
+    private async Task<(string Name, string DefaultHeadline, int Color, bool Verified, string RoleLine, string? StartupName, string? PublicName)> IdentityAsync(Actor actor, CancellationToken ct)
     {
         if (actor.IsInvestor && await investors.GetByIdAsync(actor.InvestorId!.Value, ct) is { } i)
-            return (i.DisplayName, $"{(i.InvestorType == "Venture fund" ? "Partner" : i.InvestorType)} · {i.Affiliation}", i.ColorIndex, i.IsActiveVerifiedAt(clock.UtcNow), i.Affiliation, null);
+            return (i.DisplayName, $"{(i.InvestorType == "Venture fund" ? "Partner" : i.InvestorType)} · {i.Affiliation}", i.ColorIndex, i.IsActiveVerifiedAt(clock.UtcNow), i.Affiliation, null, null);
         if (actor.IsTeamMember && await team.GetByIdAsync(actor.TeamAccountId!.Value, ct) is { } t)
         {
             var s = await startups.GetByIdAsync(t.StartupId, ct);
-            return (t.FullName, $"{t.Designation} · {s?.Name}", 3, false, $"Team member at {s?.Name}", s?.Name);
+            return (t.FullName, $"{t.Designation} · {s?.Name}", 3, false, $"Team member at {s?.Name}", s?.Name, null);
         }
         var account = actor.AccountId is int a ? await accounts.GetByIdAsync(a, ct) : null;
         if (actor.IsFounder && actor.StartupId is int sid && await startups.GetByIdAsync(sid, ct) is { } st)
-            return (account?.FullName ?? actor.Name, $"Founder · {st.Name}", st.ColorIndex, st.IsActiveVerifiedAt(clock.UtcNow), $"Founder of {st.Name}", st.Name);
-        return (account?.FullName ?? actor.Name, $"{actor.AdminRole} · RiseUp", 4, false, "RiseUp administration", null);
+            return (account?.FullName ?? actor.Name, $"Founder · {st.Name}", st.ColorIndex, st.IsActiveVerifiedAt(clock.UtcNow), $"Founder of {st.Name}", st.Name, account?.PublicName);
+        return (account?.FullName ?? actor.Name, $"{actor.AdminRole} · RiseUp", 4, false, "RiseUp administration", null, null);
     }
 
     private static bool CanEditDetails(Actor actor) => actor.IsAuthenticated && !actor.IsTeamMember;
@@ -73,7 +73,7 @@ public sealed partial class ProfileFacade(IProfileRepository profiles, IUserAcco
             stats.Add(new("Pending pitches", badge.ToString(), "/requests"));
         }
         var pending = actor.AccountId is int aid && await profiles.GetPendingNameRequestAsync(aid, ct) is not null;
-        return new ShellDto(id.Name, string.IsNullOrWhiteSpace(p?.Headline) ? id.DefaultHeadline : p!.Headline, UrlRewrite.Media(p?.PhotoMediaId) is { Length: > 0 } u ? u : null,
+        return new ShellDto(id.PublicName ?? id.Name, string.IsNullOrWhiteSpace(p?.Headline) ? id.DefaultHeadline : p!.Headline, UrlRewrite.Media(p?.PhotoMediaId) is { Length: > 0 } u ? u : null,
             UrlRewrite.Media(p?.CoverMediaId) is { Length: > 0 } c ? c : null, id.Color, id.Verified, pending, inbox.UnreadAlerts, inbox.UnreadMessages, badge, stats);
     }
 
@@ -90,11 +90,12 @@ public sealed partial class ProfileFacade(IProfileRepository profiles, IUserAcco
             ("Profile photo", p.PhotoMediaId is not null), ("Cover photo", p.CoverMediaId is not null || !CanHaveCover(actor)), ("Headline", headline.Length >= 10),
             ("Location", p.Location.Length > 0), ("Bio (80+ characters)", p.Bio.Length >= 80), ("Website or LinkedIn", !string.IsNullOrEmpty(p.LinkUrl)),
         ];
-        return Result.Success(new MyProfileDto(id.Name, headline, p.Location, p.Bio, p.LinkUrl, p.PhotoMediaId is null ? null : UrlRewrite.Media(p.PhotoMediaId),
+        return Result.Success(new MyProfileDto(id.PublicName ?? id.Name, headline, p.Location, p.Bio, p.LinkUrl, p.PhotoMediaId is null ? null : UrlRewrite.Media(p.PhotoMediaId),
             p.CoverMediaId is null ? null : UrlRewrite.Media(p.CoverMediaId), id.Color, id.Verified, actor.IsTeamMember, actor.IsAnyAdmin,
             CanEditDetails(actor) && pending is null && next is null, CanHaveCover(actor), pending?.ToName, next, id.RoleLine,
             actor.IsTeamMember ? (await team.GetByIdAsync(actor.TeamAccountId!.Value, ct))?.StartupId : actor.StartupId, id.StartupName, actor.InvestorId,
-            (int)Math.Round(checklist.Count(c => c.Item2) * 100.0 / checklist.Count), checklist, p.LogoMediaId is int logo ? UrlRewrite.Media(logo) : null));
+            (int)Math.Round(checklist.Count(c => c.Item2) * 100.0 / checklist.Count), checklist, p.LogoMediaId is int logo ? UrlRewrite.Media(logo) : null,
+            id.PublicName, actor.IsFounder ? id.Name : null));
     }
 
     // ------------------------------------------------------------------ details + name rules
@@ -152,15 +153,39 @@ public sealed partial class ProfileFacade(IProfileRepository profiles, IUserAcco
     /// <summary>Updates the identity record(s) and every stored author-name copy so the new name shows everywhere.</summary>
     private async Task ApplyNameAsync(int accountId, int? investorId, string newName, MemberProfile profile, CancellationToken ct)
     {
-        if (await accounts.GetByIdAsync(accountId, ct) is { } account) account.FullName = newName;
+        var account = await accounts.GetByIdAsync(accountId, ct);
+        if (account is not null) account.FullName = newName;
         investorId ??= (await investors.GetByAccountAsync(accountId, ct))?.Id;
         if (investorId is int iid && await investors.GetByIdAsync(iid, ct) is { } inv) inv.DisplayName = newName;
+        if (account?.PublicName is null) await RenameAuthoredAsync(accountId, newName, ct);
+        profile.NameChangedAtUtc = clock.UtcNow;
+    }
+
+    public async Task<Result> SetPublicNameAsync(Actor actor, string? name, CancellationToken ct = default)
+    {
+        if (!actor.IsFounder || actor.AccountId is not int id) return Result.Failure(Guard.Forbidden());
+        var account = await accounts.GetByIdAsync(id, ct);
+        if (account is null) return Result.Failure(Guard.NotFound("Founder"));
+        var publicName = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+        if (publicName is not null && ValidateName(publicName) is { } error)
+            return Result.Failure(ErrorCodes.Validation, error);
+        if (account.PublicName == publicName) return Result.Success("Public name saved.");
+
+        account.PublicName = publicName;
+        await RenameAuthoredAsync(id, account.DisplayName, ct);
+        await activity.AuditAsync(actor, "Public name updated", $"account:{id}", publicName is null ? "Cleared" : "Set", ct: ct);
+        try { await uow.SaveChangesAsync(ct); }
+        catch (PersistenceConflictException) { return Result.Failure(ErrorCodes.Conflict, "Your profile changed. Reload and try again."); }
+        return Result.Success(publicName is null ? "Public name cleared." : "Public name saved.");
+    }
+
+    private async Task RenameAuthoredAsync(int accountId, string newName, CancellationToken ct)
+    {
         var (comments, messages, questions, meetings) = await profiles.LoadAuthoredAsync(accountId, null, ct);
         foreach (var c in comments) c.AuthorName = newName;
         foreach (var m in messages) m.AuthorName = newName;
         foreach (var q in questions) q.AskerName = newName;
         foreach (var m in meetings) m.ProposedByName = newName;
-        profile.NameChangedAtUtc = clock.UtcNow;
     }
 
     public async Task<Result> CancelNameChangeAsync(Actor actor, CancellationToken ct = default)

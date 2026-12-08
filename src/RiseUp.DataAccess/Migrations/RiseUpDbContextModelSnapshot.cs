@@ -753,6 +753,10 @@ namespace RiseUp.DataAccess.Migrations
                     b.Property<int>("PrimaryRole")
                         .HasColumnType("int");
 
+                    b.Property<string>("PublicName")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
 

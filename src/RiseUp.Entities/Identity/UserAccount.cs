@@ -9,6 +9,8 @@ public class UserAccount : BaseEntity, IConcurrencyAware
     public string NormalizedEmail { get; set; } = string.Empty;
     public string PasswordHash { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
+    public string? PublicName { get; set; }
+    public string DisplayName => PublicName ?? FullName;
     public string? Phone { get; set; }
     public PrimaryRole PrimaryRole { get; set; }
     public AdminRole AdminRole { get; set; }

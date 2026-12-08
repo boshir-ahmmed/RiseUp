@@ -8,7 +8,7 @@ using RiseUp.Framework.Time;
 namespace RiseUp.Facade.Investments;
 
 public sealed class InvestmentFacade(IInvestmentRepository investments, IConnectionRepository connections, IStartupRepository startups,
-    IInvestorRepository investors, IFileStorage storage, IMalwareScanner scanner, IUnitOfWork uow, IClock clock, ActivityRecorder activity) : IInvestmentFacade
+    IInvestorRepository investors, IFileStorage storage, IMalwareScanner scanner, IUnitOfWork uow, IClock clock, ActivityRecorder activity, NameDirectory names) : IInvestmentFacade
 {
     private sealed record Pair(int ConnectionId, string StartupName, string InvestorName, int OtherAccountId);
 
@@ -58,7 +58,7 @@ public sealed class InvestmentFacade(IInvestmentRepository investments, IConnect
             ConnectionId = pair.ConnectionId, PreviousRevisionId = previousId, ProposedByAccountId = actor.AccountId!.Value,
             AmountPaisa = (long)(amount * 100), AsOf = asOf, EvidenceKey = file?.StorageKey
         }, ct);
-        await activity.NotifyAccountAsync(pair.OtherAccountId, $"{actor.Name} asked you to confirm an investment amount.", $"/investments/{startupId}/{investorId}", ct);
+        await activity.NotifyAccountAsync(pair.OtherAccountId, $"{await names.CurrentNameAsync(actor, ct)} asked you to confirm an investment amount.", $"/investments/{startupId}/{investorId}", ct);
         return await SaveAsync("Investment sent for confirmation.", ct);
     }
 
@@ -74,7 +74,7 @@ public sealed class InvestmentFacade(IInvestmentRepository investments, IConnect
             return Result.Failure(ErrorCodes.Validation, "Review the PDF and confirm that it supports this amount.");
         revision.Decision = publish ? InvestmentDecision.Confirmed : mine ? InvestmentDecision.Withdrawn : InvestmentDecision.Declined;
         revision.DecidedByAccountId = actor.AccountId;
-        await activity.NotifyAccountAsync(pair.OtherAccountId, $"{actor.Name} {revision.Decision.ToString().ToLowerInvariant()} the investment update.",
+        await activity.NotifyAccountAsync(pair.OtherAccountId, $"{await names.CurrentNameAsync(actor, ct)} {revision.Decision.ToString().ToLowerInvariant()} the investment update.",
             $"/investments/{startupId}/{investorId}", ct);
         return await SaveAsync(publish ? "Investment published on both profiles." : "Proposal closed.", ct);
     }

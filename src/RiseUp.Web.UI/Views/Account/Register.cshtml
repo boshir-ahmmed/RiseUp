@@ -7,6 +7,12 @@
         <div asp-validation-summary="ModelOnly" class="notice n-danger" role="alert"></div>
         <input type="hidden" asp-for="Role" />
         <div class="grid g2"><label class="field"><span>Full legal name</span><input class="input" asp-for="FullName" autocomplete="name"  aria-describedby="FullName-error" /><span id="FullName-error" asp-validation-for="FullName" class="err"></span></label><label class="field"><span>Mobile number</span><input class="input" asp-for="Phone" placeholder="+880 1…" autocomplete="tel" type="tel" aria-describedby="Phone-error" /><span id="Phone-error" asp-validation-for="Phone" class="err"></span></label></div>
+        @if (Model.Role == PrimaryRole.Founder)
+        {
+            <label class="field"><span>Public name (optional)</span><input class="input" asp-for="PublicName" autocomplete="nickname" maxlength="60" aria-describedby="public-name-help" />
+                <small id="public-name-help">Shown on your startup page and next to your activity. Leave blank to use your legal name for your activity.</small>
+                <span asp-validation-for="PublicName" class="err"></span></label>
+        }
         <label class="field"><span>Email</span><input class="input" asp-for="Email" autocomplete="email" type="email" aria-describedby="Email-error" /><span id="Email-error" asp-validation-for="Email" class="err"></span></label>
         @if (Model.Role == PrimaryRole.Founder) { <label class="field"><span>Startup name</span><input class="input" asp-for="StartupName" required aria-describedby="StartupName-error" /><span id="StartupName-error" asp-validation-for="StartupName" class="err"></span></label> }
         else { <label class="field"><span>Firm / affiliation</span><input class="input" asp-for="Affiliation" placeholder="Fund, angel network or Independent"  aria-describedby="Affiliation-error" /><span id="Affiliation-error" asp-validation-for="Affiliation" class="err"></span></label> }

@@ -7,6 +7,7 @@ using RiseUp.Facade.Conversations;
 using RiseUp.Facade.Media;
 using RiseUp.Facade.Pitching;
 using RiseUp.Facade.Posts;
+using RiseUp.Facade.Startups;
 using RiseUp.Facade.Profiles;
 using RiseUp.Framework.Results;
 
@@ -23,6 +24,42 @@ public class V3V4FeatureTests
     private static Task<int> PitchId(TestHost h, string seedKey) => h.Db(db => db.ConnectionRequests.Where(r => r.IdempotencyKey == seedKey).Select(r => r.Id).SingleAsync());
 
     // ======================================================================= v4 · profiles
+    [Fact]
+    public async Task FounderPublicNameIsOptionalAndIndependentOfLegalNameReview()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var founder = await h.Founder();
+        var investor = await h.Investor();
+        Task<Result> Alias(Actor actor, string? name) =>
+            h.Run<IProfileFacade, Result>(x => x.SetPublicNameAsync(actor, name));
+        Task<Result<StartupDetailDto>> GuestView() =>
+            h.Run<IStartupFacade, Result<StartupDetailDto>>(x => x.GetDetailAsync(Actor.Anonymous, founder.StartupId!.Value, "test-guest"));
+
+        Assert.Null((await GuestView()).Value!.FounderPublicName);
+        Assert.Equal(ErrorCodes.Forbidden, (await Alias(investor, "Test Name")).Error.Code);
+        Assert.Equal(ErrorCodes.Validation, (await Alias(founder, "RiseUp Support")).Error.Code);
+        Assert.True((await Alias(founder, "F. Kabir")).IsSuccess);
+        var guest = (await GuestView()).Value!;
+        Assert.Equal("F. Kabir", guest.FounderPublicName);
+        Assert.Null(guest.OwnerName);
+        Assert.Null(guest.ContactEmail);
+        Assert.Null(guest.ContactPhone);
+        var me = (await h.Run<IProfileFacade, Result<MyProfileDto>>(x => x.GetMineAsync(founder))).Value!;
+        Assert.Equal("Farhan Kabir", me.FounderLegalName);
+        Assert.Equal("F. Kabir", me.Name);
+
+        Assert.True((await h.Run<IProfileFacade, Result>(x => x.UpdateAsync(founder, Req("Farhan Chowdhury")))).IsSuccess);
+        var admin = await h.Admin("verify");
+        var pending = (await h.Run<IProfileFacade, IReadOnlyList<NameChangeDto>>(x => x.ListNameChangesAsync(admin))).Single();
+        Assert.Equal("Farhan Kabir", pending.FromName);
+        Assert.True((await h.Run<IProfileFacade, Result>(x => x.DecideNameChangeAsync(admin, pending.Id, true, null))).IsSuccess);
+        Assert.Equal("F. Kabir", (await GuestView()).Value!.FounderPublicName);
+        Assert.Equal("F. Kabir", await h.Run<NameDirectory, string>(x => x.CurrentNameAsync(founder)));
+        Assert.True((await Alias(founder, null)).IsSuccess);
+        Assert.Null((await GuestView()).Value!.FounderPublicName);
+        Assert.Equal("Farhan Chowdhury", await h.Run<NameDirectory, string>(x => x.CurrentNameAsync(founder)));
+    }
+
     [Fact]
     public async Task P01_VerifiedFounder_NameChange_GoesToReview_AndOldNameStaysLive()
     {

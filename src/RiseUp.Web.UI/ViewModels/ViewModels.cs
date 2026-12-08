@@ -45,6 +45,7 @@ public sealed class RegisterViewModel
     [Required, EmailAddress, StringLength(256)] public string Email { get; set; } = "";
     [Required, Phone, StringLength(30), Display(Name = "Mobile number")] public string Phone { get; set; } = "";
     [Required, StringLength(100, MinimumLength = PasswordPolicy.MinimumLength), DataType(DataType.Password)] public string Password { get; set; } = "";
+    [StringLength(60)] public string? PublicName { get; set; }
     [Display(Name = "Startup name"), StringLength(100)] public string? StartupName { get; set; }
     [Display(Name = "Firm / affiliation"), StringLength(150)] public string? Affiliation { get; set; }
     [Range(typeof(bool), "true", "true", ErrorMessage = "You must accept the Terms and Privacy Policy.")] public bool AcceptTerms { get; set; }

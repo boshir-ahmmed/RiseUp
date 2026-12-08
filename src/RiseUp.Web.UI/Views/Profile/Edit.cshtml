@@ -46,10 +46,18 @@
                     <div class="err" data-crop-error role="alert"></div>
                 </div>
             }
+            @if (Model.FounderLegalName is not null)
+            {
+                <form class="card card-b stack" method="post" action="/me/public-name" asp-antiforgery="true">
+                    <label class="field"><span>Public name (optional)</span><input class="input" name="publicName" maxlength="60" value="@Model.PublicName" autocomplete="nickname" aria-describedby="public-name-help" /></label>
+                    <p class="small muted" id="public-name-help">Choose the name shown on your startup page, comments and conversations. Clearing it removes the public founder label and uses your legal name for your activity.</p>
+                    <div><button class="btn btn-outline">Save public name</button></div>
+                </form>
+            }
             <form class="card card-b stack" method="post" action="/me/edit" asp-antiforgery="true"><h3>Basic info</h3>
-                <label class="field"><span>Display name @if (Model.IsVerified) {<span class="badge b-ver" style="margin-left:6px">Verified account</span>}</span>
-                    <input class="input" name="Name" value="@(Model.PendingName ?? Model.Name)" maxlength="60" disabled="@(!Model.CanEditName)" />
-                    @if (!Model.CanEditName) { <input type="hidden" name="Name" value="@Model.Name" /> }
+                <label class="field"><span>@(Model.FounderLegalName is null ? "Display name" : "Full legal name") @if (Model.IsVerified) {<span class="badge b-ver" style="margin-left:6px">Verified account</span>}</span>
+                    <input class="input" name="Name" value="@(Model.PendingName ?? Model.FounderLegalName ?? Model.Name)" maxlength="60" disabled="@(!Model.CanEditName)" />
+                    @if (!Model.CanEditName) { <input type="hidden" name="Name" value="@(Model.FounderLegalName ?? Model.Name)" /> }
                     <div class="help"><span>
                         @if (Model.PendingName is not null) {<text>⏳ “@Model.PendingName” is pending review. </text>}
                         else if (Model.NextNameChangeAtUtc is DateTime next) {<text>You changed your name recently. Next change available @Ui.Dhaka(next).</text>}
