@@ -39,9 +39,56 @@ public sealed class ProfileController(IProfileFacade profiles, IFileStorage stor
         return Redirect("/me/edit");
     }
 
+    [Authorize(Policy = Policies.Founder), HttpPost("/me/legal-name")]
+    public async Task<IActionResult> LegalName(string name, CancellationToken ct) =>
+        Back(await profiles.UpdateFounderLegalNameAsync(Actor, name, ct), nameof(Edit));
+
     [Authorize(Policy = Policies.Founder), HttpPost("/me/public-name")]
     public async Task<IActionResult> PublicName(string? publicName, CancellationToken ct) =>
         Back(await profiles.SetPublicNameAsync(Actor, publicName, ct), nameof(Edit));
+
+    [Authorize(Policy = Policies.Founder), HttpGet("/me/phone")]
+    public async Task<IActionResult> Phone(CancellationToken ct)
+    {
+        var result = await profiles.PhoneAsync(Actor, ct);
+        return result.IsSuccess ? View(result.Value) : Forbid();
+    }
+
+    [Authorize(Policy = Policies.Founder), HttpPost("/me/phone/request")]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("phone")]
+    public async Task<IActionResult> RequestCode(string? number, CancellationToken ct)
+    {
+        Flash(await profiles.RequestCodeAsync(Actor, number, ct));
+        return RedirectToAction(nameof(Phone));
+    }
+
+    [Authorize(Policy = Policies.Founder), HttpPost("/me/phone/confirm")]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("phone")]
+    public async Task<IActionResult> ConfirmCode(string? code, CancellationToken ct)
+    {
+        Flash(await profiles.ConfirmCodeAsync(Actor, code, ct));
+        return RedirectToAction(nameof(Phone));
+    }
+
+    [HttpGet("/me/professional")]
+    public async Task<IActionResult> Professional(CancellationToken ct)
+    {
+        var result = await profiles.ProfessionalAsync(Actor, ct);
+        return result.IsSuccess ? View(result.Value) : Forbid();
+    }
+
+    [HttpPost("/me/professional")]
+    public async Task<IActionResult> Professional(ProfessionalProfile model, CancellationToken ct)
+    {
+        if (!Actor.IsFounder && !Actor.IsTeamMember) return Forbid();
+        if (ModelState.IsValid)
+        {
+            var result = await profiles.SaveProfessionalAsync(Actor, model, ct);
+            if (result.IsSuccess) { Flash(result); return Redirect("/me"); }
+            ModelState.AddModelError("", result.Error.Message);
+        }
+        return View(model);
+    }
 
     [HttpPost("/me/name/cancel")]
     public async Task<IActionResult> CancelName(CancellationToken ct) { Flash(await profiles.CancelNameChangeAsync(Actor, ct)); return Redirect("/me/edit"); }

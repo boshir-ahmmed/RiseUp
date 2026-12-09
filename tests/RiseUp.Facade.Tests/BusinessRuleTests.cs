@@ -207,12 +207,15 @@ public class BusinessRuleTests
         var app = (await h.Run<IVerificationFacade, IReadOnlyList<ApplicationDto>>(f => f.ListQueueAsync(admin))).Single(a => a.Subject == VerificationSubject.Startup);
         Assert.True((await h.Run<IVerificationFacade, Result>(f => f.ApproveAsync(admin, app.Id, "NID and licence match"))).IsFailure);
         await OpenEvidence(h, admin, app.Id);
+        Assert.True((await h.Run<IVerificationFacade, Result>(f => f.ApproveAsync(admin, app.Id, "NID and licence match"))).IsFailure);
+        var founder = await h.PendingFounder();
+        var portrait = (await h.Run<IVerificationFacade, IReadOnlyList<RiseUp.Entities.Abstractions.PortraitReview>>(f => f.PortraitsAsync(admin, default))).Single(p => p.AccountId == founder.AccountId);
+        Assert.True((await h.Run<IVerificationFacade, Result>(f => f.ReviewPortraitAsync(admin, portrait.AccountId, portrait.PhotoId, true, default))).IsSuccess);
         Assert.True((await h.Run<IVerificationFacade, Result>(f => f.ApproveAsync(admin, app.Id, "NID and licence match"))).IsSuccess);
         Assert.Equal((20, 0), await Wallet(h, app.SubjectId));
         var again = await h.Run<IVerificationFacade, Result>(f => f.ApproveAsync(admin, app.Id, "duplicate callback"));
         Assert.Equal(ErrorCodes.NotPending, again.Error.Code);
         await h.Run<IVerificationFacade, Result>(f => f.ExpireAsync(admin, VerificationSubject.Startup, app.SubjectId, "evidence expired"));
-        var founder = await h.PendingFounder();
         var identity = await h.UploadAsync("%PDF fictional identity"u8.ToArray(), "id.pdf", "application/pdf");
         var business = await h.UploadAsync("%PDF fictional licence"u8.ToArray(), "licence.pdf", "application/pdf");
         var reapp = await h.Run<IVerificationFacade, Result<int>>(f => f.SubmitAsync(founder, new(LicenceHolderType.Individual, "Ayesha Noor", [("NID", identity.StorageKey), ("TradeLicence", business.StorageKey)])));

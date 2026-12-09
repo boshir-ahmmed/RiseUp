@@ -32,7 +32,11 @@ public sealed class VerificationController(IVerificationFacade verification) : A
 {
     [HttpGet("/admin/verification")]
     public async Task<IActionResult> Index(CancellationToken ct) =>
-        View(new VerificationQueueViewModel(await verification.ListQueueAsync(Actor, ct), await verification.ListTransfersAsync(Actor, ct)));
+        View(new VerificationQueueViewModel(await verification.ListQueueAsync(Actor, ct), await verification.ListTransfersAsync(Actor, ct), await verification.PortraitsAsync(Actor, ct)));
+
+    [HttpPost("/admin/verification/portraits/{accountId:int}/{photoId:int}")]
+    public async Task<IActionResult> Portrait(int accountId, int photoId, bool approve, CancellationToken ct) =>
+        Back(await verification.ReviewPortraitAsync(Actor, accountId, photoId, approve, ct), nameof(Index));
 
     [HttpPost("/admin/verification/{id:int}/evidence/{documentId:int}")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]

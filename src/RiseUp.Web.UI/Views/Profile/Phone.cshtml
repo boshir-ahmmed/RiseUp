@@ -1,0 +1,19 @@
+@model PhoneStatus
+@{ Layout = "_AppLayout"; ViewData["Title"] = "Mobile verification"; }
+<div class="page-h"><h1>Mobile verification</h1><a href="/me/edit">Edit profile</a></div>
+<div class="card card-b stack career-editor">
+    <p>Current number <strong>@Model.Number</strong> · @(Model.Verified ? "Verified" : "Unverified")</p>
+    <p class="small muted">Your number is shared after a connection is accepted. A replacement becomes active when you confirm its SMS code.</p>
+    @if (Model.DeliveryEnabled) {
+        <form method="post" action="/me/phone/request" asp-antiforgery="true" class="stack">
+            <label class="field"><span>Mobile number</span><input class="input" type="tel" autocomplete="tel" name="number" value="@(Model.PendingNumber ?? Model.Number)" required maxlength="30" /></label>
+            <div><button class="btn btn-outline">Send SMS code</button></div>
+        </form>
+        @if (Model.PendingNumber is not null) {
+            <form method="post" action="/me/phone/confirm" asp-antiforgery="true" class="stack">
+                <label class="field"><span>Code sent to @Model.PendingNumber</span><input class="input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required /></label>
+                <div><button class="btn btn-primary">Confirm number</button></div>
+            </form>
+        }
+    } else { <p class="notice n-info">SMS verification is currently unavailable.</p> }
+</div>

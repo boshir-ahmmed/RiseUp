@@ -40,7 +40,7 @@ public sealed partial class DemoDataSeeder
         await db.SaveChangesAsync(ct);
         s.LogoMediaId = logo.Id;
         s.CoverMediaId = cover.Id;
-        db.MemberProfiles.Add(new MemberProfile { AccountId = founder.Id, PhotoMediaId = portrait.Id, LogoMediaId = founderLogo.Id,
+        db.MemberProfiles.Add(new MemberProfile { AccountId = founder.Id, PhotoMediaId = portrait.Id, ReviewedPortraitId = portrait.Id, LogoMediaId = founderLogo.Id,
             Headline = $"Founder of {s.Name}", Location = s.Location, Bio = $"I work with {v.Unit} in {s.Location} to {v.Work}." });
         if (team is not null)
         {

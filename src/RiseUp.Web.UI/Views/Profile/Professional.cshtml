@@ -1,0 +1,27 @@
+@model ProfessionalProfile
+@{ Layout = "_AppLayout"; ViewData["Title"] = "Professional profile"; var founder = CurrentActor.From(User).IsFounder; }
+<div class="page-h"><div><h1>Professional profile</h1><p>These details appear on your startup’s public team card. Fill in the sections you want to share.</p></div><a class="btn btn-outline" href="/me/edit">Edit profile</a></div>
+<form class="stack career-editor" action="/me/professional" method="post" asp-antiforgery="true">
+    <div asp-validation-summary="All" class="err" role="alert"></div>
+    <section class="card card-b stack"><h2>About you</h2>
+        <div class="grid g2"><label class="field"><span>Headline</span><input class="input" asp-for="Headline" maxlength="120" /></label>
+        <label class="field"><span>City</span><input class="input" asp-for="City" maxlength="80" autocomplete="address-level2" /></label></div>
+        @if (founder) { <label class="field"><span>Founder role</span><select class="input" asp-for="FounderRole"><option value="">Choose a role</option>@foreach (var role in ProfessionalProfile.Roles) {<option>@role</option>}</select></label> }
+        <label class="field"><span>Professional bio</span><textarea class="input" asp-for="Bio" rows="4" maxlength="600"></textarea></label>
+        <label class="field"><span>Expertise</span><input class="input" asp-for="Expertise" maxlength="420" /><small>Separate up to ten skills with commas.</small></label>
+    </section>
+    @foreach (var section in new[] { "Education", "Experience", "Links" })
+    {
+        var count = section == "Education" ? Model.Education.Count : section == "Experience" ? Model.Experience.Count : Model.Links.Count;
+        <section class="card card-b stack" data-career-section>
+            <h2>@(section == "Experience" ? "Work and startup experience" : section == "Links" ? "Website and social links" : section)</h2>
+            <div class="stack" data-rows>
+            @for (int i = 0; i < Math.Max(1, count); i++) { <partial name="_CareerRow" model="(Model, section, i.ToString(), i)" /> }
+            </div>
+            <template><partial name="_CareerRow" model='(Model, section, "__key__", -1)' /></template>
+            <div><button class="btn btn-outline btn-sm" type="button" data-add>Add @(section == "Education" ? "education" : section == "Experience" ? "experience" : "link")</button></div>
+        </section>
+    }
+    <div><button class="btn btn-primary">Save team card</button></div>
+</form>
+@section Scripts { <script type="module" src="~/js/pages/career.js" asp-append-version="true"></script> }

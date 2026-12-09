@@ -15,12 +15,12 @@ namespace RiseUp.Facade.Media;
 /// </summary>
 public sealed class MediaFacade(IMediaRepository media, IFileStorage storage, IMalwareScanner scanner, IPitchRepository pitches,
     ISavedPostRepository postsByMedia, IStartupRepository startups, IInvestorRepository investors, IUnitOfWork uow, IClock clock,
-    IConversationRepository chats, Conversations.IConversationFacade chatAccess) : IMediaFacade
+    IProfileRepository profiles, IConversationRepository chats, Conversations.IConversationFacade chatAccess) : IMediaFacade
 {
     public async Task<Result<MediaStream>> OpenAsync(Actor actor, int mediaId, bool download, CancellationToken ct = default)
     {
         var asset = await media.GetByIdAsync(mediaId, ct);
-        if (asset is null) return Guard.NotFound("File");
+        if (asset is null || asset.DeletedAtUtc is not null) return Guard.NotFound("File");
         var ownerView = actor.IsFounder && asset.OwnerStartupId is int sid && actor.StartupId == sid;
         if (actor.IsInvestor && actor.AccountId is int account && asset.OwnerAccountId == account &&
             asset.Kind is MediaKind.PostImage or MediaKind.PostVideo or MediaKind.VideoPoster)
@@ -39,6 +39,10 @@ public sealed class MediaFacade(IMediaRepository media, IFileStorage storage, IM
     {
         switch (asset.Kind)
         {
+            case MediaKind.ProfilePhoto when asset.OwnerAccountId is int accountId && await startups.GetByOwnerAsync(accountId, ct) is not null:
+                var p = await profiles.GetForAccountAsync(accountId, ct);
+                return p?.PhotoMediaId == asset.Id && (p.ReviewedPortraitId == asset.Id || actor.AccountId == accountId ||
+                    actor.IsAdmin(AdminRole.VerificationAdmin) || actor.IsAdmin(AdminRole.SuperAdmin));
             case MediaKind.ProfilePhoto or MediaKind.ProfileLogo or MediaKind.ProfileCover or MediaKind.StartupLogo or MediaKind.StartupCover:
                 return true;
             case MediaKind.PostImage or MediaKind.PostVideo:

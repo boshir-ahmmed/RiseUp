@@ -224,7 +224,7 @@ public sealed class AccountFacade(
             foreach (var r in await connections.ListPendingForInvestorAsync(investor.Id, ct)) { r.Status = Entities.Common.RequestStatus.Cancelled; r.DecidedAtUtc = now; r.DecisionNote = "account deleted"; cancelled++; }
             investor.IsDeleted = true; investor.DisplayName = "Deleted investor"; investor.Bio = "";
         }
-        account.DeletedAtUtc = now; account.FullName = "Deleted user"; account.PublicName = null; account.Phone = null; account.PasswordHash = "";
+        account.DeletedAtUtc = now; account.FullName = "Deleted user"; account.PublicName = null; account.Phone = account.VerifiedPhone = account.PhoneChallenge = account.PendingPhone = null; account.PasswordHash = "";
         account.Email = $"deleted-{account.Id}@invalid"; account.NormalizedEmail = account.Email.ToUpperInvariant();
         await activity.AuditAsync(Actor.System, "Account permanently deleted", $"account:{account.Id}", $"{cancelled} pending request(s) cancelled; balances forfeited; eligible identity documents scheduled for erasure", ct: ct);
         await uow.SaveChangesAsync(ct);

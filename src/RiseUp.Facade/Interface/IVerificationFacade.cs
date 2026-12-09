@@ -12,6 +12,8 @@ namespace RiseUp.Facade.Verification;
 
 public interface IVerificationFacade
 {
+    Task<IReadOnlyList<PortraitReview>> PortraitsAsync(Actor admin, CancellationToken ct);
+    Task<Result> ReviewPortraitAsync(Actor admin, int accountId, int photoId, bool approve, CancellationToken ct);
     Task<Result<ApplicantStatusDto>> GetApplicantStatusAsync(Actor actor, CancellationToken ct = default);
     Task<Result<int>> SubmitAsync(Actor actor, SubmitVerificationRequest request, CancellationToken ct = default);
     Task<IReadOnlyList<ApplicationDto>> ListQueueAsync(Actor admin, CancellationToken ct = default);

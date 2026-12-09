@@ -90,7 +90,10 @@ public sealed partial class DemoDataSeeder
             var name = $"portrait-{portrait}.jpg";
             if (await ExistingAsync(name, MediaKind.ProfilePhoto, owner) is null &&
                 profiles.TryGetValue(owner, out var profile) && profile.PhotoMediaId is null)
+            {
                 profile.PhotoMediaId = (await LoadAsync(name, MediaKind.ProfilePhoto, startup?.Id, owner, ct)).Id;
+                if (startup?.VerificationStatus == VerificationStatus.Verified) profile.ReviewedPortraitId = profile.PhotoMediaId;
+            }
 
             if (startup is null || !StartupCovers.TryGetValue(portrait, out var coverKey)) continue;
             var logo = $"logo-{portrait}.jpg";

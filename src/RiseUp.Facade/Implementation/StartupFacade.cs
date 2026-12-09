@@ -14,7 +14,7 @@ namespace RiseUp.Facade.Startups;
 
 public sealed class StartupFacade(IStartupRepository startups, IInvestorRepository investors, IUserAccountRepository accounts,
     IConnectionRepository connections, IVerificationRepository verification, IPromotionFacade promotions, IUnitOfWork uow, IClock clock,
-    IValidator<UpdateStartupRequest> validator, ActivityRecorder activity, IProfileRepository profiles) : IStartupFacade
+    IValidator<UpdateStartupRequest> validator, ActivityRecorder activity, IProfileRepository profiles, ITeamAccountRepository team) : IStartupFacade
 {
     public async Task<PagedResult<StartupCardDto>> SearchAsync(Actor actor, SearchStartupsRequest request, CancellationToken ct = default)
     {
@@ -55,7 +55,15 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
         var canSeeContact = isOwner || isConnected;               // FR-041
         var founder = await accounts.GetByIdAsync(s.OwnerAccountId, ct);
         var owner = canSeeContact ? founder : null;
-        var ownerProfile = owner is null ? null : await profiles.GetForAccountAsync(owner.Id, ct);
+        var founderProfile = await profiles.GetForAccountAsync(s.OwnerAccountId, ct);
+        var ownerProfile = canSeeContact ? founderProfile : null;
+        var cards = new List<Profiles.TeamCard>();
+        if (founder is { IsSuspended: false, DeletedAtUtc: null })
+            cards.Add(Card(founder.PublicName ?? "Founder", "Founder", founderProfile, true));
+        var members = (await team.ListForStartupAsync(id, true, ct)).Where(t => t.Status == TeamAccountStatus.Active).ToList();
+        var memberProfiles = await profiles.ForTeamMembersAsync(members.Select(t => t.Id).ToArray(), ct);
+        foreach (var member in members)
+            cards.Add(Card(member.FullName, member.Designation, memberProfiles.GetValueOrDefault(member.Id), false));
         var pending = investor is null ? null : await connections.GetPendingForPairAsync(s.Id, investor.Id, ct);
         var canInvite = verifiedInvestor && s.IsActiveVerifiedAt(now) && !isConnected && pending is null
             && await connections.GetBlockAsync(s.Id, investor!.Id, ct) is null
@@ -71,7 +79,20 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
             s.LogoMediaId is null ? null : UrlRewrite.Media(s.LogoMediaId), s.CoverMediaId is null ? null : UrlRewrite.Media(s.CoverMediaId),
             ownerProfile?.PhotoMediaId is int photo ? UrlRewrite.Media(photo) : null,
             ownerProfile?.LogoMediaId is int personalLogo ? UrlRewrite.Media(personalLogo) : null,
-            pending?.Type == RequestType.Pitch ? pending.Id : null, pending?.Type == RequestType.Invitation, founder?.PublicName));
+            pending?.Type == RequestType.Pitch ? pending.Id : null, pending?.Type == RequestType.Invitation, founder?.PublicName, cards,
+            owner?.Phone is { } phone && phone == owner.VerifiedPhone));
+    }
+
+    private static Profiles.TeamCard Card(string name, string role, RiseUp.Entities.Profiles.MemberProfile? p, bool founder)
+    {
+        var details = Profiles.ProfessionalProfile.Read(p?.ProfessionalJson);
+        if (details is not null)
+        {
+            details.Headline = p!.Headline;
+            details.Bio = p.Bio;
+        }
+        var photo = p?.PhotoMediaId is int id && (!founder || p.ReviewedPortraitId == id) ? UrlRewrite.Media(id) : null;
+        return new(name, founder ? details?.FounderRole ?? role : role, photo, details);
     }
 
     /// <summary>FR-020: ordinary edits keep verification; a legal-name change triggers re-verification and restrictions.</summary>

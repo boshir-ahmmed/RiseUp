@@ -11,6 +11,10 @@ public class UserAccount : BaseEntity, IConcurrencyAware
     public string FullName { get; set; } = string.Empty;
     public string? PublicName { get; set; }
     public string DisplayName => PublicName ?? FullName;
+    public string? VerifiedPhone { get; set; }
+    public string? PhoneChallenge { get; set; }
+    public string? PendingPhone { get; set; }
+    public DateTime? PhoneRequestedAtUtc { get; set; }
     public string? Phone { get; set; }
     public PrimaryRole PrimaryRole { get; set; }
     public AdminRole AdminRole { get; set; }
