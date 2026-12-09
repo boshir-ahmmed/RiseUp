@@ -197,6 +197,13 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     public async Task<IActionResult> Mute(int id, bool muted, CancellationToken ct) { Flash(await conversations.SetMutedAsync(Actor, id, muted, ct)); return Redirect($"/conversations/{id}"); }
 
     // ------------------------------------------------------------ team accounts (owner)
+    [Authorize(Policy = Policies.Founder), HttpPost("/team/{id:int}/visibility")]
+    public async Task<IActionResult> TeamVisibility(int id, bool show, bool fromStartup, CancellationToken ct)
+    {
+        Flash(await team.SetVisibilityAsync(Actor, id, show, ct));
+        return Redirect(fromStartup ? $"/startups/{Actor.StartupId}#startup-team" : "/team");
+    }
+
     [Authorize(Policy = Policies.ChatParticipant), HttpPost("/team/listing-consent")]
     public async Task<IActionResult> TeamListingConsent(bool approve, CancellationToken ct)
     {
@@ -215,7 +222,7 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
         ViewData["ReenterPassword"] = !string.IsNullOrEmpty(input?.Password);
         var form = input is not null ? input with { Password = null } : new CreateTeamAccountRequest(
             member?.FullName ?? "", member?.Designation ?? "", member?.Username ?? "", member?.Email ?? "", member?.LinkedInUrl,
-            GroupMode: member?.GroupMode ?? TeamGroupMode.Selected, GroupIds: member?.GroupIds.ToArray(), IsCofounder: member?.IsCofounder ?? false);
+            GroupMode: member?.GroupMode ?? TeamGroupMode.Selected, GroupIds: member?.GroupIds.ToArray(), IsCofounder: member?.IsCofounder ?? false, ShowOnStartupPage: member?.ShowOnStartupPage ?? true);
         return View("Team", new TeamPageViewModel(members, await conversations.ListAsync(Actor, ct), id, form));
     }
 

@@ -15,6 +15,7 @@ public sealed class TeamAccountConfiguration : IEntityTypeConfiguration<TeamAcco
         b.HasIndex(x => x.Email).IsUnique();
         b.Property(x => x.FullName).HasMaxLength(150).IsRequired();
         b.Property(x => x.Designation).HasMaxLength(100).IsRequired();
+        b.Property(x => x.ShowOnStartupPage).HasDefaultValue(true);
         b.Property(x => x.PasswordHash).HasMaxLength(512).IsRequired();
         b.Property(x => x.GroupMode).HasDefaultValue(RiseUp.Entities.Common.TeamGroupMode.Selected);
         b.HasIndex(x => new { x.StartupId, x.Status });

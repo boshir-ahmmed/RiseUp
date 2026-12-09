@@ -13,7 +13,7 @@ internal static class SqliteProfileTrust
             ["Startups"] = ["Country TEXT NOT NULL DEFAULT ''", "City TEXT NOT NULL DEFAULT ''", "ProductStage INTEGER NULL", "PublicationStatus INTEGER NOT NULL DEFAULT 0", "LegalStructure INTEGER NOT NULL DEFAULT 0", "IsRaising INTEGER NOT NULL DEFAULT 0"],
             ["StartupMetrics"] = ["Period TEXT NULL"],
             ["UserAccounts"] = ["HideContactPhone INTEGER NOT NULL DEFAULT 0"],
-            ["TeamAccounts"] = ["ListingApprovedAtUtc TEXT NULL", "IdentityVerifiedUntilUtc TEXT NULL", "IsCofounder INTEGER NOT NULL DEFAULT 0"],
+            ["TeamAccounts"] = ["ListingApprovedAtUtc TEXT NULL", "IdentityVerifiedUntilUtc TEXT NULL", "IsCofounder INTEGER NOT NULL DEFAULT 0", "ShowOnStartupPage INTEGER NOT NULL DEFAULT 1"],
             ["InvestorProfiles"] = ["AffiliationVerified INTEGER NOT NULL DEFAULT 0", "AnyIndustry INTEGER NOT NULL DEFAULT 0", "AnyStage INTEGER NOT NULL DEFAULT 0", "NoFeePledgeAcceptedAtUtc TEXT NULL"],
             ["InvestorClaims"] = ["CompanyPublicationApprovedAtUtc TEXT NULL"],
             ["InvestmentRevisions"] = ["CompanyApprovedAmount INTEGER NOT NULL DEFAULT 0", "CompanyApprovedPublication INTEGER NOT NULL DEFAULT 0", "InvestorApprovedAmount INTEGER NOT NULL DEFAULT 0", "InvestorApprovedPublication INTEGER NOT NULL DEFAULT 0"]

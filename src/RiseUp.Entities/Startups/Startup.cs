@@ -64,6 +64,7 @@ public class TeamAccount : BaseEntity
     public bool IsCofounder { get; set; }
     public DateTime? IdentityVerifiedUntilUtc { get; set; }
     public DateTime? ListingApprovedAtUtc { get; set; }
+    public bool ShowOnStartupPage { get; set; } = true;
     public string Username { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;

@@ -2455,6 +2455,11 @@ namespace RiseUp.DataAccess.Migrations
                     b.Property<int>("SessionVersion")
                         .HasColumnType("int");
 
+                    b.Property<bool>("ShowOnStartupPage")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<int>("StartupId")
                         .HasColumnType("int");
 

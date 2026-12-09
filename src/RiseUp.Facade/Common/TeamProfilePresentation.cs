@@ -10,8 +10,15 @@ namespace RiseUp.Facade.Common;
 internal static class TeamProfilePresentation
 {
     public static bool IsListed(TeamAccount member, DateTime now) =>
-        member.Status == TeamAccountStatus.Active && member.ListingApprovedAtUtc.HasValue &&
+        member.Status == TeamAccountStatus.Active && member.ShowOnStartupPage && member.ListingApprovedAtUtc.HasValue &&
         (!member.IsCofounder || member.IdentityVerifiedUntilUtc > now);
+
+    public static string ListingStatus(TeamAccount member, DateTime now) =>
+        member.Status != TeamAccountStatus.Active ? "Inactive account" :
+        !member.ShowOnStartupPage ? "Hidden by startup owner" :
+        !member.ListingApprovedAtUtc.HasValue ? "Awaiting member approval" :
+        member.IsCofounder && !(member.IdentityVerifiedUntilUtc > now) ? "Co-founder identity verification required" :
+        "Ready for public listing";
 
     public static ProfessionalProfile Details(TeamAccount member, MemberProfile? profile, string startupName)
     {
