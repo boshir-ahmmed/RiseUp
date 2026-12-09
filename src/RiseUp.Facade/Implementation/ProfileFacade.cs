@@ -82,6 +82,14 @@ public sealed partial class ProfileFacade(IProfileRepository profiles, IUserAcco
         if (!actor.IsAuthenticated) return new Error(ErrorCodes.Unauthenticated, "Please sign in.");
         var id = await IdentityAsync(actor, ct);
         var p = await LoadAsync(actor, false, ct) ?? new MemberProfile();
+        TeamListingStatus? listing = null;
+        if (actor.IsTeamMember && await team.GetByIdAsync(actor.TeamAccountId!.Value, ct) is { } member)
+        {
+            var startup = await startups.GetByIdAsync(member.StartupId, ct);
+            listing = new(member.ShowOnStartupPage, member.ListingApprovedAtUtc.HasValue, member.IsCofounder,
+                member.IdentityVerifiedUntilUtc > clock.UtcNow, member.Status == TeamAccountStatus.Active,
+                startup is { IsDeleted: false, IsSuspended: false, PublicationStatus: PublicationStatus.Published });
+        }
         var pending = actor.AccountId is int aid && !actor.IsTeamMember ? await profiles.GetPendingNameRequestAsync(aid, ct) : null;
         DateTime? next = p.NameChangedAtUtc is DateTime changed && changed + BusinessRules.NameChangeCooldown > clock.UtcNow ? changed + BusinessRules.NameChangeCooldown : null;
         var headline = string.IsNullOrWhiteSpace(p.Headline) ? id.DefaultHeadline : p.Headline;
@@ -95,7 +103,7 @@ public sealed partial class ProfileFacade(IProfileRepository profiles, IUserAcco
             CanEditDetails(actor) && pending is null && next is null, CanHaveCover(actor), pending?.ToName, next, id.RoleLine,
             actor.IsTeamMember ? (await team.GetByIdAsync(actor.TeamAccountId!.Value, ct))?.StartupId : actor.StartupId, id.StartupName, actor.InvestorId,
             (int)Math.Round(checklist.Count(c => c.Item2) * 100.0 / checklist.Count), checklist, p.LogoMediaId is int logo ? UrlRewrite.Media(logo) : null,
-            id.PublicName, actor.IsFounder ? id.Name : null, ProfessionalProfile.Read(p.ProfessionalJson), actor.IsTeamMember ? id.DefaultHeadline : null, actor.AccountId is int accountId && (await accounts.GetByIdAsync(accountId, ct))?.HideContactPhone == true));
+            id.PublicName, actor.IsFounder ? id.Name : null, ProfessionalProfile.Read(p.ProfessionalJson), actor.IsTeamMember ? id.DefaultHeadline : null, actor.AccountId is int accountId && (await accounts.GetByIdAsync(accountId, ct))?.HideContactPhone == true, listing));
     }
 
     public async Task<Result> SetPhoneSharingAsync(Actor actor, bool share, CancellationToken ct)

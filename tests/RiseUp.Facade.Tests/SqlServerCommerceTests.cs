@@ -153,6 +153,14 @@ public class SqlServerCommerceTests
             var teamMember = await Run<ITeamAccountFacade, Result<OneTimeCredential>>(f => f.CreateAsync(actor,
                 new("Team Analyst", "Analyst", "team.analyst", "Analyst@integration.example", null, "AnalystPass123")));
             Assert.True(teamMember.IsSuccess, teamMember.Error.Message);
+            // The same SQL Server flow shown in the investor UI: owner selects, member consents, investor opens.
+            var teamActor = new Actor(null, "Team Analyst", PrimaryRole.TeamMember, StartupId: startup.Id, TeamAccountId: teamMember.Value!.TeamAccountId);
+            Assert.True((await Run<ITeamAccountFacade, Result>(f => f.SetVisibilityAsync(actor, teamActor.TeamAccountId.Value, true))).IsSuccess);
+            Assert.True((await Run<ITeamAccountFacade, Result>(f => f.ApproveListingAsync(teamActor, true, default))).IsSuccess);
+            var teamListing = await Run<IStartupFacade, Result<StartupDetailDto>>(f => f.GetDetailAsync(recipient, startup.Id, recipient.ViewerKey));
+            Assert.Contains(teamListing.Value!.Team!, t => t.TeamAccountId == teamActor.TeamAccountId);
+            Assert.True((await Run<RiseUp.Facade.Profiles.IProfileFacade, Result<RiseUp.Facade.Profiles.TeamMemberProfileDto>>(f => f.GetTeamMemberAsync(recipient, teamActor.TeamAccountId.Value))).IsSuccess);
+
             var login = await Run<IAccountFacade, Result<SignedInUser>>(f => f.SignInAsync(" ANALYST@INTEGRATION.EXAMPLE ", "AnalystPass123"));
             Assert.True(login.IsSuccess, login.Error.Message);
             Assert.Equal(teamMember.Value!.TeamAccountId, login.Value!.TeamAccountId);

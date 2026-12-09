@@ -23,6 +23,13 @@ if (editor) {
             if (link.dataset.profileStep === active) link.setAttribute('aria-current', 'step');
             else link.removeAttribute('aria-current');
         }
+        // Keep the selected step visible on narrow screens, including after a save redirect.
+        const stepList = links[current].closest('ol');
+        if (stepList.scrollWidth > stepList.clientWidth) {
+            const selected = links[current].getBoundingClientRect();
+            const list = stepList.getBoundingClientRect();
+            stepList.scrollLeft += selected.left - list.left - (stepList.clientWidth - selected.width) / 2;
+        }
         previous.disabled = current === 0;
         next.disabled = current === links.length - 1;
         progress.textContent = `Step ${current + 1} of ${links.length}`;

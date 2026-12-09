@@ -13,6 +13,12 @@ namespace RiseUp.Web.UI.Controllers;
 [Authorize]
 public sealed class ProfileController(IProfileFacade profiles, IFileStorage storage, RiseUp.Facade.Posts.IPostFacade posts, RiseUp.Facade.Pitching.IPitchPackageFacade packages) : AppController
 {
+    [AllowAnonymous, HttpGet("/founders/{startupId:int}"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Founder(int startupId, CancellationToken ct)
+    {
+        var result = await profiles.GetFounderAsync(Actor, startupId, ct);
+        return result.IsSuccess ? View(result.Value) : NotFound();
+    }
     [AllowAnonymous, HttpGet("/team-members/{id:int}"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> TeamMember(int id, CancellationToken ct)
     {
