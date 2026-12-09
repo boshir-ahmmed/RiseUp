@@ -44,3 +44,10 @@ Set `Email__Enabled=true` and configure `Email__Smtp__Host`, `Port` (normally 58
 SMTP workers claim individual outbox rows, retry after delivery failures and redact payloads after processing. A crash between relay acceptance and the database acknowledgement can cause a repeated email. Verification and reset links are single use. Monitor unprocessed mail, worker warnings and failed deliveries alongside the finance exception queue. The service can run with existing users while public registration is closed.
 
 The ownership-transfer prototype is available in Development. Public releases keep existing cases readable and close initiation and decision routes until incoming-owner identity, consent, provisioning and access revocation are implemented together.
+
+### Founder phone verification
+
+Configure a Twilio Verify service with the SMS channel and the destination countries you serve.
+Supply `Sms:AccountSid`, `Sms:AuthToken` and `Sms:VerifyServiceSid` through user secrets in development or the deployment secret store. Environment variables use the `Sms__` prefix. With these settings absent, the profile shows that SMS verification is unavailable. Enable delivery in the provider account before testing with a real number.
+
+A founder requests a code from **Edit profile → Verify or change number**. Successful confirmation updates the contact number. The verified number is visible only to the founder and accepted investor connections.

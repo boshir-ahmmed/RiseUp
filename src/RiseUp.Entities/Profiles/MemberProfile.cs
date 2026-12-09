@@ -11,6 +11,8 @@ public class MemberProfile : BaseEntity, IConcurrencyAware
 {
     public int? AccountId { get; set; }
     public int? TeamAccountId { get; set; }
+    public string? ProfessionalJson { get; set; }
+    public int? ReviewedPortraitId { get; set; }
     public string Headline { get; set; } = string.Empty;
     public string Location { get; set; } = string.Empty;
     public string Bio { get; set; } = string.Empty;

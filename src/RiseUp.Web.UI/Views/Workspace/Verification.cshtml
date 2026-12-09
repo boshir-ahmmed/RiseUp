@@ -17,6 +17,7 @@
     <details class="mt16" open="@(Model.Status != VerificationStatus.Verified)"><summary class="linkbtn">@(Model.Status == VerificationStatus.Verified ? "Renew verification" : "Application documents")</summary>
         <form class="card card-b stack" id="evidence" method="post" action="/verification" enctype="multipart/form-data" asp-antiforgery="true">
             <h2>Submit documents</h2>
+            @if (Model.IsStartup) { <p>A reviewer must also approve your current <a href="/me/edit">founder profile photo</a>.</p> }
             <p class="small muted">Reviewed manually by a Verification Administrator. AI is never used for this decision. No reminder email is sent before expiry.</p>
             @if (Model.IsStartup)
             {

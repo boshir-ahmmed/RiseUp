@@ -120,6 +120,6 @@ public sealed class SettingsViewModel
 }
 
 public sealed record AdminOverviewViewModel(AdminRole Role, int PendingVerifications, int OpenTransfers, int OpenReports, int OrdersNeedingReview, int AuditEntries);
-public sealed record VerificationQueueViewModel(IReadOnlyList<ApplicationDto> Applications, IReadOnlyList<TransferDto> Transfers);
+public sealed record VerificationQueueViewModel(IReadOnlyList<ApplicationDto> Applications, IReadOnlyList<TransferDto> Transfers, IReadOnlyList<RiseUp.Entities.Abstractions.PortraitReview> Portraits);
 
 public sealed record NameChangesViewModel(IReadOnlyList<NameChangeDto> Requests);

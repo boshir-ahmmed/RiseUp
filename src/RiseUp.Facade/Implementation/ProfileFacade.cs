@@ -18,7 +18,7 @@ namespace RiseUp.Facade.Profiles;
 /// </summary>
 public sealed partial class ProfileFacade(IProfileRepository profiles, IUserAccountRepository accounts, IInvestorRepository investors,
     IStartupRepository startups, ITeamAccountRepository team, IConnectionRepository connections, IWalletRepository wallets, IGovernanceRepository governance,
-    MediaIntake intake, IUnitOfWork uow, IClock clock, ActivityRecorder activity) : IProfileFacade
+    IPhoneVerification phoneVerification, MediaIntake intake, IUnitOfWork uow, IClock clock, ActivityRecorder activity) : IProfileFacade
 {
     [GeneratedRegex(@"^\p{L}[\p{L}\p{M} .'’\-]*$")] private static partial Regex NamePattern();
     [GeneratedRegex(@"^https?://[^\s/$.?#][^\s]*\.[^\s]+$", RegexOptions.IgnoreCase)] private static partial Regex LinkPattern();
@@ -95,7 +95,7 @@ public sealed partial class ProfileFacade(IProfileRepository profiles, IUserAcco
             CanEditDetails(actor) && pending is null && next is null, CanHaveCover(actor), pending?.ToName, next, id.RoleLine,
             actor.IsTeamMember ? (await team.GetByIdAsync(actor.TeamAccountId!.Value, ct))?.StartupId : actor.StartupId, id.StartupName, actor.InvestorId,
             (int)Math.Round(checklist.Count(c => c.Item2) * 100.0 / checklist.Count), checklist, p.LogoMediaId is int logo ? UrlRewrite.Media(logo) : null,
-            id.PublicName, actor.IsFounder ? id.Name : null));
+            id.PublicName, actor.IsFounder ? id.Name : null, ProfessionalProfile.Read(p.ProfessionalJson), actor.IsTeamMember ? id.DefaultHeadline : null));
     }
 
     // ------------------------------------------------------------------ details + name rules
@@ -159,6 +159,14 @@ public sealed partial class ProfileFacade(IProfileRepository profiles, IUserAcco
         if (investorId is int iid && await investors.GetByIdAsync(iid, ct) is { } inv) inv.DisplayName = newName;
         if (account?.PublicName is null) await RenameAuthoredAsync(accountId, newName, ct);
         profile.NameChangedAtUtc = clock.UtcNow;
+    }
+
+    public async Task<Result> UpdateFounderLegalNameAsync(Actor actor, string name, CancellationToken ct)
+    {
+        if (!actor.IsFounder) return Result.Failure(Guard.Forbidden());
+        if (string.IsNullOrWhiteSpace(name)) return Result.Failure(ErrorCodes.Validation, "Enter your legal name.");
+        var profile = (await GetMineAsync(actor, ct)).Value!;
+        return await UpdateAsync(actor, new(name, profile.Headline, profile.Location, profile.Bio, profile.Link), ct);
     }
 
     public async Task<Result> SetPublicNameAsync(Actor actor, string? name, CancellationToken ct = default)

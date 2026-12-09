@@ -35,6 +35,7 @@
     </div>
     <div class="grid mt24 g-detail profile-details">
         <div class="stack">
+            @if (s.Team is { Count: > 0 }) { <partial name="_StartupTeam" model="s.Team" /> }
             <partial name="_ProfilePublications" model="Model.Publications" />
             <partial name="_Investments" model="(Model.Investments, true)" />
             <div class="card card-b"><h3>About</h3><p><partial name="_ReadMore" model="(s.Description, 260)" /></p>
@@ -50,7 +51,7 @@
                 else { <div class="lock">🔒 Funding requirements and business metrics are visible to verified investors only.</div> }
             </div>
             <div class="card card-b"><h3>Contact</h3>
-                @if (s.ContactEmail is not null) { <dl class="kv profile-facts"><dt>Founder</dt><dd class="row"><span class="member-identity"><partial name="_Avatar" model="(s.OwnerName!, s.OwnerPhotoUrl, s.ColorIndex, 52)" /><partial name="_PersonalLogo" model="(s.OwnerName!, s.OwnerLogoUrl, s.ColorIndex)" /></span> @s.OwnerName</dd><dt>Email</dt><dd>@s.ContactEmail</dd><dt>Phone</dt><dd>@(s.ContactPhone ?? "—")</dd></dl> }
+                @if (s.ContactEmail is not null) { <dl class="kv profile-facts"><dt>Founder</dt><dd class="row"><span class="member-identity"><partial name="_Avatar" model="(s.OwnerName!, s.OwnerPhotoUrl, s.ColorIndex, 52)" /><partial name="_PersonalLogo" model="(s.OwnerName!, s.OwnerLogoUrl, s.ColorIndex)" /></span> @s.OwnerName</dd><dt>Email</dt><dd>@s.ContactEmail</dd><dt>Phone</dt><dd>@(s.ContactPhone ?? "—") @if (s.PhoneVerified) { <span class="badge b-ver">Mobile verified</span> }</dd></dl> }
                 else { <div class="lock">🔒 Contact details are shared only after a pitch or invitation is accepted.</div> }
             </div>
             <div class="card card-b small muted">@s.Views.ToString("N0") profile views (deduplicated per viewer per 24h)</div>

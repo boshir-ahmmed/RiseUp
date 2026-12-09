@@ -33,6 +33,7 @@ public static class DependencyInjection
                 sql => sql.CommandTimeout(30));
         });
 
+        services.AddSingleton<IPhoneVerification>(_ => new TwilioPhoneVerification(configuration["Sms:AccountSid"], configuration["Sms:AuthToken"], configuration["Sms:VerifyServiceSid"]));
         services.AddSingleton<IClock, SystemClock>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();

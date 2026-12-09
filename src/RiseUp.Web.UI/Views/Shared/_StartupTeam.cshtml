@@ -1,0 +1,17 @@
+@model IReadOnlyList<TeamCard>
+<section class="card card-b stack"><h3>Startup team</h3>
+@foreach (var person in Model)
+{
+    var d = person.Details;
+    <article class="career-person stack">
+        <header class="row"><partial name="_Avatar" model="(person.Name, person.Photo, 0, 48)" /><div><strong>@person.Name</strong><div class="small muted">@person.Role</div></div></header>
+        @if (d is not null)
+        {
+            @if (!string.IsNullOrWhiteSpace(d.Headline)) {<strong>@d.Headline</strong>}
+            @if (!string.IsNullOrWhiteSpace(d.City)) {<div class="small muted">@d.City</div>}
+            @if (!string.IsNullOrWhiteSpace(d.Bio)) {<p class="profile-bio mb0">@d.Bio</p>}
+            <partial name="_CareerDetails" model="d" />
+        }
+    </article>
+}
+</section>

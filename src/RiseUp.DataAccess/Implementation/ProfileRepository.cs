@@ -12,8 +12,21 @@ namespace RiseUp.DataAccess.Repositories;
 
 public sealed class ProfileRepository(RiseUpDbContext db) : IProfileRepository
 {
+    public async Task<IReadOnlyList<PortraitReview>> PendingPortraitsAsync(CancellationToken ct) =>
+        await (from p in db.MemberProfiles
+               join u in db.UserAccounts on p.AccountId equals u.Id
+               join s in db.Startups on u.Id equals s.OwnerAccountId
+               join photo in db.MediaAssets on p.PhotoMediaId equals photo.Id
+               where !s.IsDeleted && !s.IsSuspended && photo.DeletedAtUtc == null && photo.ScanStatus == ScanStatus.Clean &&
+                     p.ReviewedPortraitId != photo.Id
+               orderby photo.Id
+               select new PortraitReview(u.Id, u.FullName, s.Name, photo.Id)).Take(100).ToListAsync(ct);
+
     public Task<MemberProfile?> GetForAccountAsync(int accountId, CancellationToken ct = default) => db.MemberProfiles.FirstOrDefaultAsync(p => p.AccountId == accountId, ct);
     public Task<MemberProfile?> GetForTeamAsync(int teamAccountId, CancellationToken ct = default) => db.MemberProfiles.FirstOrDefaultAsync(p => p.TeamAccountId == teamAccountId, ct);
+    public Task<Dictionary<int, MemberProfile>> ForTeamMembersAsync(IReadOnlyCollection<int> ids, CancellationToken ct) =>
+        db.MemberProfiles.AsNoTracking().Where(p => p.TeamAccountId != null && ids.Contains(p.TeamAccountId.Value))
+            .ToDictionaryAsync(p => p.TeamAccountId!.Value, ct);
     public async Task AddAsync(MemberProfile profile, CancellationToken ct = default) => await db.MemberProfiles.AddAsync(profile, ct);
 
     public Task<Dictionary<int, int>> PhotoIdsForAccountsAsync(IReadOnlyCollection<int> accountIds, CancellationToken ct = default) =>

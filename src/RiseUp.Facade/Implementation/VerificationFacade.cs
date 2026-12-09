@@ -11,11 +11,37 @@ using RiseUp.Framework.Time;
 namespace RiseUp.Facade.Verification;
 
 public sealed partial class VerificationFacade(IVerificationRepository applications, IStartupRepository startups, IInvestorRepository investors,
-    IUserAccountRepository accounts, IWalletRepository wallets, IConnectionRepository connections, IPromotionFacade promotions,
+    IProfileRepository profiles, IMediaRepository media, IUserAccountRepository accounts, IWalletRepository wallets, IConnectionRepository connections, IPromotionFacade promotions,
     IUnitOfWork uow, IClock clock, ActivityRecorder activity, IFileStorage storage, IMalwareScanner scanner, IVerificationUploadStorage intake,
     Microsoft.Extensions.Logging.ILogger<VerificationFacade> logger) : IVerificationFacade
 {
     private static bool CanReview(Actor a) => a.AccountId.HasValue && (a.IsAdmin(AdminRole.VerificationAdmin) || a.IsAdmin(AdminRole.SuperAdmin));
+
+    public async Task<IReadOnlyList<PortraitReview>> PortraitsAsync(Actor admin, CancellationToken ct) =>
+        CanReview(admin) ? await profiles.PendingPortraitsAsync(ct) : [];
+
+    public async Task<Result> ReviewPortraitAsync(Actor admin, int accountId, int photoId, bool approve, CancellationToken ct)
+    {
+        if (!CanReview(admin)) return Result.Failure(Guard.Forbidden());
+        var founder = await startups.GetByOwnerAsync(accountId, ct);
+        var profile = await profiles.GetForAccountAsync(accountId, ct);
+        var photo = await media.GetByIdAsync(photoId, ct);
+        if (founder is null || profile?.PhotoMediaId != photoId || photo is not { ScanStatus: ScanStatus.Clean, DeletedAtUtc: null, Kind: MediaKind.ProfilePhoto }
+            || photo.OwnerAccountId != accountId || profile.ReviewedPortraitId == photoId)
+            return Result.Failure(ErrorCodes.Conflict, "The portrait has changed. Refresh the queue.");
+        if (approve) profile.ReviewedPortraitId = photoId;
+        else
+        {
+            profile.PhotoMediaId = null;
+            profile.ReviewedPortraitId = null;
+            photo.DeletedAtUtc = clock.UtcNow;
+        }
+        await activity.AuditAsync(admin, approve ? "Founder portrait approved" : "Founder portrait declined", $"media:{photoId}", $"account:{accountId}", ct: ct);
+        await activity.NotifyAccountAsync(accountId, approve ? "Your founder portrait was approved." : "Upload a clear face photo for your startup team card.", "/me/edit", ct);
+        try { await uow.SaveChangesAsync(ct); }
+        catch (PersistenceConflictException) { return Result.Failure(ErrorCodes.Conflict, "The portrait changed. Refresh the queue."); }
+        return Result.Success("Portrait review saved.");
+    }
 
     public async Task<Result<ApplicantStatusDto>> GetApplicantStatusAsync(Actor actor, CancellationToken ct = default)
     {
@@ -142,6 +168,9 @@ public sealed partial class VerificationFacade(IVerificationRepository applicati
             if (app.LicenceHolderType == LicenceHolderType.Individual &&
                 !string.Equals(app.LicenceHolderName?.Trim(), owner?.FullName.Trim(), StringComparison.OrdinalIgnoreCase))
                 return Result.Failure(ErrorCodes.OwnershipMismatch, "An individually named trade licence must belong to the Main Startup Owner.");
+            var profile = await profiles.GetForAccountAsync(startup.OwnerAccountId, ct);
+            if (profile?.PhotoMediaId is not int portrait || profile.ReviewedPortraitId != portrait)
+                return Result.Failure(ErrorCodes.Validation, "Review and approve the founder’s current portrait before verifying the startup.");
             startup.VerificationStatus = VerificationStatus.Verified;
             startup.VerifiedUntilUtc = validUntil;
             // FR-121/122: exactly 20 Welcome credits on FIRST verification only; idempotency key prevents duplicates.

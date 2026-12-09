@@ -86,7 +86,20 @@ public class RiseUpDbContext(DbContextOptions<RiseUpDbContext> options, IClock c
             "SELECT COUNT(*) AS Value FROM pragma_table_info('UserAccounts') WHERE name = 'PublicName'").SingleAsync();
         if (hasPublicName == 0)
             await Database.ExecuteSqlRawAsync("ALTER TABLE UserAccounts ADD COLUMN PublicName TEXT NULL");
+        var accountColumns = await Database.SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('UserAccounts')").ToListAsync();
+        if (!accountColumns.Contains("VerifiedPhone"))
+            await Database.ExecuteSqlRawAsync("ALTER TABLE UserAccounts ADD COLUMN VerifiedPhone TEXT NULL");
+        if (!accountColumns.Contains("PhoneChallenge"))
+            await Database.ExecuteSqlRawAsync("ALTER TABLE UserAccounts ADD COLUMN PhoneChallenge TEXT NULL");
+        if (!accountColumns.Contains("PendingPhone"))
+            await Database.ExecuteSqlRawAsync("ALTER TABLE UserAccounts ADD COLUMN PendingPhone TEXT NULL");
+        if (!accountColumns.Contains("PhoneRequestedAtUtc"))
+            await Database.ExecuteSqlRawAsync("ALTER TABLE UserAccounts ADD COLUMN PhoneRequestedAtUtc TEXT NULL");
         var profileColumns = await Database.SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('MemberProfiles')").ToListAsync();
+        if (!profileColumns.Contains("ProfessionalJson"))
+            await Database.ExecuteSqlRawAsync("ALTER TABLE MemberProfiles ADD COLUMN ProfessionalJson TEXT NULL");
+        if (!profileColumns.Contains("ReviewedPortraitId"))
+            await Database.ExecuteSqlRawAsync("ALTER TABLE MemberProfiles ADD COLUMN ReviewedPortraitId INTEGER NULL");
         if (!profileColumns.Contains("LogoMediaId"))
             await Database.ExecuteSqlRawAsync("ALTER TABLE MemberProfiles ADD COLUMN LogoMediaId INTEGER NULL");
         var messageColumns = await Database.SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('Messages')").ToListAsync();

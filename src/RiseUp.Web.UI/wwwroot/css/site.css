@@ -1265,3 +1265,8 @@ dialog.crop-dialog::backdrop{background:rgba(15,23,42,.55)}
   .tb-in:has(.guest-actions) { gap: 5px; padding-inline: 10px; }
   .guest-actions { padding-left: 0; }
 }
+
+.career-editor { max-width: 54rem; }
+.career-editor h2 { font-size: 1.15rem; }
+.career-row + .career-row, .career-person + .career-person { border-top: 1px solid var(--line); padding-top: 1rem; }
+.career-person { overflow-wrap: anywhere; }

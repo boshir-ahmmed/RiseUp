@@ -743,9 +743,18 @@ namespace RiseUp.DataAccess.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("nvarchar(512)");
 
+                    b.Property<string>("PendingPhone")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Phone")
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("PhoneChallenge")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("PhoneRequestedAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<DateTime?>("PolicyAcceptedAtUtc")
                         .HasColumnType("datetime2");
@@ -759,6 +768,9 @@ namespace RiseUp.DataAccess.Migrations
 
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("VerifiedPhone")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("Version")
                         .IsConcurrencyToken()
@@ -1686,6 +1698,12 @@ namespace RiseUp.DataAccess.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<int?>("PhotoMediaId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProfessionalJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("ReviewedPortraitId")
                         .HasColumnType("int");
 
                     b.Property<int?>("TeamAccountId")

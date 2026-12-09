@@ -1,6 +1,19 @@
 @model VerificationQueueViewModel
 @{ ViewData["Title"] = "Verification queue"; }
 <div class="page-h"><div><h1>Verification queue</h1><p>Every decision is manual and recorded with reviewer, time and reason.</p></div></div>
+@if (Model.Portraits.Count > 0) {
+<section class="card card-b stack"><h3>Founder portraits</h3>
+    @foreach (var p in Model.Portraits) {
+        <div class="row between"><div class="row"><a href="/media/@p.PhotoId" target="_blank" rel="noopener"><img width="72" height="72" src="/media/@p.PhotoId" alt="Review face photo for @p.Name" /></a>
+            <div><strong>@p.Name</strong><div class="small muted">@p.Startup</div></div></div>
+            <form method="post" action="/admin/verification/portraits/@p.AccountId/@p.PhotoId" asp-antiforgery="true" class="row">
+                <button class="btn btn-primary btn-sm" name="approve" value="true">Approve face photo</button>
+                <button class="btn btn-outline btn-sm" name="approve" value="false">Request replacement</button>
+            </form>
+        </div>
+    }
+</section>
+}
 <div class="card"><div class="card-h"><h3>Applications</h3></div>
     @if (Model.Applications.Count == 0) { <div class="empty">Queue is empty</div> }
     @foreach (var a in Model.Applications)

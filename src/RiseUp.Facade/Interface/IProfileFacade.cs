@@ -12,9 +12,15 @@ namespace RiseUp.Facade.Profiles;
 
 public interface IProfileFacade
 {
+    Task<Result<PhoneStatus>> PhoneAsync(Actor actor, CancellationToken ct);
+    Task<Result> RequestCodeAsync(Actor actor, string? number, CancellationToken ct);
+    Task<Result> ConfirmCodeAsync(Actor actor, string? code, CancellationToken ct);
+    Task<Result<ProfessionalProfile>> ProfessionalAsync(Actor actor, CancellationToken ct);
+    Task<Result> SaveProfessionalAsync(Actor actor, ProfessionalProfile details, CancellationToken ct);
     Task<ShellDto> GetShellAsync(Actor actor, CancellationToken ct = default);
     Task<Result<MyProfileDto>> GetMineAsync(Actor actor, CancellationToken ct = default);
     Task<Result> UpdateAsync(Actor actor, UpdateProfileRequest request, CancellationToken ct = default);
+    Task<Result> UpdateFounderLegalNameAsync(Actor actor, string name, CancellationToken ct);
     Task<Result> SetPublicNameAsync(Actor actor, string? name, CancellationToken ct = default);
     Task<Result> SetLogoAsync(Actor actor, UploadedFile file, CancellationToken ct = default);
     Task<Result> RemoveLogoAsync(Actor actor, CancellationToken ct = default);
