@@ -52,9 +52,9 @@ Implemented from the profile discussion on 9 December 2026. This file records th
 ## Validation completed
 
 - Release build succeeded.
-- 164 automated tests passed. One SQL Server integration test was skipped because a SQL Server instance was unavailable.
+- 165 automated tests passed with SQL Server enabled and no skipped tests. The SQL Server fixture explicitly completes investor preferences, accepts the no-fee pledge, and obtains both parties' publication and amount approvals.
 - 87 browser checks passed across public pages, workspaces, administration, authentication and mobile layouts.
 - Additional browser flows passed for publication, dated traction, business percentages, affiliation approval, NDA acceptance, preview/download watermarking and access revocation.
 - Extracted PDF text confirms the investor name, account reference and timestamp appear in both preview and downloaded copies.
 - Repeated SQLite upgrades preserved existing record counts and valid foreign keys without inventing consents.
-- EF reports no pending model changes. The SQL Server migration script was generated successfully, but was not executed against SQL Server.
+- EF reports no pending model changes. SQL Server migrations passed on a fresh database and through the integration test's populated-database downgrade/upgrade sequence. The upgrade preserves existing data without inventing pledge consent.

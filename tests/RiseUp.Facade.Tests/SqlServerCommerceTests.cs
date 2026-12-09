@@ -13,6 +13,7 @@ using RiseUp.Facade.Common;
 using RiseUp.Facade.ConnectionRequests;
 using RiseUp.Facade.Identity;
 using RiseUp.Facade.Investments;
+using RiseUp.Facade.Investors;
 using RiseUp.Facade.Payments;
 using RiseUp.Facade.Notifications;
 using RiseUp.Facade.Pitching;
@@ -79,6 +80,16 @@ public class SqlServerCommerceTests
             db.TokenPackages.Add(new TokenPackage { Tokens = 10, PriceBdt = 500 });
             await db.SaveChangesAsync();
             var actor = new Actor(owner, "Test User", PrimaryRole.Founder, StartupId: startup.Id);
+            var recipient = new Actor(investor.AccountId, investor.DisplayName, PrimaryRole.Investor, InvestorId: investor.Id);
+            async Task EnablePitches()
+            {
+                var preferences = await Run<IInvestorFacade, Result>(f => f.UpdatePreferencesAsync(recipient,
+                    new("Investing in early startups", "", [], null, null, "Angel", AnyIndustry: true,
+                        AnyStage: true, AcceptNoFeePledge: true), default));
+                Assert.True(preferences.IsSuccess, preferences.Error.Message);
+                var enabled = await Run<IInvestorFacade, Result>(f => f.SetReceivePitchesAsync(recipient, true));
+                Assert.True(enabled.IsSuccess, enabled.Error.Message);
+            }
             Task<Result<RegisteredAccount>> RegisterInvestor(string email, string phone) =>
                 Run<IAccountFacade, Result<RegisteredAccount>>(f => f.RegisterAsync(
                     new(PrimaryRole.Investor, "Concurrent Investor", email, phone, "TestPassword123", true)));
@@ -97,7 +108,12 @@ public class SqlServerCommerceTests
             Assert.Contains(callbacks, r => r.IsSuccess);
             Assert.True((await Confirm()).IsFailure);
             var request = new SendPitchRequest(investor.Id, "We make crop storage equipment for growers and would like to discuss a seed investment.", "one-pitch");
-            Assert.True((await Run<IConnectionRequestFacade, Result<int>>(f => f.SendPitchAsync(actor, request))).IsSuccess);
+            var incompletePreferences = await Run<IConnectionRequestFacade, Result<int>>(f => f.SendPitchAsync(actor, request));
+            Assert.Equal(ErrorCodes.PitchDisabled, incompletePreferences.Error.Code);
+            Assert.Equal(10, (await db.Wallets.AsNoTracking().SingleAsync()).PurchasedBalance);
+            await EnablePitches();
+            var delivered = await Run<IConnectionRequestFacade, Result<int>>(f => f.SendPitchAsync(actor, request));
+            Assert.True(delivered.IsSuccess, delivered.Error.Message);
             Assert.True((await Run<IConnectionRequestFacade, Result<int>>(f => f.SendPitchAsync(actor, request))).IsFailure);
             Assert.Equal(9, (await db.Wallets.AsNoTracking().SingleAsync()).PurchasedBalance);
             Assert.Equal(2, await db.TokenLedger.CountAsync());
@@ -125,9 +141,12 @@ public class SqlServerCommerceTests
                     'test-hash', 2, '17,24', SYSUTCDATETIME())
                 """);
             await db.Database.MigrateAsync();
+            // Upgrading an existing account must not fabricate consent to the new pledge.
+            Assert.Null(await db.InvestorProfiles.Where(i => i.Id == investor.Id).Select(i => i.NoFeePledgeAcceptedAtUtc).SingleAsync());
             Assert.Equal(1_481_480.40m, await db.Startups.Select(s => s.FundingGoalBdt).SingleAsync());
             Assert.Equal(1_800_000m, await db.InvestorProfiles.Where(i => i.Id == investor.Id).Select(i => i.TicketMaxBdt).SingleAsync());
             Assert.Equal(500m, await db.TokenPackages.Select(p => p.PriceBdt).SingleAsync());
+            await EnablePitches();
             var legacyMember = await db.TeamAccounts.AsNoTracking().SingleAsync();
             Assert.Equal(TeamGroupMode.Selected, legacyMember.GroupMode);
             Assert.Equal("17,24", legacyMember.PreviousConversationIds);
@@ -145,7 +164,6 @@ public class SqlServerCommerceTests
             Assert.Single(replies, r => r.IsSuccess);
             Assert.Single(replies, r => r.Error.Code == ErrorCodes.Conflict);
             Assert.Equal(1, await db.Notifications.CountAsync(n => n.Text.Contains("replied to your information request")));
-            var recipient = new Actor(investor.AccountId, investor.DisplayName, PrimaryRole.Investor, InvestorId: investor.Id);
             var room = await Run<IPitchRoomFacade, Result<PitchRoomDto>>(f => f.GetAsync(recipient, sent.Id));
             Assert.True(room.IsSuccess, room.Error.Message);
             Assert.Null(room.Value!.Package);
@@ -176,6 +194,15 @@ public class SqlServerCommerceTests
             var revisionId = await db.InvestmentRevisions.Select(r => r.Id).SingleAsync();
             var confirmed = await Run<IInvestmentFacade, Result>(f => f.DecideAsync(actor, startup.Id, investor.Id, revisionId, true, false, default));
             Assert.True(confirmed.IsSuccess, confirmed.Error.Message);
+            Assert.Empty(await Run<IInvestmentFacade, IReadOnlyList<PublishedInvestment>>(f => f.ForStartupAsync(startup.Id, default)));
+            var companyConsent = await Run<IInvestmentFacade, Result>(f => f.PublicationConsentAsync(actor, startup.Id, investor.Id, revisionId, true, true, default));
+            Assert.True(companyConsent.IsSuccess, companyConsent.Error.Message);
+            Assert.Empty(await Run<IInvestmentFacade, IReadOnlyList<PublishedInvestment>>(f => f.ForStartupAsync(startup.Id, default)));
+            var listingConsent = await Run<IInvestmentFacade, Result>(f => f.PublicationConsentAsync(recipient, startup.Id, investor.Id, revisionId, true, false, default));
+            Assert.True(listingConsent.IsSuccess, listingConsent.Error.Message);
+            Assert.Null(Assert.Single(await Run<IInvestmentFacade, IReadOnlyList<PublishedInvestment>>(f => f.ForStartupAsync(startup.Id, default))).AmountBdt);
+            var amountConsent = await Run<IInvestmentFacade, Result>(f => f.PublicationConsentAsync(recipient, startup.Id, investor.Id, revisionId, true, true, default));
+            Assert.True(amountConsent.IsSuccess, amountConsent.Error.Message);
             var backer = Assert.Single(await Run<IInvestmentFacade, IReadOnlyList<PublishedInvestment>>(f => f.ForStartupAsync(startup.Id, default)));
             Assert.Equal(1200000.75m, backer.AmountBdt);
             var portfolio = await Run<IInvestmentFacade, IReadOnlyList<PublishedInvestment>>(f => f.ForInvestorAsync(investor.Id, default));
