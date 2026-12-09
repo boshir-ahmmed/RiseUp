@@ -15,7 +15,7 @@ public sealed class ProfileController(IProfileFacade profiles, IFileStorage stor
 {
     [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/me/contact-sharing")]
     public async Task<IActionResult> ContactSharing(bool share, CancellationToken ct) =>
-        Back(await profiles.SetPhoneSharingAsync(Actor, share, ct), nameof(Edit));
+        EditStep(await profiles.SetPhoneSharingAsync(Actor, share, ct), "identity");
 
     [HttpGet("/" + UrlRewrite.Me)]
     public async Task<IActionResult> Me(string? tab, CancellationToken ct)
@@ -30,10 +30,26 @@ public sealed class ProfileController(IProfileFacade profiles, IFileStorage stor
     }
 
     [HttpGet("/" + UrlRewrite.EditProfile)]
-    public async Task<IActionResult> Edit(CancellationToken ct)
+    public Task<IActionResult> Edit(CancellationToken ct) => EditViewAsync(ct);
+
+    private async Task<IActionResult> EditViewAsync(CancellationToken ct, ProfessionalProfile? submitted = null, string? step = null)
     {
         var r = await profiles.GetMineAsync(Actor, ct);
-        return r.IsFailure ? Forbid() : View(r.Value);
+        if (r.IsFailure) return Forbid();
+        var profile = r.Value!;
+        if (Actor.IsFounder || Actor.IsTeamMember)
+        {
+            var career = submitted ?? (await profiles.ProfessionalAsync(Actor, ct)).Value;
+            profile = profile with { Career = career };
+        }
+        ViewData["ProfileStep"] = step;
+        return View("Edit", profile);
+    }
+
+    private RedirectResult EditStep(Result result, string step)
+    {
+        Flash(result);
+        return Redirect($"/me/edit#{step}");
     }
 
     [HttpPost("/" + UrlRewrite.EditProfile)]
@@ -45,11 +61,11 @@ public sealed class ProfileController(IProfileFacade profiles, IFileStorage stor
 
     [Authorize(Policy = Policies.Founder), HttpPost("/me/legal-name")]
     public async Task<IActionResult> LegalName(string name, CancellationToken ct) =>
-        Back(await profiles.UpdateFounderLegalNameAsync(Actor, name, ct), nameof(Edit));
+        EditStep(await profiles.UpdateFounderLegalNameAsync(Actor, name, ct), "identity");
 
     [Authorize(Policy = Policies.Founder), HttpPost("/me/public-name")]
     public async Task<IActionResult> PublicName(string? publicName, CancellationToken ct) =>
-        Back(await profiles.SetPublicNameAsync(Actor, publicName, ct), nameof(Edit));
+        EditStep(await profiles.SetPublicNameAsync(Actor, publicName, ct), "identity");
 
     [Authorize(Policy = Policies.Founder), HttpGet("/me/phone")]
     public async Task<IActionResult> Phone(CancellationToken ct)
@@ -75,27 +91,27 @@ public sealed class ProfileController(IProfileFacade profiles, IFileStorage stor
     }
 
     [HttpGet("/me/professional")]
-    public async Task<IActionResult> Professional(CancellationToken ct)
-    {
-        var result = await profiles.ProfessionalAsync(Actor, ct);
-        return result.IsSuccess ? View(result.Value) : Forbid();
-    }
+    public IActionResult Professional() => Actor.IsFounder || Actor.IsTeamMember
+        ? Redirect("/me/edit#about") : Forbid();
 
     [HttpPost("/me/professional")]
-    public async Task<IActionResult> Professional(ProfessionalProfile model, CancellationToken ct)
+    public async Task<IActionResult> Professional(ProfessionalProfile model, string? returnStep, CancellationToken ct)
     {
         if (!Actor.IsFounder && !Actor.IsTeamMember) return Forbid();
+        var step = returnStep is "education" or "experience" or "links" ? returnStep : "about";
         if (ModelState.IsValid)
         {
-            var result = await profiles.SaveProfessionalAsync(Actor, model, ct);
-            if (result.IsSuccess) { Flash(result); return Redirect("/me"); }
+            // Validation removes empty rows. Keep the submitted rows and their binding keys on failure.
+            var details = System.Text.Json.JsonSerializer.Deserialize<ProfessionalProfile>(System.Text.Json.JsonSerializer.Serialize(model))!;
+            var result = await profiles.SaveProfessionalAsync(Actor, details, ct);
+            if (result.IsSuccess) return EditStep(result, step);
             ModelState.AddModelError("", result.Error.Message);
         }
-        return View(model);
+        return await EditViewAsync(ct, model, step);
     }
 
     [HttpPost("/me/name/cancel")]
-    public async Task<IActionResult> CancelName(CancellationToken ct) { Flash(await profiles.CancelNameChangeAsync(Actor, ct)); return Redirect("/me/edit"); }
+    public async Task<IActionResult> CancelName(CancellationToken ct) { Flash(await profiles.CancelNameChangeAsync(Actor, ct)); return Redirect("/me/edit#identity"); }
 
     // Cropped images arrive from cropper.js as JPEG blobs; the server re-validates everything.
     [HttpPost("/me/photo"), RequestSizeLimit(6 * 1024 * 1024)]
@@ -107,17 +123,17 @@ public sealed class ProfileController(IProfileFacade profiles, IFileStorage stor
         await ImageAsync(file, f => profiles.SetLogoAsync(Actor, f, ct), ct);
 
     [HttpPost("/me/logo/remove")]
-    public async Task<IActionResult> RemoveLogo(CancellationToken ct) => Back(await profiles.RemoveLogoAsync(Actor, ct), nameof(Edit));
+    public async Task<IActionResult> RemoveLogo(CancellationToken ct) => EditStep(await profiles.RemoveLogoAsync(Actor, ct), "photos");
 
     [HttpPost("/me/photo/remove")]
-    public async Task<IActionResult> RemovePhoto(CancellationToken ct) => Back(await profiles.RemovePhotoAsync(Actor, ct), nameof(Edit));
+    public async Task<IActionResult> RemovePhoto(CancellationToken ct) => EditStep(await profiles.RemovePhotoAsync(Actor, ct), "photos");
 
     [HttpPost("/me/cover"), RequestSizeLimit(9 * 1024 * 1024)]
     public async Task<IActionResult> Cover(IFormFile? file, CancellationToken ct) =>
         await ImageAsync(file, f => profiles.SetCoverAsync(Actor, f, ct), ct);
 
     [HttpPost("/me/cover/remove")]
-    public async Task<IActionResult> RemoveCover(CancellationToken ct) => Back(await profiles.RemoveCoverAsync(Actor, ct), nameof(Edit));
+    public async Task<IActionResult> RemoveCover(CancellationToken ct) => EditStep(await profiles.RemoveCoverAsync(Actor, ct), "photos");
 
     [Authorize(Policy = Policies.Founder), HttpPost("/settings/startup/logo"), RequestSizeLimit(3 * 1024 * 1024)]
     public async Task<IActionResult> Logo(IFormFile? file, CancellationToken ct) =>

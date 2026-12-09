@@ -16,7 +16,6 @@
                 @if (profile.PendingName is not null) { <div class="notice n-info small mt16" style="display:block">Name change to <strong>@profile.PendingName</strong> is waiting for a Verification Administrator. Your current name stays visible until it's approved.</div> }
             </div>
             <div class="row prof-actions">
-                @if (profile.IsTeamMember || profile.FounderLegalName is not null) { <a class="btn btn-outline" href="/me/professional">Edit team card</a> }
                 <a class="btn btn-primary" href="/me/edit"><partial name="_Icon" model='"edit"' /> Edit profile</a>
                 @if (profile.InvestorId is int iid) { <a class="btn btn-outline" href="/investors/@iid">Public investor page</a> }
                 else if (profile.StartupId is int sid) { <a class="btn btn-outline" href="/startups/@sid">Startup page</a> }

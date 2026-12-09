@@ -2,103 +2,59 @@
 @{
     ViewData["Title"] = "Edit profile";
     Layout = "_AppLayout";
+    var professional = Model.FounderLegalName is not null || Model.IsTeamMember;
+    var steps = professional
+        ? new[] { ("about", "About you"), ("education", "Education"), ("experience", "Experience"), ("links", "Links"), ("photos", "Photos"), ("identity", "Identity & privacy") }
+        : Model.IsAdmin
+            ? new[] { ("about", "About you"), ("photos", "Photos") }
+            : new[] { ("about", "About you"), ("photos", "Photos"), ("identity", "Privacy") };
+    var displayName = Model.FounderLegalName is not null ? Model.PublicName ?? "Founder" : Model.Name;
 }
-<div class="page-h"><div><h1>Edit profile</h1><p>@(Model.IsTeamMember ? "Team members can edit their team card, profile photo and personal logo. Your name and title are managed by your startup's Main Owner." : "Manage your personal details and profile images.")</p></div><a class="btn btn-outline" href="/me">View profile</a></div>
-<div class="grid g-detail" style="align-items:start">
-    <div class="stack">
-        @if (Model.FounderLegalName is not null || Model.IsTeamMember)
+<div class="page-h"><div><h1>Edit profile</h1><p>One section at a time. Choose a step to get started.</p></div><a class="btn btn-outline" href="/me">View profile</a></div>
+<div class="profile-editor stack" data-profile-editor data-initial-step="@ViewData["ProfileStep"]">
+    <nav class="card profile-steps" aria-label="Edit profile steps"><ol>
+        @for (var i = 0; i < steps.Length; i++)
         {
-            <div class="card card-b row between"><div><h3>Startup team card</h3><p class="small muted mb0">City, professional background, expertise and social links.</p></div><a class="btn btn-primary" href="/me/professional">Edit team card</a></div>
+            <li><a href="#@steps[i].Item1" data-profile-step="@steps[i].Item1"><span class="profile-step-number" aria-hidden="true">@(i + 1)</span><span>@steps[i].Item2</span></a></li>
         }
-        @if (Model.FounderLegalName is not null) { <div class="card card-b row between"><h3>Contact number</h3><a class="btn btn-outline" href="/me/phone">Verify or change number</a></div> }
-        <div class="card card-b" data-crop-host><h3>Profile photo</h3>
-            <div class="row" style="gap:18px;flex-wrap:nowrap"><partial name="_Avatar" model="(Model.Name, Model.PhotoUrl, Model.ColorIndex, 96)" />
-                <div>
-                    <div class="row">
-                        <label class="btn btn-primary btn-sm upl"><partial name="_Icon" model='"cam"' /> @(Model.PhotoUrl is null ? "Upload photo" : "Change photo")<input type="file" accept="image/jpeg,image/png,image/webp" data-crop="photo" data-action="/me/photo" /></label>
-                        @if (Model.PhotoUrl is not null) { <form method="post" action="/me/photo/remove" class="inline" asp-antiforgery="true"><button class="btn btn-ghost btn-sm">Remove</button></form> }
-                    </div>
-                    <p class="tiny muted mt8 mb0">JPG, PNG or WebP · up to 5 MB · at least 200×200 px. Use a clear photo of your face. @if (Model.FounderLegalName is not null) { <span>A reviewer checks each founder portrait before it appears publicly.</span> }</p>
-                    <div class="err" data-crop-error role="alert"></div>
-                </div>
+    </ol></nav>
+    <div class="grid g-detail profile-editor-layout">
+        <div class="stack profile-editor-main">
+            @if (professional)
+            {
+                <partial name="_ProfessionalEditor" model="@(Model.Career ?? new ProfessionalProfile())" />
+            }
+            else
+            {
+                <section id="about" class="stack" data-profile-panel><h2 tabindex="-1">About you</h2><partial name="_ProfileIdentity" model="Model" /></section>
+            }
+            <section id="photos" class="stack" data-profile-panel><h2 tabindex="-1">Photos</h2><p class="small muted mb0">Image changes are saved as you upload or remove them.</p>
+                <partial name="_ProfilePhotos" model="Model" />
+
+            </section>
+            @if (!Model.IsAdmin)
+            {
+                <section id="identity" class="stack" data-profile-panel><h2 tabindex="-1">@(professional ? "Identity & privacy" : "Privacy")</h2>
+                    <partial name="_ProfilePrivacy" model="Model" />
+
+                </section>
+            }
+            <div class="profile-step-controls" data-profile-controls hidden>
+                <div class="row between"><button type="button" class="btn btn-outline" data-profile-previous>Previous</button><span class="small muted" data-profile-progress aria-live="polite"></span><button type="button" class="btn btn-primary" data-profile-next>Next step</button></div>
+                <p class="tiny muted mb0">Switching steps keeps your entries here. Save your changes before leaving this page.</p>
             </div>
         </div>
-        <div class="card card-b" data-crop-host><h3>Personal logo</h3>
-            <div class="row"><partial name="_PersonalLogo" model="(Model.Name, Model.LogoUrl, Model.ColorIndex)" />
-                <label class="btn btn-outline btn-sm upl">@(Model.LogoUrl is null ? "Upload logo" : "Change logo")<input type="file" accept="image/jpeg,image/png,image/webp" data-crop="logo" data-action="/me/logo" /></label>
-                @if (Model.LogoUrl is not null) { <form method="post" action="/me/logo/remove" asp-antiforgery="true"><button class="btn btn-ghost btn-sm">Remove logo</button></form> }
-            </div><p class="tiny muted mt8">Shown beside your profile photo. Your initials are used until you upload a logo.</p>
-            <div class="err" data-crop-error role="alert"></div>
-        </div>
-        @if (Model.IsTeamMember)
-        {
-            <div class="card card-b"><h3>Name &amp; title</h3>
-                <div class="grid g2"><label class="field"><span>Name</span><input class="input" value="@Model.Name" disabled /></label><label class="field"><span>Title</span><input class="input" value="@Model.ManagedTeamTitle" disabled /></label></div>
-                <div class="lock mt8">🔒 Ask your Main Startup Owner to change your name or title from Team accounts.</div>
-            </div>
-        }
-        else
-        {
-            @if (Model.CanHaveCover)
-            {
-                <div class="card card-b" data-crop-host><h3>Cover photo</h3>
-                    <div class="cover-prev" style="@Ui.CoverStyle(Model.CoverUrl)"></div>
-                    <div class="row mt8">
-                        <label class="btn btn-outline btn-sm upl"><partial name="_Icon" model='"cam"' /> @(Model.CoverUrl is null ? "Upload cover" : "Change cover")<input type="file" accept="image/jpeg,image/png,image/webp" data-crop="cover" data-action="/me/cover" /></label>
-                        @if (Model.CoverUrl is not null) { <form method="post" action="/me/cover/remove" class="inline" asp-antiforgery="true"><button class="btn btn-ghost btn-sm">Remove</button></form> }
-                        <span class="tiny muted">Up to 8 MB · wide images (4:1) work best</span>
-                    </div>
-                    <div class="err" data-crop-error role="alert"></div>
-                </div>
-            }
-            @if (Model.FounderLegalName is not null)
-            {
-                <form class="card card-b stack" method="post" action="/me/public-name" asp-antiforgery="true">
-                    <label class="field"><span>Public name (optional)</span><input class="input" name="publicName" maxlength="60" value="@Model.PublicName" autocomplete="nickname" aria-describedby="public-name-help" /></label>
-                    <p class="small muted" id="public-name-help">Choose the name shown on your startup page, comments and conversations. Clearing it removes the public founder label and uses your legal name for your activity.</p>
-                    <div><button class="btn btn-outline">Save public name</button></div>
-                </form>
-            }
-            <form class="card card-b stack" method="post" action="@(Model.FounderLegalName is null ? "/me/edit" : "/me/legal-name")" asp-antiforgery="true"><h3>@(Model.FounderLegalName is null ? "Basic info" : "Identity")</h3>
-                <label class="field"><span>@(Model.FounderLegalName is null ? "Display name" : "Full legal name") @if (Model.IsVerified) {<span class="badge b-ver" style="margin-left:6px">Verified account</span>}</span>
-                    <input class="input" name="Name" value="@(Model.PendingName ?? Model.FounderLegalName ?? Model.Name)" maxlength="60" disabled="@(!Model.CanEditName)" />
-                    @if (!Model.CanEditName) { <input type="hidden" name="Name" value="@(Model.FounderLegalName ?? Model.Name)" /> }
-                    <div class="help"><span>
-                        @if (Model.PendingName is not null) {<text>⏳ “@Model.PendingName” is pending review. </text>}
-                        else if (Model.NextNameChangeAtUtc is DateTime next) {<text>You changed your name recently. Next change available @Ui.Dhaka(next).</text>}
-                        else if (Model.IsVerified) {<text>Must match the ID on your verification file. A Verification Administrator reviews the change; your current name stays until approved. One change per 30 days.</text>}
-                        else {<text>One change per 30 days.</text>}
-                    </span></div>
-                </label>
-                @if (Model.FounderLegalName is null)
-                {
-                <label class="field"><span>Headline</span><input class="input" name="Headline" value="@Model.Headline" maxlength="120" data-count="120" required /></label>
-                <div class="grid g2"><label class="field"><span>Location</span><input class="input" name="Location" value="@Model.Location" maxlength="80" /></label><label class="field"><span>Website or LinkedIn</span><input class="input" name="Link" value="@Model.Link" maxlength="200" placeholder="https://" /></label></div>
-                <label class="field"><span>About</span><textarea class="input" name="Bio" rows="5" maxlength="600" data-count="600">@Model.Bio</textarea></label>
-                }
-                <div class="row"><button class="btn btn-primary">Save changes</button><a class="btn btn-ghost" href="/me">Cancel</a></div>
-            </form>
-            @if (Model.PendingName is not null) { <form method="post" action="/me/name/cancel" asp-antiforgery="true"><button class="btn btn-ghost btn-sm">Cancel name-change request</button></form> }
+        <aside class="stack profile-editor-preview" aria-label="Saved profile">
+            <div class="tiny muted">Saved profile</div>
+            <div class="card spc" style="margin:0"><div class="spc-cover" style="height:72px;@Ui.CoverStyle(Model.CoverUrl)"></div><div class="spc-av"><partial name="_Avatar" model="(displayName, Model.PhotoUrl, Model.ColorIndex, 72)" /></div><div class="spc-b"><strong>@displayName</strong><div class="small muted">@Model.Headline</div>@if (Model.Location.Length > 0) {<div class="tiny muted mt8">@Model.Location</div>}</div></div>
             @if (Model.StartupId is not null && !Model.IsTeamMember) { <div class="card card-b row between"><div><strong>Startup profile</strong><div class="small muted">Logo, cover, tagline, description and metrics live on the startup profile.</div></div><a class="btn btn-outline" href="/settings">Edit startup profile</a></div> }
             @if (Model.InvestorId is not null) { <div class="card card-b row between"><div><strong>Investment preferences</strong><div class="small muted">Investment thesis, sectors, stages and BDT ticket range.</div></div><a class="btn btn-outline" href="/settings#investment-preferences">Open preferences</a></div> }
-        }
-    </div>
-    <div class="stack" style="position:sticky;top:80px">
-        <div class="tiny muted" style="font-weight:600;text-transform:uppercase;letter-spacing:.06em">Preview</div>
-        <div class="card spc" style="margin:0"><div class="spc-cover" style="height:72px;@Ui.CoverStyle(Model.CoverUrl)"></div><div class="spc-av"><partial name="_Avatar" model="(Model.Name, Model.PhotoUrl, Model.ColorIndex, 72)" /></div><div class="spc-b"><strong>@Model.Name</strong>@if (Model.IsVerified) {<text> </text><span class="vtick">✓</span>}<div class="small muted">@Model.Headline</div>@if (Model.Location.Length > 0) {<div class="tiny muted mt8">@Model.Location</div>}</div></div>
-        <div class="card card-b small muted"><strong style="color:var(--ink)">Rules</strong><ul style="padding-left:18px;margin:8px 0 0"><li>Founder portraits are reviewed before publication. Reports go to moderators.</li><li>Names: letters only, 2–60 characters, no impersonation words (Admin, Official, RiseUp…).</li><li>Verified accounts: name changes need ID-matching review.</li><li>Every change is recorded in the audit log.</li></ul></div>
+
+        </aside>
     </div>
 </div>
-@section Scripts { <script src="~/js/pages/cropper.js" type="module" asp-append-version="true"></script> }
-
-@if (CurrentActor.From(User).IsTeamMember) {
-    <section class="card card-b"><h2>Public team listing</h2><a href="/profile-evidence">Verify co-founder identity</a><p>Your name, role, photo and professional details can appear on your startup’s public page after you approve.</p>
-        <form method="post" action="/team/listing-consent" asp-antiforgery="true"><button class="btn btn-primary" name="approve" value="true">Approve my listing</button><button class="btn btn-outline" name="approve" value="false">Keep my listing private</button></form>
-    </section>
-}
-
-@if (!Model.IsTeamMember && !Model.IsAdmin) {
-    <section class="card card-b"><h2>Contact sharing</h2><p>Your email is shared automatically after a connection is accepted. Phone sharing is optional.</p>
-        <form method="post" action="/me/contact-sharing" asp-antiforgery="true"><label><input type="checkbox" name="share" value="true" checked="@(!Model.HideContactPhone)" /> Share my phone with accepted connections</label><button class="btn btn-primary">Save contact preference</button></form>
-    </section>
+@section Scripts {
+    <script src="~/js/pages/career.js" type="module" asp-append-version="true"></script>
+    <script src="~/js/pages/profile-editor.js" type="module" asp-append-version="true"></script>
+    <script src="~/js/pages/cropper.js" type="module" asp-append-version="true"></script>
 }
