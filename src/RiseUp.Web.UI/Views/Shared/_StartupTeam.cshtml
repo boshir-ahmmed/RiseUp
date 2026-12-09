@@ -3,6 +3,18 @@
 @foreach (var person in Model)
 {
     var d = person.Details;
+    @if (person.TeamAccountId is int memberId)
+    {
+        <a class="career-person team-profile-card stack" href="/team-members/@memberId" aria-label="View @person.Name’s profile">
+            <div class="row"><partial name="_Avatar" model="(person.Name, person.Photo, 0, 56)" /><div><strong>@person.Name</strong><div class="small muted">@person.Role</div></div></div>
+            @if (!string.IsNullOrWhiteSpace(d?.Headline)) { <div>@d.Headline</div> }
+            @if (!string.IsNullOrWhiteSpace(d?.City)) { <div class="small muted">@d.City</div> }
+            @if (!string.IsNullOrWhiteSpace(d?.Bio)) { <p class="team-card-bio small mb0">@d.Bio</p> }
+            <span class="small team-profile-link">View profile <span aria-hidden="true">→</span></span>
+        </a>
+    }
+    else
+    {
     <article class="career-person stack">
         <header class="row"><partial name="_Avatar" model="(person.Name, person.Photo, 0, 48)" /><div><strong>@person.Name</strong><div class="small muted">@person.Role</div></div></header>
         @if (d is not null)
@@ -13,5 +25,6 @@
             <partial name="_CareerDetails" model="d" />
         }
     </article>
+    }
 }
 </section>

@@ -11,6 +11,13 @@ public sealed partial class ProfileFacade
     {
         if (!actor.IsFounder && !actor.IsTeamMember) return Guard.Forbidden();
         var p = await LoadAsync(actor, false, ct);
+        if (actor.IsTeamMember)
+        {
+            var member = await team.GetByIdAsync(actor.TeamAccountId!.Value, ct);
+            if (member is null) return Guard.Forbidden();
+            var startup = await startups.GetByIdAsync(member.StartupId, ct);
+            return Result.Success(TeamProfilePresentation.Details(member, p, startup?.Name ?? ""));
+        }
         var details = ProfessionalProfile.Read(p?.ProfessionalJson) ?? new ProfessionalProfile();
         if (p?.ProfessionalJson is null) details.City = p?.Location;
         details.Headline = p?.Headline;

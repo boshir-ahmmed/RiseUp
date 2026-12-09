@@ -21,7 +21,7 @@
     <div class="card card-b row between"><h3>Contact number</h3><a class="btn btn-outline" href="/me/phone">Verify or change number</a></div>
 }
 @if (CurrentActor.From(User).IsTeamMember) {
-    <section class="card card-b"><h2>Public team listing</h2><a href="/profile-evidence">Verify co-founder identity</a><p>Your name, role, photo and professional details can appear on your startup’s public page after you approve.</p>
+    <section class="card card-b"><h2>Public team listing</h2><p><a href="/team-members/@CurrentActor.From(User).TeamAccountId">Preview my team profile</a></p><a href="/profile-evidence">Verify co-founder identity</a><p>Your name, role, photo and professional details can appear on your startup’s public page after you approve.</p>
         <form method="post" action="/team/listing-consent" asp-antiforgery="true"><button class="btn btn-primary" name="approve" value="true">Approve my listing</button><button class="btn btn-outline" name="approve" value="false">Keep my listing private</button></form>
     </section>
 }

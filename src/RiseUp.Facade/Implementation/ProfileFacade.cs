@@ -12,7 +12,7 @@ namespace RiseUp.Facade.Profiles;
 
 
 /// <summary>
-/// Personal profiles. Team members can change their photo only (name/title are managed by the Main Startup Owner).
+/// Personal profiles. Team members edit their professional details and images; names and startup titles are managed by the Main Startup Owner.
 /// Display names: 1 change per 30 days, impersonation words blocked; on a VERIFIED founder/investor account the change is
 /// reviewed by a Verification Administrator against the ID on file and the old name stays live until approval.
 /// </summary>
@@ -120,7 +120,7 @@ public sealed partial class ProfileFacade(IProfileRepository profiles, IUserAcco
 
     public async Task<Result> UpdateAsync(Actor actor, UpdateProfileRequest request, CancellationToken ct = default)
     {
-        if (!CanEditDetails(actor)) return Result.Failure(Guard.Forbidden("Team members can change their profile photo and personal logo. Ask your Main Startup Owner to update your name or title."));
+        if (!CanEditDetails(actor)) return Result.Failure(Guard.Forbidden("Use the professional editor to change your background, links and images. Ask your Main Startup Owner to update your name or title."));
         var headline = (request.Headline ?? "").Trim();
         var location = (request.Location ?? "").Trim();
         var bio = (request.Bio ?? "").Trim();

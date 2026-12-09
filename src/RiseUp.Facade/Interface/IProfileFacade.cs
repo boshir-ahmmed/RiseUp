@@ -12,6 +12,7 @@ namespace RiseUp.Facade.Profiles;
 
 public interface IProfileFacade
 {
+    Task<Result<TeamMemberProfileDto>> GetTeamMemberAsync(Actor viewer, int teamAccountId, CancellationToken ct = default);
     Task<Result<PhoneStatus>> PhoneAsync(Actor actor, CancellationToken ct);
     Task<Result> RequestCodeAsync(Actor actor, string? number, CancellationToken ct);
     Task<Result> ConfirmCodeAsync(Actor actor, string? code, CancellationToken ct);

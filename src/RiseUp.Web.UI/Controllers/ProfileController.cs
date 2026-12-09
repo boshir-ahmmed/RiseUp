@@ -13,6 +13,12 @@ namespace RiseUp.Web.UI.Controllers;
 [Authorize]
 public sealed class ProfileController(IProfileFacade profiles, IFileStorage storage, RiseUp.Facade.Posts.IPostFacade posts, RiseUp.Facade.Pitching.IPitchPackageFacade packages) : AppController
 {
+    [AllowAnonymous, HttpGet("/team-members/{id:int}"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> TeamMember(int id, CancellationToken ct)
+    {
+        var result = await profiles.GetTeamMemberAsync(Actor, id, ct);
+        return result.IsSuccess ? View(result.Value) : NotFound();
+    }
     [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/me/contact-sharing")]
     public async Task<IActionResult> ContactSharing(bool share, CancellationToken ct) =>
         EditStep(await profiles.SetPhoneSharingAsync(Actor, share, ct), "identity");

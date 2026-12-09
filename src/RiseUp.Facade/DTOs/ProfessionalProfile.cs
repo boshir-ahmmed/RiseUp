@@ -67,4 +67,4 @@ public sealed class ProfileLink
     public string? Platform { get; set; }
     public string? Url { get; set; }
 }
-public sealed record TeamCard(string Name, string Role, string? Photo, ProfessionalProfile? Details);
+public sealed record TeamCard(string Name, string Role, string? Photo, ProfessionalProfile? Details, int? TeamAccountId = null);
