@@ -5,7 +5,7 @@
     var editing = Model.EditingId.HasValue;
     var form = Model.Form;
 }
-<partial name="_PageHeader" model='("Team accounts", (string?)"Manage your team’s logins and access to investor conversations.")' />
+<partial name="_PageHeader" model='("Team accounts", (string?)"Add team members and manage their account access. Members complete their own profiles after signing in.")' />
 @if (TempData["oneTime"] is string cred)
 {
     var parts = cred.Split('|');
@@ -18,11 +18,12 @@
         @foreach (var t in Model.Members)
         {
             <article class="card-b team-member">
-                <div class="row between"><strong>@t.FullName</strong><span class="badge @Ui.StatusClass(t.Status.ToString())">@t.Status</span></div>
+                <div class="row between"><a class="team-member-name" href="/team-members/@t.Id"><strong>@t.FullName</strong></a><span class="badge @Ui.StatusClass(t.Status.ToString())">@t.Status</span></div>
                 <p class="small">@(t.ListingApproved ? "Member approved public listing" : "Waiting for member’s listing approval")@(t.IsCofounder && !t.IdentityVerified ? " · Co-founder identity review required" : "")</p>
                 <p class="small muted">@t.Designation · @t.Username · @t.Email</p>
                 <p class="small">@(t.GroupMode switch { TeamGroupMode.All => "All groups", TeamGroupMode.AllExcept => $"All groups except {t.GroupIds.Count}", _ => $"Selected groups ({t.GroupIds.Count})" })</p>
                 <div class="row">
+                    <a class="btn btn-outline btn-sm" href="/team-members/@t.Id">View profile</a>
                     <a class="btn btn-outline btn-sm" href="/team?edit=@t.Id#member-form">Edit member</a>
                     @if (t.Status == TeamAccountStatus.Active)
                     {
@@ -43,6 +44,7 @@
     </section>
     <form id="member-form" class="card card-b stack" method="post" action="@(editing ? $"/team/{Model.EditingId}/edit" : "/team")" asp-antiforgery="true">
         <h2>@(editing ? "Edit team member" : "Add team member")</h2>
+        <p class="small muted mb0">Set up their name, role and login here. They can add their bio, education, experience, expertise, links and photos in Edit profile, then approve their public listing.</p>
         @if (full && !editing) { <p class="notice n-warn small">All five slots are occupied. You can still edit existing members.</p> }
         <label class="field"><span>Full name</span><input class="input" name="FullName" value="@form.FullName" required maxlength="150" /></label>
         <label><input type="checkbox" name="IsCofounder" value="true" checked="@form.IsCofounder" /> Co-founder (identity verification required before public listing)</label>
