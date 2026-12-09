@@ -11,7 +11,7 @@ using RiseUp.Framework.Time;
 namespace RiseUp.Facade.Verification;
 
 public sealed partial class VerificationFacade(IVerificationRepository applications, IStartupRepository startups, IInvestorRepository investors,
-    IProfileRepository profiles, IMediaRepository media, IUserAccountRepository accounts, IWalletRepository wallets, IConnectionRepository connections, IPromotionFacade promotions,
+    IProfileEvidenceRepository profileEvidence, IProfileRepository profiles, IMediaRepository media, IUserAccountRepository accounts, IWalletRepository wallets, IConnectionRepository connections, IPromotionFacade promotions,
     IUnitOfWork uow, IClock clock, ActivityRecorder activity, IFileStorage storage, IMalwareScanner scanner, IVerificationUploadStorage intake,
     Microsoft.Extensions.Logging.ILogger<VerificationFacade> logger) : IVerificationFacade
 {
@@ -70,9 +70,7 @@ public sealed partial class VerificationFacade(IVerificationRepository applicati
         {
             subject = VerificationSubject.Startup;
             subjectId = sid;
-            if (request.LicenceHolderType is not (LicenceHolderType.Company or LicenceHolderType.Individual) ||
-                string.IsNullOrWhiteSpace(request.LicenceHolderName) || request.LicenceHolderName.Trim().Length > 150)
-                return new Error(ErrorCodes.Validation, "State whether the trade licence names an individual or a company, and the holder's name.");
+
         }
         else if (actor.IsInvestor && actor.InvestorId is int iid)
         {
@@ -82,7 +80,7 @@ public sealed partial class VerificationFacade(IVerificationRepository applicati
         else return Guard.Forbidden();
 
         if (!HasRequiredEvidence(subject, request.LicenceHolderType, request.Documents.Select(d => d.Kind)))
-            return new Error(ErrorCodes.Validation, "Supply an identity document and the required business, ownership or investor evidence.");
+            return new Error(ErrorCodes.Validation, "Supply a government-issued ID and a selfie for manual identity review.");
 
         var startup = subject == VerificationSubject.Startup ? await startups.GetByIdAsync(subjectId, ct) : null;
         var investor = subject == VerificationSubject.Investor ? await investors.GetByIdAsync(subjectId, ct) : null;
@@ -97,7 +95,7 @@ public sealed partial class VerificationFacade(IVerificationRepository applicati
         if (startup != null)
         {
             app.StartupId = startup.Id;
-            app.LicenceHolderName = request.LicenceHolderName!.Trim();
+            app.LicenceHolderName = request.LicenceHolderName?.Trim();
             app.LicenceHolderType = request.LicenceHolderType;
             if (startup.VerificationStatus is VerificationStatus.Unverified or VerificationStatus.Rejected) startup.VerificationStatus = VerificationStatus.Pending;
             startup.Version = Guid.NewGuid(); // serialize submissions and deletion even on renewal
@@ -164,13 +162,6 @@ public sealed partial class VerificationFacade(IVerificationRepository applicati
         {
             var startup = await startups.GetByIdAsync(app.StartupId!.Value, ct);
             var owner = await accounts.GetByIdAsync(startup!.OwnerAccountId, ct);
-            // FR-013: an individually-named licence must name the Main Startup Owner.
-            if (app.LicenceHolderType == LicenceHolderType.Individual &&
-                !string.Equals(app.LicenceHolderName?.Trim(), owner?.FullName.Trim(), StringComparison.OrdinalIgnoreCase))
-                return Result.Failure(ErrorCodes.OwnershipMismatch, "An individually named trade licence must belong to the Main Startup Owner.");
-            var profile = await profiles.GetForAccountAsync(startup.OwnerAccountId, ct);
-            if (profile?.PhotoMediaId is not int portrait || profile.ReviewedPortraitId != portrait)
-                return Result.Failure(ErrorCodes.Validation, "Review and approve the founder’s current portrait before verifying the startup.");
             startup.VerificationStatus = VerificationStatus.Verified;
             startup.VerifiedUntilUtc = validUntil;
             // FR-121/122: exactly 20 Welcome credits on FIRST verification only; idempotency key prevents duplicates.

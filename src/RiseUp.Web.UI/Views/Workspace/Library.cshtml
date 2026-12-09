@@ -4,7 +4,7 @@
 {
     <partial name="_PageHeader" model='("Shared documents", (string?)"Files a startup owner has explicitly shared with you. Access can be revoked at any time.")' />
     <div class="card">@if (Model.Documents.Count == 0) {<div class="empty">No documents shared with you. Being connected does not grant document access automatically.</div>}
-        @foreach (var d in Model.Documents) { <div class="row between" style="padding:14px 20px;border-bottom:1px solid #EEF2F6"><div><strong>@d.FileName</strong><div class="tiny muted">@d.Kind · @((d.SizeBytes / 1048576.0).ToString("0.0")) MB</div></div><a class="btn btn-outline btn-sm" href="/library/@d.Id/download">Download</a></div> }
+        @foreach (var d in Model.Documents) { <div class="row between" style="padding:14px 20px;border-bottom:1px solid #EEF2F6"><div><strong>@d.FileName</strong><div class="tiny muted">@d.Kind · @((d.SizeBytes / 1048576.0).ToString("0.0")) MB</div></div><a class="btn btn-outline btn-sm" href="/library/@d.Id/preview">Preview</a><a class="btn btn-outline btn-sm" href="/library/@d.Id/download">Download</a></div> }
     </div>
 }
 else
@@ -12,7 +12,7 @@ else
     <partial name="_PageHeader" model='("Confidential library", (string?)"Separate from chat. Investors see a file only when you grant it to them individually.")' />
     <div class="notice n-info" style="margin-bottom:16px">One pitch deck (PDF/PPTX, max 20 MB) and up to 10 supporting PDFs (max 10 MB each). Files are checked, malware-scanned and quarantined until clean.</div>
     <form class="card card-b row" method="post" action="/library/upload" enctype="multipart/form-data" style="margin-bottom:16px" asp-antiforgery="true">
-        <label class="field"><span>Type</span><select class="input" name="kind"><option value="@DocumentKind.PitchDeck">Pitch deck</option><option value="@DocumentKind.Supporting">Supporting PDF</option></select></label>
+        <label class="field"><span>Type</span><select class="input" name="kind"><option value="@DocumentKind.PitchDeck">Pitch deck</option><option value="@DocumentKind.Supporting">Supporting PDF</option><option value="@DocumentKind.Financial">Financial PDF — NDA and watermark</option><option value="@DocumentKind.Legal">Legal PDF — NDA and watermark</option></select></label>
         <label class="field" style="flex:1"><span>File</span><input class="input" type="file" name="file" accept=".pdf,.pptx" required /></label>
         <button class="btn btn-primary" style="align-self:flex-end">Upload</button>
     </form>
@@ -21,6 +21,11 @@ else
         @foreach (var d in Model.Documents)
         {
             <div style="padding:14px 20px;border-bottom:1px solid #EEF2F6"><div class="row between"><div><strong>@d.FileName</strong><div class="tiny muted">@d.Kind · @((d.SizeBytes / 1048576.0).ToString("0.0")) MB</div></div><span class="badge @Ui.StatusClass(d.Scan.ToString())">Scan: @d.Scan</span></div>
+                @if (d.Kind != DocumentKind.PitchDeck) {
+                    <form class="row mt8" method="post" action="/library/@d.Id/category" asp-antiforgery="true">
+                        <label class="field"><span>Document category</span><select class="input" name="kind">@foreach (var kind in new[] { DocumentKind.Supporting, DocumentKind.Financial, DocumentKind.Legal }) { <option value="@kind" selected="@(d.Kind == kind)">@kind</option> }</select></label><button class="btn btn-outline btn-sm">Save category</button>
+                    </form>
+                }
                 <div class="row mt8">
                     @foreach (var inv in Model.ConnectedInvestors)
                     {

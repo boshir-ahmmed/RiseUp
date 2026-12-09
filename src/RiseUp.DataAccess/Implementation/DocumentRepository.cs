@@ -25,5 +25,8 @@ public sealed class DocumentRepository(RiseUpDbContext db) : Repository<PrivateD
         Db.DocumentAccessGrants.FirstOrDefaultAsync(g => g.DocumentId == documentId && g.InvestorId == investorId && g.RevokedAtUtc == null, ct);
     public async Task<IReadOnlyList<DocumentAccessGrant>> ListActiveGrantsForInvestorAsync(int investorId, CancellationToken ct = default) =>
         await Db.DocumentAccessGrants.AsNoTracking().Where(g => g.InvestorId == investorId && g.RevokedAtUtc == null).ToListAsync(ct);
+    public Task<bool> HasNdaAsync(int startupId, int investorId, string version, CancellationToken ct) =>
+        Db.Set<NdaAcceptance>().AnyAsync(a => a.StartupId == startupId && a.InvestorId == investorId && a.AgreementVersion == version, ct);
+    public async Task AddNdaAsync(NdaAcceptance acceptance, CancellationToken ct) => await Db.Set<NdaAcceptance>().AddAsync(acceptance, ct);
     public async Task AddGrantAsync(DocumentAccessGrant grant, CancellationToken ct = default) => await Db.DocumentAccessGrants.AddAsync(grant, ct);
 }

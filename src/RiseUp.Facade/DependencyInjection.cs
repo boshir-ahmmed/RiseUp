@@ -37,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<IInvestorFacade, InvestorFacade>();
         services.AddScoped<IInvestmentFacade, InvestmentFacade>();
         services.AddScoped<IVerificationFacade, VerificationFacade>();
+        services.AddScoped<IProfileEvidenceFacade, ProfileEvidenceFacade>();
         services.AddScoped<MatchRanker>();
         services.AddScoped<IMatchingFacade, MatchingFacade>();
         services.AddScoped<IConnectionRequestFacade, ConnectionRequestFacade>();

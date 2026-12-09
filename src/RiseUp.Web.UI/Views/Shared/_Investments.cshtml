@@ -8,7 +8,7 @@
         var href = Model.Startup ? $"/investors/{row.InvestorId}" : $"/startups/{row.StartupId}";
         <div class="dossier-investment">
             <span class="dossier-monogram" aria-hidden="true">@Ui.Initials(name)</span>
-            <div><a href="@href"><strong>@name</strong></a><small>@Ui.Bdt(row.AmountBdt) · @row.AsOf.ToString("dd MMM yyyy")</small></div>
+            <div><a href="@href"><strong>@name</strong></a><small>@if (row.AmountBdt.HasValue) { <span>@Ui.Bdt(row.AmountBdt) · </span> } @row.AsOf.ToString("dd MMM yyyy")</small></div>
             <span class="badge b-ver">@(row.DocumentReviewed ? "Document verified by counterparty" : "Confirmed by both parties")</span>
         </div>
     }

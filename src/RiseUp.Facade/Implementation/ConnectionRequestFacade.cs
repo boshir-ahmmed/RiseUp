@@ -38,7 +38,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         if (!startup.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.NotVerified, "Your startup must be verified before pitching.");
         if (investor is null || !investor.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.InvestorNotVerified, "This investor is not verified.");
         if (await PairBlockersAsync(startup.Id, investor.Id, RequestType.Pitch, ct) is { } e) return e;
-        if (!investor.ReceivePitches) return new Error(ErrorCodes.PitchDisabled, "This investor is not accepting pitches right now. No credit was charged.");
+        if (!investor.ReceivePitches || !investor.CanAcceptPitches) return new Error(ErrorCodes.PitchDisabled, "This investor is not accepting pitches right now. No credit was charged.");
         var wallet = await wallets.GetByStartupAsync(startup.Id, ct);
         if (wallet is null || wallet.WelcomeBalance + wallet.PurchasedBalance < 1) return new Error(ErrorCodes.InsufficientTokens, "You have no credits left. Buy credits to send a pitch.");
         return null;
@@ -156,6 +156,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         if (!actor.IsInvestor) return Guard.Forbidden("Only verified investors can send invitations.");
         var investor = await investors.GetByIdAsync(actor.InvestorId!.Value, ct);
         if (investor is null || !investor.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.NotVerified, "Only verified investors can send invitations.");
+        if (investor.NoFeePledgeAcceptedAtUtc is null) return new Error(ErrorCodes.Validation, "Accept the investor no-fee pledge in settings before inviting founders.");
         var startup = await startups.GetByIdAsync(startupId, ct);
         if (startup is null || !startup.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.StartupNotVerified, "Invitations can only be sent to verified startups.");
         if (note?.Length > 500) return new Error(ErrorCodes.Validation, "Notes are limited to 500 characters.");
@@ -282,7 +283,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
                 return new ConnectedProfileDto(c.InvestorId, c.ConversationId, c.CreatedAtUtc, "Investor profile unavailable", null, null, null, false);
             var photoUrl = photos.TryGetValue(investor.AccountId, out var photo) ? UrlRewrite.Media(photo) : null;
             return new ConnectedProfileDto(investor.Id, c.ConversationId, c.CreatedAtUtc, investor.DisplayName,
-                investor.Affiliation, investor.Location, photoUrl, true);
+                investor.PublicAffiliation, investor.Location, photoUrl, true);
         }).ToList();
     }
 

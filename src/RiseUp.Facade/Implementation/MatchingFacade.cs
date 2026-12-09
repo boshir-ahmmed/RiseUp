@@ -23,7 +23,7 @@ public sealed class MatchingFacade(IStartupRepository startups, IInvestorReposit
     public static MatchProfile ToProfile(Startup s, bool includeFundingGoal) =>
         new(s.Id, [s.Industry], [s.Stage], null, includeFundingGoal ? s.FundingGoalBdt : null, s.Location, Sanitize(s.Tagline));
     public static MatchProfile ToProfile(InvestorProfile i, bool includeRange) =>
-        new(i.Id, i.Industries.ToList(), i.Stages.ToList(), includeRange ? i.TicketMinBdt : null, includeRange ? i.TicketMaxBdt : null, i.Location, Sanitize(i.Bio));
+        new(i.Id, i.Industries.ToList(), i.Stages.ToList(), includeRange ? i.TicketMinBdt : null, includeRange ? i.TicketMaxBdt : null, i.Location, Sanitize(i.Bio), i.AnyIndustry, i.AnyStage);
 
     /// <summary>Profile text is untrusted: strip control characters and cap length to blunt prompt injection.</summary>
     public static string Sanitize(string? text) =>
@@ -60,7 +60,7 @@ public sealed class MatchingFacade(IStartupRepository startups, IInvestorReposit
         return new MatchList(engine, fallback, ranked.Select(s =>
         {
             var i = byId[s.CandidateId];
-            return new MatchItem(i.Id, i.DisplayName, i.Affiliation, s.Score, s.Reasons, i.ColorIndex,
+            return new MatchItem(i.Id, i.DisplayName, i.PublicAffiliation, s.Score, s.Reasons, i.ColorIndex,
                 photos.TryGetValue(i.AccountId, out var photo) ? RiseUp.Framework.Constants.UrlRewrite.Media(photo) : null);
         }).ToList());
     }

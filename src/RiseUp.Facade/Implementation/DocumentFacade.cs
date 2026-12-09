@@ -8,9 +8,67 @@ using RiseUp.Framework.Time;
 
 namespace RiseUp.Facade.ConfidentialDocuments;
 
-public sealed class DocumentFacade(IDocumentRepository documents, IInvestorRepository investors, IUnitOfWork uow, IClock clock, ActivityRecorder activity,
-    IFileStorage storage, IMalwareScanner scanner) : IDocumentFacade
+public sealed class DocumentFacade(IDocumentRepository documents, IStartupRepository startups, IInvestorRepository investors, IUnitOfWork uow, IClock clock, ActivityRecorder activity,
+    IFileStorage storage, IMalwareScanner scanner, IPdfWatermarker watermarker) : IDocumentFacade
 {
+    public async Task<Result<NdaDocumentDto>> NdaPromptAsync(Actor actor, int documentId, CancellationToken ct)
+    {
+        var permission = await AuthorizeDownloadAsync(actor, documentId, ct);
+        if (permission.IsSuccess || permission.Error.Code != "nda_required") return Guard.NotFound("Agreement");
+        var document = (await documents.GetByIdAsync(documentId, ct))!;
+        var startup = await startups.GetByIdAsync(document.StartupId, ct);
+        return Result.Success(new NdaDocumentDto(documentId, startup?.Name ?? "Startup", document.FileName));
+    }
+
+    public async Task<Result> SetKindAsync(Actor actor, int documentId, DocumentKind kind, CancellationToken ct)
+    {
+        var document = await documents.GetByIdAsync(documentId, ct);
+        if (!actor.IsFounder || document is null || document.StartupId != actor.StartupId) return Result.Failure(Guard.Forbidden());
+        if (document.Kind == DocumentKind.PitchDeck || kind is not (DocumentKind.Supporting or DocumentKind.Financial or DocumentKind.Legal))
+            return Result.Failure(ErrorCodes.Validation, "Choose a supporting, financial or legal category for this PDF.");
+        document.Kind = kind;
+        await activity.AuditAsync(actor, "Document category updated", $"document:{documentId}", kind.ToString(), ct: ct);
+        await uow.SaveChangesAsync(ct);
+        return Result.Success("Document category saved. Financial and legal files require an NDA and watermarked copies.");
+    }
+
+    public async Task<Result> AcceptNdaAsync(Actor actor, int documentId, string version, CancellationToken ct)
+    {
+        var document = await documents.GetByIdAsync(documentId, ct);
+        if (!actor.IsInvestor || version != NdaAgreement.Version || document is null ||
+            document.Kind is not (DocumentKind.Financial or DocumentKind.Legal) ||
+            await documents.GetActiveGrantAsync(documentId, actor.InvestorId!.Value, ct) is null ||
+            (await investors.GetByIdAsync(actor.InvestorId.Value, ct))?.IsActiveVerifiedAt(clock.UtcNow) != true)
+            return Result.Failure(Guard.Forbidden());
+        if (!await documents.HasNdaAsync(document.StartupId, actor.InvestorId.Value, version, ct))
+        {
+            await documents.AddNdaAsync(new NdaAcceptance { StartupId = document.StartupId, InvestorId = actor.InvestorId.Value, AgreementVersion = version }, ct);
+            await activity.AuditAsync(actor, "NDA accepted", $"startup:{document.StartupId}", version, ct: ct);
+            try { await uow.SaveChangesAsync(ct); }
+            catch (PersistenceConflictException) { return Result.Failure(ErrorCodes.Conflict, "Refresh and retry the agreement."); }
+        }
+        return Result.Success("Agreement accepted for this startup.");
+    }
+
+    public async Task<Result<(Stream Content, string FileName)>> OpenAsync(Actor actor, int documentId, CancellationToken ct)
+    {
+        var permission = await AuthorizeDownloadAsync(actor, documentId, ct);
+        if (permission.IsFailure) return permission.Error;
+        var document = await documents.GetByIdAsync(documentId, ct);
+        var stream = await storage.OpenAsync(permission.Value.StorageKey, ct);
+        if (stream is null) return Guard.NotFound("Document");
+        if (actor.IsInvestor && document!.Kind is DocumentKind.Financial or DocumentKind.Legal)
+        {
+            using (stream)
+            {
+                try { return Result.Success((watermarker.Apply(stream, $"{actor.Name} (investor {actor.InvestorId})", clock.UtcNow), document.FileName)); }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                { return new Error(ErrorCodes.Validation, "This PDF could not be watermarked. Ask the founder for an unlocked, readable PDF."); }
+            }
+        }
+        return Result.Success((stream, permission.Value.FileName));
+    }
+
     public async Task<int> ProcessScanQueueAsync(CancellationToken ct = default)
     {
         var processed = 0;
@@ -56,6 +114,7 @@ public sealed class DocumentFacade(IDocumentRepository documents, IInvestorRepos
     public async Task<Result<int>> RegisterUploadAsync(Actor owner, string fileName, DocumentKind kind, long sizeBytes, string storageKey, CancellationToken ct = default)
     {
         if (!owner.IsFounder || owner.StartupId is null) return Guard.Forbidden();
+        if (!Enum.IsDefined(kind)) return new Error(ErrorCodes.Validation, "Choose a supported document type.");
         var ext = Path.GetExtension(fileName).ToLowerInvariant();
         var existing = await documents.ListForStartupAsync(owner.StartupId.Value, ct);
         if (kind == DocumentKind.PitchDeck)
@@ -68,7 +127,7 @@ public sealed class DocumentFacade(IDocumentRepository documents, IInvestorRepos
         {
             if (ext != ".pdf") return new Error(ErrorCodes.Validation, "Supporting documents must be PDF.");
             if (sizeBytes > BusinessRules.SupportingDocMaxBytes) return new Error(ErrorCodes.Validation, "Supporting documents are limited to 10 MB.");
-            if (existing.Count(d => d.Kind == DocumentKind.Supporting) >= BusinessRules.SupportingDocMaxCount) return new Error(ErrorCodes.Conflict, "Maximum of 10 supporting documents reached.");
+            if (existing.Count(d => d.Kind != DocumentKind.PitchDeck) >= BusinessRules.SupportingDocMaxCount) return new Error(ErrorCodes.Conflict, "Maximum of 10 supporting documents reached.");
         }
         var doc = new PrivateDocument { StartupId = owner.StartupId.Value, FileName = Path.GetFileName(fileName), Kind = kind, SizeBytes = sizeBytes, StorageKey = storageKey, ScanStatus = ScanStatus.Pending };
         await documents.AddAsync(doc, ct);
@@ -110,6 +169,9 @@ public sealed class DocumentFacade(IDocumentRepository documents, IInvestorRepos
                       (actor.IsInvestor && await documents.GetActiveGrantAsync(d.Id, actor.InvestorId!.Value, ct) is not null &&
                        (await investors.GetByIdAsync(actor.InvestorId!.Value, ct))?.IsActiveVerifiedAt(clock.UtcNow) == true);
         if (!allowed) return new Error(ErrorCodes.ForbiddenDocument, "You do not have access to this document.");
+        if (actor.IsInvestor && d.Kind is DocumentKind.Financial or DocumentKind.Legal &&
+            !await documents.HasNdaAsync(d.StartupId, actor.InvestorId!.Value, NdaAgreement.Version, ct))
+            return new Error("nda_required", "Accept the confidentiality agreement before opening financial or legal files.");
         await activity.AuditAsync(actor, "Confidential document download", $"document:{d.Id}", "authorised access", ct: ct);
         await uow.SaveChangesAsync(ct);
         return Result.Success((d.StorageKey, d.FileName));

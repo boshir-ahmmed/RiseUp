@@ -1,0 +1,26 @@
+using RiseUp.Entities.Common;
+
+namespace RiseUp.Entities.Verification;
+
+public class ProfileEvidence : BaseEntity, IConcurrencyAware
+{
+    public int? TeamAccountId { get; set; }
+    public int? AccountId { get; set; }
+    public int? StartupId { get; set; }
+    public int? InvestorId { get; set; }
+    public string Label { get; set; } = string.Empty;
+    public string? ReferenceUrl { get; set; }
+    public string? StorageKey { get; set; }
+    public string? FileName { get; set; }
+    public LegalStructure LegalStructure { get; set; }
+    public bool Required { get; set; }
+    public bool AwaitingReview { get; set; } = true;
+    public string? ApprovedStorageKey { get; set; }
+    public string? ApprovedReferenceUrl { get; set; }
+    public bool Approved { get; set; }
+    public DateTime? ExpiresAtUtc { get; set; }
+    public int? OpenedByAccountId { get; set; }
+    public int? ReviewerAccountId { get; set; }
+    public string? ReviewNote { get; set; }
+    public Guid Version { get; set; }
+}

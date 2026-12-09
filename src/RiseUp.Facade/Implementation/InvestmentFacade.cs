@@ -31,7 +31,7 @@ public sealed class InvestmentFacade(IInvestmentRepository investments, IConnect
         var latest = await investments.LatestAsync(pair.ConnectionId, false, ct);
         var published = latest?.Decision == InvestmentDecision.Confirmed ? latest : await investments.LatestAsync(pair.ConnectionId, true, ct);
         InvestmentUpdate? Row(InvestmentRevision? r) => r is null ? null :
-            new(r.Id, r.AmountPaisa / 100m, r.AsOf, r.Decision, r.ProposedByAccountId == actor.AccountId, r.EvidenceKey is not null);
+            new(r.Id, r.AmountPaisa / 100m, r.AsOf, r.Decision, r.ProposedByAccountId == actor.AccountId, r.EvidenceKey is not null, actor.IsFounder ? r.CompanyApprovedPublication : r.InvestorApprovedPublication, actor.IsFounder ? r.CompanyApprovedAmount : r.InvestorApprovedAmount);
         return Result.Success(new InvestmentRoom(startupId, pair.StartupName, investorId, pair.InvestorName, Row(latest), Row(published)));
     }
 
@@ -76,7 +76,27 @@ public sealed class InvestmentFacade(IInvestmentRepository investments, IConnect
         revision.DecidedByAccountId = actor.AccountId;
         await activity.NotifyAccountAsync(pair.OtherAccountId, $"{await names.CurrentNameAsync(actor, ct)} {revision.Decision.ToString().ToLowerInvariant()} the investment update.",
             $"/investments/{startupId}/{investorId}", ct);
-        return await SaveAsync(publish ? "Investment published on both profiles." : "Proposal closed.", ct);
+        return await SaveAsync(publish ? "Investment confirmed. Both parties can now approve public listing and amount visibility separately." : "Proposal closed.", ct);
+    }
+
+    public async Task<Result> PublicationConsentAsync(Actor actor, int startupId, int investorId, int revisionId, bool publish, bool showAmount, CancellationToken ct)
+    {
+        var pair = await AccessAsync(actor, startupId, investorId, ct);
+        if (pair is null) return Result.Failure(Guard.Forbidden());
+        var revision = await investments.GetByIdAsync(revisionId, ct);
+        if (revision?.ConnectionId != pair.ConnectionId || revision.Decision != InvestmentDecision.Confirmed) return Stale();
+        if (actor.IsFounder)
+        {
+            revision.CompanyApprovedPublication = publish;
+            revision.CompanyApprovedAmount = publish && showAmount;
+        }
+        else
+        {
+            revision.InvestorApprovedPublication = publish;
+            revision.InvestorApprovedAmount = publish && showAmount;
+        }
+        await activity.AuditAsync(actor, "Investment publication consent", $"investment:{revisionId}", $"listing:{publish}; amount:{publish && showAmount}", ct: ct);
+        return await SaveAsync("Publication preferences saved. The listing and amount each require approval from both parties.", ct);
     }
 
     public async Task<Result<Stream>> OpenEvidenceAsync(Actor actor, int startupId, int investorId, int revisionId, CancellationToken ct)

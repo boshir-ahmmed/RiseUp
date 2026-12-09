@@ -13,7 +13,7 @@ using RiseUp.Framework.Time;
 namespace RiseUp.Facade.Startups;
 
 public sealed class StartupFacade(IStartupRepository startups, IInvestorRepository investors, IUserAccountRepository accounts,
-    IConnectionRepository connections, IVerificationRepository verification, IPromotionFacade promotions, IUnitOfWork uow, IClock clock,
+    IConnectionRepository connections, Verification.IProfileEvidenceFacade evidence, IPromotionFacade promotions, IUnitOfWork uow, IClock clock,
     IValidator<UpdateStartupRequest> validator, ActivityRecorder activity, IProfileRepository profiles, ITeamAccountRepository team) : IStartupFacade
 {
     public async Task<PagedResult<StartupCardDto>> SearchAsync(Actor actor, SearchStartupsRequest request, CancellationToken ct = default)
@@ -36,7 +36,7 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
     public async Task<Result<StartupDetailDto>> GetDetailAsync(Actor actor, int id, string viewerKey, CancellationToken ct = default)
     {
         var s = await startups.GetWithMetricsAsync(id, ct);
-        if (s is null || s.IsDeleted || s.IsSuspended || (s.VerificationStatus == VerificationStatus.Unverified && !(actor.IsFounder && actor.StartupId == id))) return Guard.NotFound("Startup");
+        if (s is null || s.IsDeleted || s.IsSuspended || (s.PublicationStatus != PublicationStatus.Published && !(actor.IsFounder && actor.StartupId == id))) return Guard.NotFound("Startup");
 
         // FR-120: at most one counted view per viewer per startup every 24 hours.
         var now = clock.UtcNow;
@@ -59,13 +59,13 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
         var ownerProfile = canSeeContact ? founderProfile : null;
         var cards = new List<Profiles.TeamCard>();
         if (founder is { IsSuspended: false, DeletedAtUtc: null })
-            cards.Add(Card(founder.PublicName ?? "Founder", "Founder", founderProfile, true));
-        var members = (await team.ListForStartupAsync(id, true, ct)).Where(t => t.Status == TeamAccountStatus.Active).ToList();
+            cards.Add(Card(founder.PublicName ?? "Founder", "Founder", founderProfile, true, s.IsActiveVerifiedAt(now)));
+        var members = (await team.ListForStartupAsync(id, true, ct)).Where(t => t.Status == TeamAccountStatus.Active && t.ListingApprovedAtUtc != null && (!t.IsCofounder || t.IdentityVerifiedUntilUtc > clock.UtcNow)).ToList();
         var memberProfiles = await profiles.ForTeamMembersAsync(members.Select(t => t.Id).ToArray(), ct);
         foreach (var member in members)
-            cards.Add(Card(member.FullName, member.Designation, memberProfiles.GetValueOrDefault(member.Id), false));
+            cards.Add(Card(member.FullName, member.IsCofounder ? "Co-founder" : member.Designation, memberProfiles.GetValueOrDefault(member.Id), false));
         var pending = investor is null ? null : await connections.GetPendingForPairAsync(s.Id, investor.Id, ct);
-        var canInvite = verifiedInvestor && s.IsActiveVerifiedAt(now) && !isConnected && pending is null
+        var canInvite = verifiedInvestor && investor!.NoFeePledgeAcceptedAtUtc != null && s.IsActiveVerifiedAt(now) && !isConnected && pending is null
             && await connections.GetBlockAsync(s.Id, investor!.Id, ct) is null
             && await connections.GetActiveCooldownAsync(s.Id, investor.Id, RequestType.Invitation, now, ct) is null;
 
@@ -74,16 +74,17 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
             s.VerificationStatus == VerificationStatus.Verified && !s.IsActiveVerifiedAt(now) ? VerificationStatus.Expired : s.VerificationStatus, s.VerifiedUntilUtc,
             s.ViewCount, s.ColorIndex,
             canSeeRestricted ? s.FundingGoalBdt : null,
-            canSeeRestricted ? s.Metrics.Select(m => (m.Name, m.Value)).ToList() : null,
-            owner?.DisplayName, owner?.Email, owner?.Phone, isOwner, isConnected, canInvite,
+            s.Metrics.Select(m => (m.Name, m.Value)).ToList(),
+            owner is null ? null : owner.PublicName ?? "Founder", owner?.Email, owner?.HideContactPhone == false ? owner.Phone : null, isOwner, isConnected, canInvite,
             s.LogoMediaId is null ? null : UrlRewrite.Media(s.LogoMediaId), s.CoverMediaId is null ? null : UrlRewrite.Media(s.CoverMediaId),
             ownerProfile?.PhotoMediaId is int photo ? UrlRewrite.Media(photo) : null,
             ownerProfile?.LogoMediaId is int personalLogo ? UrlRewrite.Media(personalLogo) : null,
             pending?.Type == RequestType.Pitch ? pending.Id : null, pending?.Type == RequestType.Invitation, founder?.PublicName, cards,
-            owner?.Phone is { } phone && phone == owner.VerifiedPhone));
+            owner?.Phone is { } phone && phone == owner.VerifiedPhone, s.Country, s.City, s.ProductStage, s.PublicationStatus, s.IsRaising, s.LegalStructure,
+            s.Metrics.Select(m => new StartupMetricDto(m.Id, m.Name, m.Value, m.Period, m.UpdatedAtUtc ?? m.CreatedAtUtc)).ToList(), await evidence.BusinessStatusAsync(s.Id, ct)));
     }
 
-    private static Profiles.TeamCard Card(string name, string role, RiseUp.Entities.Profiles.MemberProfile? p, bool founder)
+    private static Profiles.TeamCard Card(string name, string role, RiseUp.Entities.Profiles.MemberProfile? p, bool founder, bool identityVerified = false)
     {
         var details = Profiles.ProfessionalProfile.Read(p?.ProfessionalJson);
         if (details is not null)
@@ -92,7 +93,9 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
             details.Bio = p.Bio;
         }
         var photo = p?.PhotoMediaId is int id && (!founder || p.ReviewedPortraitId == id) ? UrlRewrite.Media(id) : null;
-        return new(name, founder ? details?.FounderRole ?? role : role, photo, details);
+        var publicRole = founder ? details?.FounderRole ?? role : role;
+        if (publicRole == "Co-founder" && !identityVerified && founder) publicRole = "Founder";
+        return new(name, publicRole, photo, details);
     }
 
     /// <summary>FR-020: ordinary edits keep verification; a legal-name change triggers re-verification and restrictions.</summary>
@@ -102,28 +105,58 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
         if (await Guard.ValidateAsync(validator, request, ct) is { } invalid) return Result.Failure(invalid);
         var s = await startups.GetByIdAsync(actor.StartupId.Value, ct);
         if (s is null) return Result.Failure(Guard.NotFound("Startup"));
+        var publication = request.PublicationStatus ?? s.PublicationStatus;
+        if (publication == PublicationStatus.Published && (string.IsNullOrWhiteSpace(request.Tagline) || string.IsNullOrWhiteSpace(request.Description) || string.IsNullOrWhiteSpace(request.Industry) || string.IsNullOrWhiteSpace(request.Country ?? s.Country) || string.IsNullOrWhiteSpace(request.City ?? s.City) || (request.ProductStage ?? s.ProductStage) is null))
+            return Result.Failure(ErrorCodes.Validation, "Add a tagline, description, industry, product stage, city and country before publishing.");
+        s.Country = request.Country?.Trim() ?? s.Country;
+        s.City = request.City?.Trim() ?? s.City;
+        s.ProductStage = request.ProductStage ?? s.ProductStage;
+        s.PublicationStatus = publication;
+        s.IsRaising = request.IsRaising;
+        s.LegalStructure = request.LegalStructure;
         var normalized = request.Name.Trim().ToUpperInvariant();
         var legalChange = normalized != s.NormalizedLegalName;
         if (legalChange && await startups.LegalNameExistsAsync(normalized, s.Id, ct))
             return Result.Failure(ErrorCodes.Conflict, "Another startup is registered with this legal name. It will be reviewed manually.");
 
-        s.Tagline = request.Tagline.Trim(); s.Description = request.Description.Trim(); s.Industry = request.Industry.Trim(); s.Stage = request.Stage;
-        s.Location = request.Location.Trim(); s.FoundingYear = request.FoundingYear; s.BusinessModel = request.BusinessModel?.Trim();
+        s.Tagline = request.Tagline?.Trim() ?? ""; s.Description = request.Description?.Trim() ?? ""; s.Industry = request.Industry?.Trim() ?? ""; s.Stage = request.Stage;
+        s.Location = !string.IsNullOrWhiteSpace(s.City) && !string.IsNullOrWhiteSpace(s.Country) ? $"{s.City}, {s.Country}" : (request.Location?.Trim() ?? ""); s.FoundingYear = request.FoundingYear ?? 0; s.BusinessModel = request.BusinessModel?.Trim();
         s.Website = request.Website?.Trim(); s.Tags = request.Tags?.Trim() ?? ""; s.FundingGoalBdt = request.FundingGoalBdt;
 
-        if (legalChange && s.VerificationStatus is VerificationStatus.Verified or VerificationStatus.Expired)
-        {
-            var old = s.Name;
-            await promotions.PauseForStartupAsync(s.Id, "re-verification after legal change", ct);
-            s.Name = request.Name.Trim(); s.NormalizedLegalName = normalized; s.VerificationStatus = VerificationStatus.Pending; s.VerifiedUntilUtc = null;
-            await verification.AddAsync(new VerificationApplication { Subject = VerificationSubject.Startup, StartupId = s.Id, Status = VerificationStatus.Pending, SubmittedAtUtc = clock.UtcNow, LicenceHolderType = LicenceHolderType.Individual, LicenceHolderName = (await accounts.GetByIdAsync(s.OwnerAccountId, ct))?.FullName }, ct);
-            await activity.AuditAsync(actor, "Legal name change → re-verification", $"startup:{s.Id}", $"{old} → {s.Name}", ct: ct);
-            await uow.SaveChangesAsync(ct);
-            return Result.Success("Name changed. Re-verification requested; pitching, posting and promotions pause until approval.");
-        }
         if (legalChange) { s.Name = request.Name.Trim(); s.NormalizedLegalName = normalized; }
         await uow.SaveChangesAsync(ct);
         return Result.Success("Profile saved. Ordinary edits don't affect verification.");
+    }
+
+    public async Task<Result> SaveMetricAsync(Actor actor, int? id, string name, string value, DateOnly period, bool remove, CancellationToken ct)
+    {
+        if (!actor.IsFounder || actor.StartupId is not int sid) return Result.Failure(Guard.Forbidden());
+        var startup = await startups.GetWithMetricsAsync(sid, ct);
+        if (startup is null || startup.OwnerAccountId != actor.AccountId) return Result.Failure(Guard.Forbidden());
+        var metric = id.HasValue ? startup.Metrics.SingleOrDefault(m => m.Id == id) : null;
+        if (id.HasValue && metric is null) return Result.Failure(Guard.NotFound("Metric"));
+        if (remove)
+        {
+            if (metric is null) return Result.Failure(Guard.NotFound("Metric"));
+            startup.Metrics.Remove(metric);
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 80 || string.IsNullOrWhiteSpace(value) || value.Length > 80 ||
+                period == default || period > DhakaTime.ToDhakaDate(clock.UtcNow))
+                return Result.Failure(ErrorCodes.Validation, "Enter a name, value and reporting month up to the current month (80 characters per field).");
+            if (metric is null)
+            {
+                if (startup.Metrics.Count >= 60) return Result.Failure(ErrorCodes.Validation, "Keep up to 60 metrics.");
+                metric = new Entities.Startups.StartupMetric();
+                startup.Metrics.Add(metric);
+            }
+            metric.Name = name.Trim();
+            metric.Value = value.Trim();
+            metric.Period = new DateOnly(period.Year, period.Month, 1);
+        }
+        await uow.SaveChangesAsync(ct);
+        return Result.Success(remove ? "Metric removed." : "Public founder-reported metric saved.");
     }
 
     /// <summary>FR-149–152: suspension cancels pending requests, disables chats, pauses promotions, preserves wallet/history.</summary>

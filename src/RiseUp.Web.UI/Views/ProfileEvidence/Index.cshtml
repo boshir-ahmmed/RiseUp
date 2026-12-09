@@ -1,0 +1,45 @@
+@model IReadOnlyList<RiseUp.Entities.Verification.ProfileEvidence>
+@{ ViewData["Title"] = "Business and affiliation evidence"; var actor = CurrentActor.From(User); var reviewer = actor.IsAdmin(AdminRole.VerificationAdmin) || actor.IsAdmin(AdminRole.SuperAdmin); }
+<header class="page-h"><h1>Business and affiliation evidence</h1></header>
+<p>Evidence and review notes remain private. Business document approval is separate from identity verification.</p>
+@if (reviewer) {
+    <form class="card card-b stack" method="post" action="/profile-evidence/requirement" asp-antiforgery="true">
+        <h2>Required business document</h2><p>Build the complete checklist for the startup’s legal structure. Include every required document before reviewing the percentage.</p>
+        <label class="field"><span>Startup ID</span><input class="input" type="number" min="1" name="startupId" required /></label>
+        <label class="field"><span>Required document</span><input class="input" name="label" maxlength="150" required /></label><button class="btn btn-primary">Add requirement</button>
+    </form>
+} else if (actor.IsFounder || actor.IsInvestor || actor.IsTeamMember) {
+    <form class="card card-b stack" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
+        <h2>@(actor.IsInvestor ? "Verify organization and role" : actor.IsTeamMember ? "Verify co-founder identity" : "Submit business evidence")</h2>
+        @if (actor.IsTeamMember) { <p>Submit two files separately. Use the label NID or Passport for your identity document, and Selfie for your face photo.</p> }
+        <label class="field"><span>@(actor.IsInvestor ? "Organization and role" : "Document name")</span><input class="input" name="label" maxlength="150" required /></label>
+        <label class="field"><span>Official reference URL</span><input class="input" type="url" name="referenceUrl" maxlength="200" /></label>
+        <label class="field"><span>Supporting document (PDF, JPEG or PNG, up to 10 MB)</span><input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" /></label>
+        <button class="btn btn-primary">Submit for review</button>
+    </form>
+}
+<div class="stack mt24">
+@foreach (var item in Model) {
+    <section class="card card-b stack"><h2>@item.Label</h2>
+        <p>@(item.StartupId.HasValue ? $"Startup {item.StartupId} · {item.LegalStructure}" : $"Investor {item.InvestorId} Team member {item.TeamAccountId}") · @(item.Required ? "Required" : "Optional") · @(item.Approved ? "Approved" : "Awaiting evidence or review") @(item.AwaitingReview && item.Approved ? "· Renewal awaiting review" : "")</p>
+        @if (item.ExpiresAtUtc is DateTime expiry) { <p>Expires @Ui.Dhaka(expiry). Approved business documents count for 14 days after expiry.</p> }
+        @if (item.ReferenceUrl is not null) { <a href="@item.ReferenceUrl" target="_blank" rel="noopener noreferrer">Official reference</a> }
+        @if (item.ReviewNote is not null) { <p>@item.ReviewNote</p> }
+        @if (reviewer) {
+            @if (item.StorageKey is not null) { <a href="/profile-evidence/@item.Id/file">Open private evidence</a> }
+            <form class="stack" method="post" action="/profile-evidence/@item.Id/review" asp-antiforgery="true">
+                @if (item.StartupId.HasValue) { <label><input type="checkbox" name="required" value="true" checked="@item.Required" /> Required for this legal structure</label> }
+                <label class="field"><span>Document expiry (optional)</span><input class="input" name="expires" type="date" /></label>
+                <label class="field"><span>Sources checked and decision reason</span><textarea class="input" name="note" minlength="5" maxlength="1000" required></textarea></label>
+                <div class="row"><button class="btn btn-primary" name="approve" value="true">Approve</button><button class="btn btn-outline" name="approve" value="false">Request correction</button></div>
+            </form>
+        } else {
+            <form class="stack" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
+                <input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="label" value="@item.Label" />
+                <label class="field"><span>Updated official reference</span><input class="input" type="url" name="referenceUrl" maxlength="200" /></label>
+                <label class="field"><span>Replacement evidence</span><input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" /></label><button class="btn btn-outline">Submit replacement</button>
+            </form>
+        }
+    </section>
+}
+</div>

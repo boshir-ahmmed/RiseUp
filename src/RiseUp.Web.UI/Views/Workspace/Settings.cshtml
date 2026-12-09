@@ -11,25 +11,51 @@
                 <div class="field"><span>Cover image</span><div class="cover-prev" style="height:64px;@Ui.CoverStyle(s.CoverUrl)"></div><div class="row mt8"><label class="btn btn-outline btn-sm upl">Upload cover<input type="file" accept="image/jpeg,image/png,image/webp" data-crop="cover" data-action="/settings/startup/cover" /></label>@if (s.CoverUrl is not null) {<form method="post" action="/settings/startup/cover/remove" class="inline" asp-antiforgery="true"><button class="btn btn-ghost btn-sm">Remove</button></form>}</div></div>
             </div><div class="err" data-crop-error role="alert"></div></div>
         <form class="card card-b stack" method="post" action="/settings/startup" asp-antiforgery="true">
-            <h3>Startup profile</h3><p class="tiny muted">Ordinary edits keep verification. Changing the registered name triggers re-verification.</p>
-            <label class="field"><span>Registered name</span><input class="input" name="Name" value="@s.Name" maxlength="100" required /></label>
-            <label class="field"><span>Tagline</span><input class="input" name="Tagline" value="@s.Tagline" maxlength="120" data-count="120" required /></label>
-            <label class="field"><span>Description</span><textarea class="input" name="Description" maxlength="2000" data-count="2000" rows="5" required>@s.Description</textarea></label>
-            <div class="grid g2"><label class="field"><span>Industry</span><input class="input" name="Industry" value="@s.Industry" list="startup-sectors" required /><datalist id="startup-sectors"><partial name="_IndustryOptions" model="(string.Empty, false)" /></datalist></label><label class="field"><span>Stage</span><select class="input" name="Stage">@foreach (var st in Enum.GetValues<FundingStage>()) {<option value="@st" selected="@(s.Stage == st)">@Ui.Stage(st)</option>}</select></label></div>
-            <div class="grid g2"><label class="field"><span>Location</span><input class="input" name="Location" value="@s.Location" required /></label><label class="field"><span>Founding year</span><input class="input" type="number" name="FoundingYear" value="@s.FoundingYear" /></label></div>
+            <h3>Startup profile</h3><p class="tiny muted">Complete the required fields before publishing. Founder identity and business documents are reviewed separately.</p>
+            <label class="field"><span>Startup name</span><input class="input" name="Name" value="@s.Name" maxlength="100" required /></label>
+            <label class="field"><span>Tagline</span><input class="input" name="Tagline" value="@s.Tagline" maxlength="120" data-count="120" /></label>
+            <label class="field"><span>Description</span><textarea class="input" name="Description" maxlength="2000" data-count="2000" rows="5">@s.Description</textarea></label>
+            <div class="grid g2"><label class="field"><span>Industry</span><input class="input" name="Industry" value="@s.Industry" list="startup-sectors" /><datalist id="startup-sectors"><partial name="_IndustryOptions" model="(string.Empty, false)" /></datalist></label><label class="field"><span>Funding stage</span><select class="input" name="Stage">@foreach (var st in Enum.GetValues<FundingStage>()) {<option value="@st" selected="@(s.Stage == st)">@Ui.Stage(st)</option>}</select></label></div>
+            <div class="grid g2"><input type="hidden" name="Location" value="@s.Location" /><label class="field"><span>Founding year</span><input class="input" type="number" name="FoundingYear" value="@(s.FoundingYear == 0 ? "" : s.FoundingYear.ToString())" /></label></div>
             <div class="grid g2"><label class="field"><span>Website</span><input class="input" name="Website" value="@s.Website" /></label><label class="field"><span>Funding goal (BDT) · investors only</span><input class="input" type="number" min="0" step="0.01" name="FundingGoalBdt" value="@((s.FundingGoalBdt ?? 0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))" /></label></div>
+            <div class="grid g2">
+                <label class="field"><span>Country</span><input class="input" name="Country" value="@s.Country" maxlength="38" /></label>
+                <label class="field"><span>City</span><input class="input" name="City" value="@s.City" maxlength="40" /></label>
+                <label class="field"><span>Product stage</span><select class="input" name="ProductStage"><option value="">Choose a stage</option>@foreach (var stage in Enum.GetValues<ProductStage>()) { <option value="@stage" selected="@(s.ProductStage == stage)">@stage</option> }</select></label>
+                <label class="field"><span>Publication</span><select class="input" name="PublicationStatus">@foreach (var status in Enum.GetValues<PublicationStatus>()) { <option value="@status" selected="@(s.PublicationStatus == status)">@status</option> }</select></label>
+                <label class="field"><span>Legal structure</span><select class="input" name="LegalStructure">@foreach (var structure in Enum.GetValues<LegalStructure>()) { <option value="@structure" selected="@(s.LegalStructure == structure)">@structure</option> }</select></label>
+                <label><input type="checkbox" name="IsRaising" value="true" checked="@s.IsRaising" /> Currently raising</label>
+            </div>
             <input type="hidden" name="BusinessModel" value="@s.BusinessModel" /><input type="hidden" name="Tags" value="@string.Join(",", s.Tags)" />
             <button class="btn btn-primary">Save profile</button>
         </form>
+        <section class="card card-b stack"><h2>Public traction</h2><p>These founder-reported figures appear publicly with their reporting period. They do not affect verification or matching.</p>
+            @foreach (var metric in s.PublicMetrics ?? []) {
+                <form class="row" method="post" action="/settings/metrics" asp-antiforgery="true"><input type="hidden" name="id" value="@metric.Id" /><input type="hidden" name="remove" value="true" /><span>@metric.Name · @metric.Value · @metric.Period?.ToString("MMM yyyy")</span><button class="btn btn-outline btn-sm">Remove</button></form>
+            }
+            <form class="stack" method="post" action="/settings/metrics" asp-antiforgery="true">
+                <label class="field"><span>Metric</span><input class="input" name="name" maxlength="80" placeholder="Monthly revenue, customers, active users…" required /></label>
+                <label class="field"><span>Value and unit</span><input class="input" name="value" maxlength="80" placeholder="BDT 150,000" required /></label>
+                <label class="field"><span>Reporting period</span><input class="input" type="date" name="period" required /></label>
+                <button class="btn btn-primary">Add public metric</button>
+            </form>
+        </section>
         </div>
     }
     <div class="stack">
+        <a class="btn btn-outline" href="/profile-evidence">Business documents and affiliation</a>
         <section id="verification" class="card card-b"><h2>Verification</h2><p>Check your application, review the requirements or renew your documents.</p><a class="btn btn-outline" href="/verification">View verification</a></section>
         @if (Model.Investor is not null)
         {
             var mandate = Model.Investor.Card;
             <form class="card card-b stack" id="investment-preferences" method="post" action="/settings/investment-preferences" asp-antiforgery="true">
                 <h2>Investment preferences</h2>
+                <label class="field"><span>Investor type</span><select class="input" name="InvestorType" required><option value="">Choose type</option>@foreach (var type in new[] { mandate.Type, "Angel", "VC", "CVC", "Family office", "Fund", "Other" }.Where(t => !string.IsNullOrWhiteSpace(t)).Distinct()) { <option value="@type" selected="@(mandate.Type == type)">@type</option> }</select></label>
+                <label><input type="checkbox" name="AnyIndustry" value="true" checked="@mandate.AnyIndustry" /> Any industry</label>
+                <label><input type="checkbox" name="AnyStage" value="true" checked="@mandate.AnyStage" /> Any stage</label>
+                @if (mandate.NoFeePledgeAccepted) { <p>No-fee pledge accepted.</p> }
+                else { <label><input type="checkbox" name="AcceptNoFeePledge" value="true" /> I will never charge founders to review pitches, arrange meetings, or release investment funds.</label> }
+
                 <label class="field"><span>Investment thesis</span><textarea class="input" name="Thesis" maxlength="1000" rows="4">@mandate.Bio</textarea></label>
                 <label class="field"><span>Sectors</span><input class="input" name="Sectors" value="@string.Join(", ", mandate.Industries)" /><small>Separate sectors with commas.</small></label>
                 <fieldset><legend class="small">Investment stages</legend><div class="row">

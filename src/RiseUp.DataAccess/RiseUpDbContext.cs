@@ -158,6 +158,7 @@ public class RiseUpDbContext(DbContextOptions<RiseUpDbContext> options, IClock c
             CREATE INDEX IF NOT EXISTS IX_InvestmentRevisions_DecidedByAccountId ON InvestmentRevisions(DecidedByAccountId);
             """);
         await transaction.CommitAsync();
+        await Migrations.SqliteProfileTrust.UpgradeAsync(this);
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

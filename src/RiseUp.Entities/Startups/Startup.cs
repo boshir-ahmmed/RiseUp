@@ -6,6 +6,12 @@ namespace RiseUp.Entities.Startups;
 public class Startup : BaseEntity, IConcurrencyAware
 {
     public int OwnerAccountId { get; set; }
+    public PublicationStatus PublicationStatus { get; set; }
+    public ProductStage? ProductStage { get; set; }
+    public string Country { get; set; } = string.Empty;
+    public string City { get; set; } = string.Empty;
+    public LegalStructure LegalStructure { get; set; }
+    public bool IsRaising { get; set; }
     public string Name { get; set; } = string.Empty;
     public string NormalizedLegalName { get; set; } = string.Empty;
     public string Tagline { get; set; } = string.Empty;
@@ -42,6 +48,7 @@ public class StartupMetric : BaseEntity
     public int StartupId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string Value { get; set; } = string.Empty;
+    public DateOnly? Period { get; set; }
 }
 
 public class ProfileViewEvent : BaseEntity
@@ -54,6 +61,9 @@ public class ProfileViewEvent : BaseEntity
 public class TeamAccount : BaseEntity
 {
     public int StartupId { get; set; }
+    public bool IsCofounder { get; set; }
+    public DateTime? IdentityVerifiedUntilUtc { get; set; }
+    public DateTime? ListingApprovedAtUtc { get; set; }
     public string Username { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
@@ -85,4 +95,11 @@ public class DocumentAccessGrant : BaseEntity
     public int InvestorId { get; set; }
     public DateTime GrantedAtUtc { get; set; }
     public DateTime? RevokedAtUtc { get; set; }
+}
+
+public class NdaAcceptance : BaseEntity
+{
+    public int StartupId { get; set; }
+    public int InvestorId { get; set; }
+    public string AgreementVersion { get; set; } = string.Empty;
 }

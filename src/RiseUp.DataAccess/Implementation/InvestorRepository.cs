@@ -34,7 +34,7 @@ public sealed class InvestorRepository(RiseUpDbContext db, RiseUp.Framework.Time
             return await visible.OrderBy(i => i.Id).Take(take).ToListAsync(ct);
         var term = DirectorySearchPattern.Literal(query);
         var contains = $"%{term}%";
-        return await visible.Where(i => EF.Functions.Like(i.DisplayName, contains, "~") || EF.Functions.Like(i.Affiliation, contains, "~"))
+        return await visible.Where(i => EF.Functions.Like(i.DisplayName, contains, "~") || (i.AffiliationVerified && EF.Functions.Like(i.Affiliation, contains, "~")))
             .OrderByDescending(i => EF.Functions.Like(i.DisplayName, term, "~"))
             .ThenByDescending(i => EF.Functions.Like(i.DisplayName, term + "%", "~"))
             .ThenBy(i => i.DisplayName).ThenBy(i => i.Id).Take(take).ToListAsync(ct);

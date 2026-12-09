@@ -18,9 +18,11 @@ public sealed class SandboxAiMatchingService(IOptions<AiOptions> options) : IAiM
             var reasons = new List<string>();
             var score = 0;
             var sectors = subject.Industries.Intersect(c.Industries, StringComparer.OrdinalIgnoreCase).ToList();
-            if (sectors.Count > 0) { score += 40; reasons.Add($"Sector overlap: {string.Join(", ", sectors)}"); }
+            if (subject.AnyIndustry || c.AnyIndustry) { score += 40; reasons.Add("Open to any industry"); }
+            else if (sectors.Count > 0) { score += 40; reasons.Add($"Sector overlap: {string.Join(", ", sectors)}"); }
             var stages = subject.Stages.Intersect(c.Stages).ToList();
-            if (stages.Count > 0) { score += 30; reasons.Add($"Stage fit: {string.Join(", ", stages)}"); }
+            if (subject.AnyStage || c.AnyStage) { score += 30; reasons.Add("Open to any stage"); }
+            else if (stages.Count > 0) { score += 30; reasons.Add($"Stage fit: {string.Join(", ", stages)}"); }
             var shared = subjectWords.Intersect(Words(c.PublicText)).Take(3).ToList();
             if (shared.Count > 0) { score += 5 * shared.Count; reasons.Add($"Related themes: {string.Join(", ", shared)}"); }
             return new MatchScore(c.Id, Math.Min(98, score), reasons);

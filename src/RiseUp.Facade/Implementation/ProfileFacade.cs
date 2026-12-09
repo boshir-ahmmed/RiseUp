@@ -95,7 +95,17 @@ public sealed partial class ProfileFacade(IProfileRepository profiles, IUserAcco
             CanEditDetails(actor) && pending is null && next is null, CanHaveCover(actor), pending?.ToName, next, id.RoleLine,
             actor.IsTeamMember ? (await team.GetByIdAsync(actor.TeamAccountId!.Value, ct))?.StartupId : actor.StartupId, id.StartupName, actor.InvestorId,
             (int)Math.Round(checklist.Count(c => c.Item2) * 100.0 / checklist.Count), checklist, p.LogoMediaId is int logo ? UrlRewrite.Media(logo) : null,
-            id.PublicName, actor.IsFounder ? id.Name : null, ProfessionalProfile.Read(p.ProfessionalJson), actor.IsTeamMember ? id.DefaultHeadline : null));
+            id.PublicName, actor.IsFounder ? id.Name : null, ProfessionalProfile.Read(p.ProfessionalJson), actor.IsTeamMember ? id.DefaultHeadline : null, actor.AccountId is int accountId && (await accounts.GetByIdAsync(accountId, ct))?.HideContactPhone == true));
+    }
+
+    public async Task<Result> SetPhoneSharingAsync(Actor actor, bool share, CancellationToken ct)
+    {
+        if (!actor.IsFounder && !actor.IsInvestor) return Result.Failure(Guard.Forbidden());
+        var account = await accounts.GetByIdAsync(actor.AccountId!.Value, ct);
+        if (account is null) return Result.Failure(Guard.Forbidden());
+        account.HideContactPhone = !share;
+        await uow.SaveChangesAsync(ct);
+        return Result.Success("Phone sharing preference saved.");
     }
 
     // ------------------------------------------------------------------ details + name rules
@@ -157,7 +167,7 @@ public sealed partial class ProfileFacade(IProfileRepository profiles, IUserAcco
         if (account is not null) account.FullName = newName;
         investorId ??= (await investors.GetByAccountAsync(accountId, ct))?.Id;
         if (investorId is int iid && await investors.GetByIdAsync(iid, ct) is { } inv) inv.DisplayName = newName;
-        if (account?.PublicName is null) await RenameAuthoredAsync(accountId, newName, ct);
+        if (account is not null) await RenameAuthoredAsync(accountId, account.DisplayName, ct);
         profile.NameChangedAtUtc = clock.UtcNow;
     }
 

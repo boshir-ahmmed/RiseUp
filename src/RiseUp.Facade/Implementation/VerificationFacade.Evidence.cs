@@ -12,9 +12,7 @@ public sealed partial class VerificationFacade
     private static bool HasRequiredEvidence(VerificationSubject subject, LicenceHolderType? holder, IEnumerable<string> kinds)
     {
         var documents = kinds.ToList();
-        var required = new HashSet<string> { subject == VerificationSubject.Startup ? "TradeLicence" : "Credential" };
-        if (subject == VerificationSubject.Startup && holder == LicenceHolderType.Company) required.Add("OwnershipProof");
-        required.Add(documents.Contains("Passport") ? "Passport" : "NID");
+        var required = new HashSet<string> { "Selfie", documents.Contains("Passport") ? "Passport" : "NID" };
         return documents.Count == required.Count && required.SetEquals(documents);
     }
 
@@ -89,6 +87,21 @@ public sealed partial class VerificationFacade
 
     public async Task ProcessEvidenceErasureAsync(CancellationToken ct = default)
     {
+        foreach (var evidence in await profileEvidence.ListDeletedSubjectsAsync(ct))
+        {
+            try
+            {
+                foreach (var key in new[] { evidence.StorageKey, evidence.ApprovedStorageKey }.OfType<string>().Distinct())
+                    await storage.DeleteAsync(key, ct);
+                evidence.StorageKey = evidence.ApprovedStorageKey = evidence.ReferenceUrl = evidence.ApprovedReferenceUrl = null;
+                evidence.FileName = evidence.ReviewNote = null;
+                evidence.Label = "Erased evidence";
+                evidence.Approved = evidence.AwaitingReview = false;
+                await uow.SaveChangesAsync(ct);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { logger.LogWarning("Profile evidence erasure will be retried for {Id}.", evidence.Id); }
+        }
         // A process can stop between staging bytes and committing an application. Keep referenced files.
         foreach (var key in intake.ListStaleReceipts(clock.UtcNow.AddHours(-1)))
         {

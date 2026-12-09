@@ -19,6 +19,7 @@
         {
             <article class="card-b team-member">
                 <div class="row between"><strong>@t.FullName</strong><span class="badge @Ui.StatusClass(t.Status.ToString())">@t.Status</span></div>
+                <p class="small">@(t.ListingApproved ? "Member approved public listing" : "Waiting for member’s listing approval")@(t.IsCofounder && !t.IdentityVerified ? " · Co-founder identity review required" : "")</p>
                 <p class="small muted">@t.Designation · @t.Username · @t.Email</p>
                 <p class="small">@(t.GroupMode switch { TeamGroupMode.All => "All groups", TeamGroupMode.AllExcept => $"All groups except {t.GroupIds.Count}", _ => $"Selected groups ({t.GroupIds.Count})" })</p>
                 <div class="row">
@@ -44,6 +45,7 @@
         <h2>@(editing ? "Edit team member" : "Add team member")</h2>
         @if (full && !editing) { <p class="notice n-warn small">All five slots are occupied. You can still edit existing members.</p> }
         <label class="field"><span>Full name</span><input class="input" name="FullName" value="@form.FullName" required maxlength="150" /></label>
+        <label><input type="checkbox" name="IsCofounder" value="true" checked="@form.IsCofounder" /> Co-founder (identity verification required before public listing)</label>
         <label class="field"><span>Designation</span><input class="input" name="Designation" value="@form.Designation" required maxlength="100" /></label>
         <label class="field"><span>Username</span><input class="input" name="Username" value="@form.Username" required pattern="[a-z0-9._]{3,30}" maxlength="30" /><small class="muted">3–30 lowercase letters, digits, dots or underscores.</small></label>
         <label class="field"><span>Email</span><input class="input" type="email" name="Email" value="@form.Email" maxlength="256" required /></label>

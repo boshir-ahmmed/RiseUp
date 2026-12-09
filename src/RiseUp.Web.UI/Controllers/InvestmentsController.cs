@@ -58,6 +58,13 @@ public sealed class InvestmentsController(IInvestmentFacade investments, IFileSt
         return Redirect($"/investments/{startupId}/{investorId}");
     }
 
+    [HttpPost("{revisionId:int}/publication")]
+    public async Task<IActionResult> Publication(int startupId, int investorId, int revisionId, bool publish, bool showAmount, CancellationToken ct)
+    {
+        Flash(await investments.PublicationConsentAsync(Actor, startupId, investorId, revisionId, publish, showAmount, ct));
+        return Redirect($"/investments/{startupId}/{investorId}");
+    }
+
     [HttpGet("{revisionId:int}/evidence")]
     public async Task<IActionResult> Evidence(int startupId, int investorId, int revisionId, CancellationToken ct)
     {

@@ -12,4 +12,4 @@ public sealed record InvestorRequestDto(int Id, RequestType Type, RequestStatus 
 public sealed record RelatedInvestorDto(int Id, string Name, string Firm, string? Photo, int ColorIndex,
     IReadOnlyList<string> SharedSectors, IReadOnlyList<FundingStage> SharedStages);
 public sealed record InvestmentPreferences(string? Thesis, string? Sectors, FundingStage[]? Stages,
-    decimal? MinimumBdt, decimal? MaximumBdt);
+    decimal? MinimumBdt, decimal? MaximumBdt, string? InvestorType = null, bool AnyIndustry = false, bool AnyStage = false, bool AcceptNoFeePledge = false);

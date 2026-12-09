@@ -7,9 +7,8 @@
     ViewData["Title"] = i.Name;
     var verified = detail.Status == VerificationStatus.Verified;
     var request = Model.Profile.Request;
-    var record = Model.Profile.Activity;
     var confirmed = detail.Claims.Count(c => c.Confirmed);
-    var ticket = i.TicketMinBdt is null ? "Verified startups only" : i.TicketMaxBdt > 0 ? $"{Ui.Bdt(i.TicketMinBdt)} – {Ui.Bdt(i.TicketMaxBdt)}" : "Not listed";
+    var ticket = i.TicketMinBdt is null ? "Verified founders only" : i.TicketMaxBdt > 0 ? $"{Ui.Bdt(i.TicketMinBdt)} – {Ui.Bdt(i.TicketMaxBdt)}" : "Not listed";
     var stages = i.Stages.Count > 0 ? string.Join(" · ", i.Stages.Select(Ui.Stage)) : "Not listed";
 }
 <div class="investor-dossier">
@@ -42,14 +41,14 @@
         </div>
         <dl class="dossier-facts">
             <div><dt>Ticket range</dt><dd>@ticket</dd></div>
-            <div><dt>Investment stages</dt><dd>@stages</dd></div>
+            <div><dt>Investment stages</dt><dd>@(i.AnyStage ? "Any stage" : stages)</dd></div>
             <div><dt>Confirmed portfolio</dt><dd><a href="#confirmed-investments">@Model.Investments.Count @(Model.Investments.Count == 1 ? "startup" : "startups") <span aria-hidden="true">↓</span></a></dd></div>
             <div><dt>Based in</dt><dd>@(string.IsNullOrWhiteSpace(i.Location) ? "Not listed" : i.Location)</dd></div>
         </dl>
     </header>
     <partial name="_ProfilePublications" model="Model.Publications" />
     <nav class="dossier-nav" aria-label="On this investor profile">
-        <a href="#investment-focus">Investment focus</a><a href="#track-record">Track record</a>
+        <a href="#investment-focus">Investment focus</a>
         <a href="#confirmed-investments">Invested in</a><a href="#investments">Investment history</a>
         @if (Model.Profile.Similar.Count > 0) { <a href="#similar-investors">Similar investors</a> }
         <a href="#investor-contact">Contact</a>
@@ -60,11 +59,13 @@
                 <h2>Investment focus</h2>
                 @if (!string.IsNullOrWhiteSpace(i.Bio)) { <p class="dossier-thesis">@i.Bio</p> }
                 <div class="dossier-row"><h3>Sectors</h3><div class="chips">
-                    @if (i.Industries.Count == 0) { <span class="muted">Not listed</span> }
+                    @if (i.AnyIndustry) { <span class="chip">Any industry</span> }
+                    else if (i.Industries.Count == 0) { <span class="muted">Not listed</span> }
                     @foreach (var sector in i.Industries) { <partial name="_InvestorSectorLink" model="sector" /> }
                 </div></div>
                 <div class="dossier-row"><h3>Stages</h3><div class="chips">
-                    @if (i.Stages.Count == 0) { <span class="muted">Not listed</span> }
+                    @if (i.AnyStage) { <span class="chip">Any stage</span> }
+                    else if (i.Stages.Count == 0) { <span class="muted">Not listed</span> }
                     @foreach (var stage in i.Stages) { <span class="chip">@Ui.Stage(stage)</span> }
                 </div></div>
             </section>
@@ -73,22 +74,13 @@
                 <section class="card dossier-card dossier-fit">
                     <h2>How @fit.Name fits</h2>
                     <dl class="dossier-fit-list">
-                        <div><dt>Your sector</dt><dd><strong>@fit.Sector</strong><span>@(i.Industries.Count == 0 ? "Investor has not listed sectors" : fit.SectorMatch ? "In this investor’s focus" : "Outside listed sectors")</span></dd></div>
-                        <div><dt>Your stage</dt><dd><strong>@Ui.Stage(fit.Stage)</strong><span>@(i.Stages.Count == 0 ? "Investor has not listed stages" : fit.StageMatch ? "In this investor’s focus" : "Outside listed stages")</span></dd></div>
+                        <div><dt>Your sector</dt><dd><strong>@fit.Sector</strong><span>@(!i.AnyIndustry && i.Industries.Count == 0 ? "Investor has not listed sectors" : fit.SectorMatch ? "In this investor’s focus" : "Outside listed sectors")</span></dd></div>
+                        <div><dt>Your stage</dt><dd><strong>@Ui.Stage(fit.Stage)</strong><span>@(!i.AnyStage && i.Stages.Count == 0 ? "Investor has not listed stages" : fit.StageMatch ? "In this investor’s focus" : "Outside listed stages")</span></dd></div>
                         @if (fit.FundingGoalBdt is decimal goal)
                         { <div><dt>Your funding goal</dt><dd><strong>@Ui.Bdt(goal)</strong><span>@(goal < i.TicketMinBdt ? "Below their minimum ticket" : goal > i.TicketMaxBdt ? "Above their maximum single ticket" : "Within their ticket range")</span></dd></div> }
                     </dl>
                 </section>
             }
-            <section id="track-record" class="card dossier-card">
-                <div class="dossier-heading"><h2>Pitch track record</h2><small>Last 180 days</small></div>
-                <div class="dossier-stats">
-                    <div><span>Closed pitches</span><b>@record.Closed</b><small>Decided or expired</small></div>
-                    <div><span>Decision rate</span><b>@(record.Closed >= 3 ? $"{Math.Round(100m * record.Decisions / record.Closed)}%" : "—")</b><small>@(record.Closed >= 3 ? $"{record.Decisions} of {record.Closed} received a decision" : "Needs 3 closed pitches")</small></div>
-                    <div><span>Median decision time</span><b>@(record.MedianDays is double days ? (days < 1 ? "<1 day" : $"{days:0.#} days") : "—")</b><small>@(record.MedianDays.HasValue ? "From sending to decision" : "Needs 3 timed decisions")</small></div>
-                </div>
-                <details class="dossier-method"><summary>How RiseUp calculates this</summary><p>Includes pitches sent in the past 180 days. Accepted and declined pitches count as decisions. Expired pitches count toward the decision rate. Open and cancelled pitches are excluded.</p></details>
-            </section>
             <partial name="_Investments" model="(Model.Investments, false)" />
             <section id="investments" class="card dossier-card">
                 <div class="dossier-heading"><h2>Investments on record</h2><small>@confirmed confirmed</small></div>

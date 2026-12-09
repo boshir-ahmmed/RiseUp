@@ -87,7 +87,7 @@ public sealed partial class DemoDataSeeder
             var v = Ventures[n % Ventures.Length];
             var name = $"{Brands[n / Ventures.Length]} {v.Product}";
             var city = Cities[n % Cities.Length];
-            return new Startup { OwnerAccountId = founder.Id, Name = name, NormalizedLegalName = name.ToUpperInvariant(), Location = city,
+            return new Startup { PublicationStatus = PublicationStatus.Published, ProductStage = ProductStage.Mvp, Country = "Bangladesh", City = city, OwnerAccountId = founder.Id, Name = name, NormalizedLegalName = name.ToUpperInvariant(), Location = city,
                 Tagline = $"Tools to {v.Work}.", Description = $"{name} works with {v.Unit} in {city} to {v.Work}. Our pilot team tracks repeat use every month.",
                 FoundingYear = now.Year - 2 - n % 5, Industry = v.Sector, Stage = (FundingStage)(1 + n / Ventures.Length % 4),
                 FundingGoalBdt = 2_000_000m + 250_000m * (n % 60), Website = $"venture{n + 1:D3}.riseup.example", Tags = v.Sector,
@@ -98,7 +98,7 @@ public sealed partial class DemoDataSeeder
         var investors = backers.Select((u, n) =>
         {
             var v = Ventures[n % Ventures.Length];
-            var investor = new InvestorProfile { AccountId = u.Id, DisplayName = u.FullName, Affiliation = $"{Brands[n % Brands.Length]} Capital",
+            var investor = new InvestorProfile { AffiliationVerified = true, NoFeePledgeAcceptedAtUtc = now, AccountId = u.Id, DisplayName = u.FullName, Affiliation = $"{Brands[n % Brands.Length]} Capital",
                 InvestorType = n % 3 == 0 ? "Angel" : "Venture fund", PreferredIndustries = $"{v.Sector},{Ventures[(n + 3) % Ventures.Length].Sector}",
                 PreferredStages = n % 3 == 0 ? "PreSeed,Seed" : "Seed,SeriesA", TicketMinBdt = 250_000m * (1 + n % 6),
                 TicketMaxBdt = 6_000_000m + n % 20 * 500_000m, Location = Cities[n % Cities.Length], ColorIndex = n + 2,

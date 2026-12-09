@@ -180,7 +180,7 @@ public class BusinessRuleTests
     }
 
     [Fact]
-    public async Task T03_T04_ManualVerification_RejectsWithReason_AndIndividualLicenceMustNameTheOwner()
+    public async Task T03_T04_ManualIdentityVerification_RequiresSelfieAndRejectionReason()
     {
         await using var h = await TestHost.CreateAsync();
         var admin = await h.Admin("verify");
@@ -189,13 +189,13 @@ public class BusinessRuleTests
         await OpenEvidence(h, admin, app.Id);
         var noReason = await h.Run<IVerificationFacade, Result>(f => f.RejectAsync(admin, app.Id, ""));
         Assert.Equal(ErrorCodes.Validation, noReason.Error.Code);
-        await h.Db(async db => { var a = await db.VerificationApplications.FindAsync(app.Id); a!.LicenceHolderName = "Someone Else"; await db.SaveChangesAsync(); return 0; });
+        await h.Db(async db => { var d = await db.VerificationDocuments.SingleAsync(d => d.ApplicationId == app.Id && d.Kind == "Selfie"); d.Kind = "TradeLicence"; return await db.SaveChangesAsync(); });
         var mismatch = await h.Run<IVerificationFacade, Result>(f => f.ApproveAsync(admin, app.Id, "checked"));
-        Assert.Equal(ErrorCodes.OwnershipMismatch, mismatch.Error.Code);
-        var rejected = await h.Run<IVerificationFacade, Result>(f => f.RejectAsync(admin, app.Id, "Licence holder does not match the owner."));
+        Assert.Equal(ErrorCodes.Validation, mismatch.Error.Code);
+        var rejected = await h.Run<IVerificationFacade, Result>(f => f.RejectAsync(admin, app.Id, "A separate selfie is required."));
         Assert.True(rejected.IsSuccess);
         var founder = await h.PendingFounder();
-        var resubmit = await h.Run<IVerificationFacade, Result<int>>(f => f.SubmitAsync(founder, new(LicenceHolderType.Individual, "Ayesha Noor", [("NID", "k1"), ("TradeLicence", "k2")])));
+        var resubmit = await h.Run<IVerificationFacade, Result<int>>(f => f.SubmitAsync(founder, new(null, null, [("NID", "k1"), ("Selfie", "k2")])));
         Assert.True(resubmit.IsSuccess);
     }
 
@@ -205,20 +205,17 @@ public class BusinessRuleTests
         await using var h = await TestHost.CreateAsync();
         var admin = await h.Admin("verify");
         var app = (await h.Run<IVerificationFacade, IReadOnlyList<ApplicationDto>>(f => f.ListQueueAsync(admin))).Single(a => a.Subject == VerificationSubject.Startup);
-        Assert.True((await h.Run<IVerificationFacade, Result>(f => f.ApproveAsync(admin, app.Id, "NID and licence match"))).IsFailure);
+        Assert.True((await h.Run<IVerificationFacade, Result>(f => f.ApproveAsync(admin, app.Id, "NID and selfie match"))).IsFailure);
         await OpenEvidence(h, admin, app.Id);
-        Assert.True((await h.Run<IVerificationFacade, Result>(f => f.ApproveAsync(admin, app.Id, "NID and licence match"))).IsFailure);
         var founder = await h.PendingFounder();
-        var portrait = (await h.Run<IVerificationFacade, IReadOnlyList<RiseUp.Entities.Abstractions.PortraitReview>>(f => f.PortraitsAsync(admin, default))).Single(p => p.AccountId == founder.AccountId);
-        Assert.True((await h.Run<IVerificationFacade, Result>(f => f.ReviewPortraitAsync(admin, portrait.AccountId, portrait.PhotoId, true, default))).IsSuccess);
-        Assert.True((await h.Run<IVerificationFacade, Result>(f => f.ApproveAsync(admin, app.Id, "NID and licence match"))).IsSuccess);
+        Assert.True((await h.Run<IVerificationFacade, Result>(f => f.ApproveAsync(admin, app.Id, "NID and selfie match"))).IsSuccess);
         Assert.Equal((20, 0), await Wallet(h, app.SubjectId));
         var again = await h.Run<IVerificationFacade, Result>(f => f.ApproveAsync(admin, app.Id, "duplicate callback"));
         Assert.Equal(ErrorCodes.NotPending, again.Error.Code);
         await h.Run<IVerificationFacade, Result>(f => f.ExpireAsync(admin, VerificationSubject.Startup, app.SubjectId, "evidence expired"));
         var identity = await h.UploadAsync("%PDF fictional identity"u8.ToArray(), "id.pdf", "application/pdf");
         var business = await h.UploadAsync("%PDF fictional licence"u8.ToArray(), "licence.pdf", "application/pdf");
-        var reapp = await h.Run<IVerificationFacade, Result<int>>(f => f.SubmitAsync(founder, new(LicenceHolderType.Individual, "Ayesha Noor", [("NID", identity.StorageKey), ("TradeLicence", business.StorageKey)])));
+        var reapp = await h.Run<IVerificationFacade, Result<int>>(f => f.SubmitAsync(founder, new(null, null, [("NID", identity.StorageKey), ("Selfie", business.StorageKey)])));
         await OpenEvidence(h, admin, reapp.Value);
         Assert.True((await h.Run<IVerificationFacade, Result>(f => f.ApproveAsync(admin, reapp.Value, "renewed"))).IsSuccess);
         Assert.Equal((20, 0), await Wallet(h, app.SubjectId));
@@ -634,7 +631,7 @@ public class BusinessRuleTests
         await using var h = await TestHost.CreateAsync();
         var nodi = (await h.Founder()).StartupId!.Value;
         var visitor = (await h.Run<IStartupFacade, Result<StartupDetailDto>>(f => f.GetDetailAsync(Actor.Anonymous, nodi, "anon:x"))).Value!;
-        Assert.Null(visitor.FundingGoalBdt); Assert.Null(visitor.Metrics); Assert.Null(visitor.ContactEmail); Assert.Null(visitor.ContactPhone);
+        Assert.Null(visitor.FundingGoalBdt); Assert.NotEmpty(visitor.Metrics!); Assert.Null(visitor.ContactEmail); Assert.Null(visitor.ContactPhone);
         var investors = await h.Run<RiseUp.Facade.Investors.IInvestorFacade, IReadOnlyList<RiseUp.Facade.Investors.InvestorCardDto>>(f => f.ListAsync(Actor.Anonymous));
         Assert.All(investors, i => { Assert.Null(i.TicketMinBdt); Assert.Null(i.TicketMaxBdt); });
         var asInvestor = (await h.Run<IStartupFacade, Result<StartupDetailDto>>(async f => await f.GetDetailAsync(await h.Imran(), nodi, "a:x"))).Value!;

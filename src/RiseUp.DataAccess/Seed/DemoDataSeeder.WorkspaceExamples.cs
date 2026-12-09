@@ -29,7 +29,7 @@ public sealed partial class DemoDataSeeder
             OwnerStartupId = startup.Id, OwnerAccountId = owner.Id, SizeBytes = brief.Length, ScanStatus = ScanStatus.Clean,
             StorageKey = await SavePrivateAsync(new MemoryStream(brief), "Pilot-summary.pdf", ct) };
         db.Messages.Add(new Message { ConversationId = group.Id, AuthorKind = MemberKind.Owner, AuthorAccountId = owner.Id,
-            AuthorName = owner.FullName, Body = "Here is our pilot summary for the meeting.", SentAtUtc = now.AddHours(-5),
+            AuthorName = owner.DisplayName, Body = "Here is our pilot summary for the meeting.", SentAtUtc = now.AddHours(-5),
             Attachment = await Attachment(MediaKind.ChatAttachment) });
         db.Messages.Add(new Message { ConversationId = group.Id, AuthorKind = MemberKind.Team, AuthorTeamAccountId = team.Id,
             AuthorName = team.FullName, Body = "I can walk through the field numbers on the call.", SentAtUtc = now.AddHours(-4) });

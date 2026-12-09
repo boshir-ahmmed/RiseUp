@@ -1,0 +1,5 @@
+@model RiseUp.Facade.ConfidentialDocuments.NdaDocumentDto
+@using RiseUp.Facade.ConfidentialDocuments
+@{ ViewData["Title"] = "Confidentiality agreement"; }
+<section class="card card-b stack"><h1>Confidentiality agreement</h1><p><strong>@Model.Startup</strong> · @Model.FileName</p><p>@NdaAgreement.Text</p><p class="small muted">Version @NdaAgreement.Version. Acceptance covers this startup’s financial and legal files under this version.</p>
+<form method="post" action="/library/@Model.Id/nda" asp-antiforgery="true"><input type="hidden" name="preview" value="@((ViewData["Preview"] is true).ToString().ToLowerInvariant())" /><input type="hidden" name="version" value="@NdaAgreement.Version" /><label><input type="checkbox" name="accepted" value="true" required /> I accept this agreement.</label><button class="btn btn-primary">@(ViewData["Preview"] is true ? "Accept and preview" : "Accept and download")</button></form></section>
