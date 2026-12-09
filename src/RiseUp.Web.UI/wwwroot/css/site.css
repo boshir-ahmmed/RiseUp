@@ -1270,3 +1270,33 @@ dialog.crop-dialog::backdrop{background:rgba(15,23,42,.55)}
 .career-editor h2 { font-size: 1.15rem; }
 .career-row + .career-row, .career-person + .career-person { border-top: 1px solid var(--line); padding-top: 1rem; }
 .career-person { overflow-wrap: anywhere; }
+
+/* Personal profile editor: one section at a time, with the same forms without JS. */
+.profile-editor [hidden] { display: none !important; }
+.profile-steps { padding: 8px; }
+.profile-steps ol { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.profile-steps li { flex: 1 1 auto; }
+.profile-steps a { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--r-sm); color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 600; }
+.profile-steps a:hover { background: var(--surface-soft); color: var(--ink); }
+.profile-steps a[aria-current="step"] { background: var(--teal-l); color: var(--teal-d); }
+.profile-step-number { display: grid; place-items: center; flex: 0 0 24px; height: 24px; border: 1px solid var(--border); border-radius: 50%; font-size: 12px; }
+[aria-current="step"] .profile-step-number { background: var(--action); color: var(--white); border-color: var(--action); }
+.profile-editor-layout { align-items: start; }
+.profile-editor-main, .profile-editor-preview { min-width: 0; }
+.profile-editor-preview { position: sticky; top: 80px; }
+.profile-editor-preview .row.between { align-items: start; gap: 12px; }
+.profile-editor [data-profile-panel] { scroll-margin-top: 90px; }
+.profile-editor [data-profile-panel] > h2 { margin-bottom: 0; }
+.profile-career-save { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.profile-step-controls { border-top: 1px solid var(--border); padding-top: 20px; }
+.profile-step-controls > p { margin-top: 12px; }
+@media (max-width: 900px) {
+    .profile-editor-preview { position: static; }
+    .profile-editor-preview > .spc, .profile-editor-preview > .tiny { display: none; }
+}
+@media (max-width: 600px) {
+    .profile-steps ol { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+    .profile-steps li { flex: 0 0 auto; }
+    .profile-steps a { white-space: nowrap; padding: 8px 10px; }
+    .profile-editor .g2 { grid-template-columns: 1fr; }
+}

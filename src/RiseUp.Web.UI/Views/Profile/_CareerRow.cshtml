@@ -1,21 +1,25 @@
 @model (ProfessionalProfile Profile, string Section, string Key, int Index)
-@{ var prefix = $"{Model.Section}[{Model.Key}]"; }
+@{
+    var prefix = $"{Model.Section}[{Model.Key}]";
+    string? Entered(string field, object? fallback) => ViewData.ModelState.TryGetValue($"{prefix}.{field}", out var entry)
+        ? entry.AttemptedValue : fallback?.ToString();
+}
 <div class="stack career-row">
     <input type="hidden" name="@(Model.Section).Index" value="@Model.Key" />
     @if (Model.Section == "Education")
     {
         var school = Model.Profile.Education.ElementAtOrDefault(Model.Index);
-        <div class="grid g2"><label class="field"><span>Institution</span><input class="input" name="@(prefix).Institution" value="@school?.Institution" maxlength="120" /></label>
-        <label class="field"><span>Degree</span><input class="input" name="@(prefix).Degree" value="@school?.Degree" maxlength="120" /></label></div>
-        <label class="field"><span>Graduation year</span><input class="input" type="number" name="@(prefix).Year" value="@school?.Year" min="1900" max="@(DateTime.UtcNow.Year+10)" /></label>
+        <div class="grid g2"><label class="field"><span>Institution</span><input class="input" name="@(prefix).Institution" value="@Entered("Institution", school?.Institution)" maxlength="120" /></label>
+        <label class="field"><span>Degree</span><input class="input" name="@(prefix).Degree" value="@Entered("Degree", school?.Degree)" maxlength="120" /></label></div>
+        <label class="field"><span>Graduation year</span><input class="input" type="number" name="@(prefix).Year" value="@Entered("Year", school?.Year)" min="1900" max="@(DateTime.UtcNow.Year+10)" /></label>
     }
     else if (Model.Section == "Experience")
     {
         var job = Model.Profile.Experience.ElementAtOrDefault(Model.Index);
-        <div class="grid g2"><label class="field"><span>Organization</span><input class="input" name="@(prefix).Company" value="@job?.Company" maxlength="120" /></label>
-        <label class="field"><span>Job title</span><input class="input" name="@(prefix).Title" value="@job?.Title" maxlength="120" /></label></div>
-        <div class="grid g2"><label class="field"><span>Start year</span><input class="input" name="@(prefix).Start" value="@job?.Start" type="number" min="1900" max="@DateTime.UtcNow.Year" /></label>
-        <label class="field"><span>End year (blank if current)</span><input class="input" name="@(prefix).End" value="@job?.End" type="number" min="1900" max="@DateTime.UtcNow.Year" /></label></div>
+        <div class="grid g2"><label class="field"><span>Organization</span><input class="input" name="@(prefix).Company" value="@Entered("Company", job?.Company)" maxlength="120" /></label>
+        <label class="field"><span>Job title</span><input class="input" name="@(prefix).Title" value="@Entered("Title", job?.Title)" maxlength="120" /></label></div>
+        <div class="grid g2"><label class="field"><span>Start year</span><input class="input" name="@(prefix).Start" value="@Entered("Start", job?.Start)" type="number" min="1900" max="@DateTime.UtcNow.Year" /></label>
+        <label class="field"><span>End year (blank if current)</span><input class="input" name="@(prefix).End" value="@Entered("End", job?.End)" type="number" min="1900" max="@DateTime.UtcNow.Year" /></label></div>
         <label class="check"><input type="checkbox" name="@(prefix).Founded" value="true" checked="@(job?.Founded == true)" /> I founded this company</label>
         <label class="field"><span>Venture outcome</span><select class="input" name="@(prefix).Outcome"><option value="">Choose if applicable</option>@foreach(var o in ProfessionalProfile.Outcomes){<option selected="@(job?.Outcome == o)">@o</option>}</select></label>
     }
@@ -23,7 +27,7 @@
     {
         var link = Model.Profile.Links.ElementAtOrDefault(Model.Index);
         <div class="grid g2"><label class="field"><span>Platform</span><select class="input" name="@(prefix).Platform"><option value="">Choose a platform</option>@foreach(var p in ProfessionalProfile.Platforms){<option selected="@(p == link?.Platform)">@p</option>}</select></label>
-        <label class="field"><span>URL</span><input class="input" type="url" name="@(prefix).Url" value="@link?.Url" maxlength="200" placeholder="https://" /></label></div>
+        <label class="field"><span>URL</span><input class="input" type="url" name="@(prefix).Url" value="@Entered("Url", link?.Url)" maxlength="200" placeholder="https://" /></label></div>
     }
     <div><button class="btn btn-ghost btn-sm" type="button" data-remove>Remove entry</button></div>
 </div>

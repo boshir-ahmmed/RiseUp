@@ -1,6 +1,6 @@
 @model PhoneStatus
 @{ Layout = "_AppLayout"; ViewData["Title"] = "Mobile verification"; }
-<div class="page-h"><h1>Mobile verification</h1><a href="/me/edit">Edit profile</a></div>
+<div class="page-h"><h1>Mobile verification</h1><a href="/me/edit#identity">Edit profile</a></div>
 <div class="card card-b stack career-editor">
     <p>Current number <strong>@Model.Number</strong> · @(Model.Verified ? "Verified" : "Unverified")</p>
     <p class="small muted">Your number is shared after a connection is accepted. A replacement becomes active when you confirm its SMS code.</p>

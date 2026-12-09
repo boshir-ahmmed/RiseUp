@@ -201,7 +201,7 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     public async Task<IActionResult> TeamListingConsent(bool approve, CancellationToken ct)
     {
         Flash(await team.ApproveListingAsync(Actor, approve, ct));
-        return Redirect("/me/edit");
+        return Redirect("/me/edit#identity");
     }
 
     [Authorize(Policy = Policies.Founder), HttpGet("/" + UrlRewrite.Team)]
