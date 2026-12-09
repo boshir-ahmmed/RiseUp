@@ -197,6 +197,13 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     public async Task<IActionResult> Mute(int id, bool muted, CancellationToken ct) { Flash(await conversations.SetMutedAsync(Actor, id, muted, ct)); return Redirect($"/conversations/{id}"); }
 
     // ------------------------------------------------------------ team accounts (owner)
+    [Authorize(Policy = Policies.ChatParticipant), HttpPost("/team/listing-consent")]
+    public async Task<IActionResult> TeamListingConsent(bool approve, CancellationToken ct)
+    {
+        Flash(await team.ApproveListingAsync(Actor, approve, ct));
+        return Redirect("/me/edit");
+    }
+
     [Authorize(Policy = Policies.Founder), HttpGet("/" + UrlRewrite.Team)]
     public Task<IActionResult> Team(int? edit, CancellationToken ct) => TeamPageAsync(edit, null, ct);
 
@@ -208,7 +215,7 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
         ViewData["ReenterPassword"] = !string.IsNullOrEmpty(input?.Password);
         var form = input is not null ? input with { Password = null } : new CreateTeamAccountRequest(
             member?.FullName ?? "", member?.Designation ?? "", member?.Username ?? "", member?.Email ?? "", member?.LinkedInUrl,
-            GroupMode: member?.GroupMode ?? TeamGroupMode.Selected, GroupIds: member?.GroupIds.ToArray());
+            GroupMode: member?.GroupMode ?? TeamGroupMode.Selected, GroupIds: member?.GroupIds.ToArray(), IsCofounder: member?.IsCofounder ?? false);
         return View("Team", new TeamPageViewModel(members, await conversations.ListAsync(Actor, ct), id, form));
     }
 
@@ -279,6 +286,13 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
         return RedirectToAction(nameof(Library));
     }
 
+    [Authorize(Policy = Policies.Founder), HttpPost("/library/{id:int}/category")]
+    public async Task<IActionResult> DocumentCategory(int id, DocumentKind kind, CancellationToken ct)
+    {
+        Flash(await documents.SetKindAsync(Actor, id, kind, ct));
+        return RedirectToAction(nameof(Library));
+    }
+
     [Authorize(Policy = Policies.Founder), HttpPost("/library/{id:int}/grant")]
     public async Task<IActionResult> Grant(int id, int investorId, bool grant, CancellationToken ct)
     {
@@ -287,12 +301,33 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     }
 
     [Authorize(Policy = Policies.FounderOrInvestor), HttpGet("/library/{id:int}/download")]
+    [HttpGet("/library/{id:int}/preview")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Download(int id, CancellationToken ct)
     {
-        var result = await documents.AuthorizeDownloadAsync(Actor, id, ct);
-        if (result.IsFailure) return result.Error.Code == ErrorCodes.NotFound ? NotFound() : Forbid();
-        var stream = await storage.OpenAsync(result.Value.StorageKey, ct);
-        return stream is null ? NotFound() : File(stream, "application/octet-stream", result.Value.FileName);
+        var result = await documents.OpenAsync(Actor, id, ct);
+        if (result.IsFailure)
+        {
+            if (result.Error.Code == "nda_required")
+            {
+                var prompt = await documents.NdaPromptAsync(Actor, id, ct);
+                ViewData["Preview"] = Request.Path.Value!.EndsWith("/preview", StringComparison.Ordinal);
+                return prompt.IsSuccess ? View("Nda", prompt.Value) : NotFound();
+            }
+            Flash(Result.Failure(result.Error));
+            return RedirectToAction(nameof(Library));
+        }
+        if (Request.Path.Value!.EndsWith("/preview", StringComparison.Ordinal) && Path.GetExtension(result.Value.FileName).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+            return File(result.Value.Content, "application/pdf");
+        return File(result.Value.Content, "application/octet-stream", result.Value.FileName);
+    }
+
+    [Authorize(Policy = Policies.Investor), HttpPost("/library/{id:int}/nda")]
+    public async Task<IActionResult> AcceptNda(int id, string version, bool accepted, bool preview, CancellationToken ct)
+    {
+        if (!accepted) return BadRequest();
+        Flash(await documents.AcceptNdaAsync(Actor, id, version, ct));
+        return Redirect($"/library/{id}/{(preview ? "preview" : "download")}");
     }
 
     // ------------------------------------------------------------ posts & promotions (owner)
@@ -406,6 +441,14 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
         Investor = Actor.IsInvestor ? (await investors.GetDetailAsync(Actor, Actor.InvestorId!.Value, ct)).Value : null,
     });
 
+    [Authorize(Policy = Policies.Founder), HttpPost("/settings/metrics")]
+    public async Task<IActionResult> Metric(int? id, string name, string value, DateOnly period, bool remove, CancellationToken ct)
+    {
+        if (!ModelState.IsValid && !remove) return BadRequest();
+        Flash(await startups.SaveMetricAsync(Actor, id, name, value, period, remove, ct));
+        return Redirect("/settings");
+    }
+
     [Authorize(Policy = Policies.Founder), HttpPost("/settings/startup")]
     public async Task<IActionResult> UpdateStartup(UpdateStartupRequest request, CancellationToken ct) {
         if (!ModelState.IsValid || !ModelState.ContainsKey(nameof(request.FundingGoalBdt)))
@@ -436,16 +479,15 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/verification")]
     [RequestSizeLimit(32 * 1024 * 1024)]
     public async Task<IActionResult> SubmitVerification(LicenceHolderType? licenceHolderType, string? licenceHolderName,
-        string identityKind, IFormFile? identity, IFormFile? business, IFormFile? ownership,
+        string identityKind, IFormFile? identity, IFormFile? selfie,
         [FromServices] IMalwareScanner scanner, [FromServices] IVerificationUploadStorage intake, CancellationToken ct)
     {
-        var files = new List<(string Kind, IFormFile? File)> { (identityKind, identity), (Actor.IsFounder ? "TradeLicence" : "Credential", business) };
-        if (ownership != null) files.Add(("OwnershipProof", ownership));
-        foreach (var (_, file) in files)
+        var files = new List<(string Kind, IFormFile? File)> { (identityKind, identity), ("Selfie", selfie) };
+        foreach (var (kind, file) in files)
         {
             if (file is null || file.Length is <= 0 or > 10 * 1024 * 1024 ||
-                !await FileSignatures.LooksLikeAsync(file, [".pdf", ".jpg", ".jpeg", ".png"]))
-                return Back(Result.Failure(ErrorCodes.Validation, "Each required file must be a PDF, JPEG or PNG up to 10 MB."), nameof(Verification));
+                !await FileSignatures.LooksLikeAsync(file, kind == "Selfie" ? [".jpg", ".jpeg", ".png"] : [".pdf", ".jpg", ".jpeg", ".png"]))
+                return Back(Result.Failure(ErrorCodes.Validation, "Identity must be a PDF, JPEG or PNG. The selfie must be a JPEG or PNG. Each file is limited to 10 MB."), nameof(Verification));
             await using var content = file.OpenReadStream();
             if (await scanner.ScanAsync(content, ct) != ScanVerdict.Clean)
                 return Back(Result.Failure(ErrorCodes.UploadPendingScan, "Evidence could not be cleared by the scanner. Please check the file and try again."), nameof(Verification));

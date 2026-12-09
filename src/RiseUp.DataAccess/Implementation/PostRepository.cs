@@ -18,7 +18,7 @@ namespace RiseUp.DataAccess.Repositories;
 public sealed class PostRepository(RiseUpDbContext db, RiseUp.Framework.Time.IClock clock) : Repository<StartupPost>(db), IPostRepository
 {
     private IQueryable<StartupPost> Live => Set.Where(p => p.LiveTitle != null && !p.IsHidden &&
-        (Db.Startups.Any(s => s.Id == p.StartupId && !s.IsDeleted && !s.IsSuspended) ||
+        (Db.Startups.Any(s => s.Id == p.StartupId && !s.IsDeleted && !s.IsSuspended && s.PublicationStatus == PublicationStatus.Published) ||
          Db.InvestorProfiles.Any(i => i.Id == p.InvestorId && !i.IsDeleted && !i.IsSuspended &&
              i.VerificationStatus == VerificationStatus.Verified && i.VerifiedUntilUtc > clock.UtcNow)));
 

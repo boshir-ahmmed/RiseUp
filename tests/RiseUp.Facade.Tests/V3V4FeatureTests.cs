@@ -57,7 +57,7 @@ public class V3V4FeatureTests
         Assert.Equal("F. Kabir", await h.Run<NameDirectory, string>(x => x.CurrentNameAsync(founder)));
         Assert.True((await Alias(founder, null)).IsSuccess);
         Assert.Null((await GuestView()).Value!.FounderPublicName);
-        Assert.Equal("Farhan Chowdhury", await h.Run<NameDirectory, string>(x => x.CurrentNameAsync(founder)));
+        Assert.Equal("Founder", await h.Run<NameDirectory, string>(x => x.CurrentNameAsync(founder)));
     }
 
     [Fact]

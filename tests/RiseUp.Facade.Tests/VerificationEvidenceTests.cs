@@ -20,7 +20,7 @@ public class VerificationEvidenceTests
         var owner = await h.PendingFounder();
         var status = await h.Run<IVerificationFacade, Result<ApplicantStatusDto>>(v => v.GetApplicantStatusAsync(owner));
         Assert.True(status.Value!.AwaitingReview);
-        Assert.Contains("TradeLicence", status.Value.DocumentKinds);
+        Assert.Contains("Selfie", status.Value.DocumentKinds);
         var other = await h.Founder();
         var wrongAccount = owner with { AccountId = other.AccountId };
         var denied = await h.Run<IVerificationFacade, Result<ApplicantStatusDto>>(v => v.GetApplicantStatusAsync(wrongAccount));

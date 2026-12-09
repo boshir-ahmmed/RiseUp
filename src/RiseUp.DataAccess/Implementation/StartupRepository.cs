@@ -17,7 +17,7 @@ namespace RiseUp.DataAccess.Repositories;
 
 public sealed class StartupRepository(RiseUpDbContext db, RiseUp.Framework.Time.IClock clock) : Repository<Startup>(db), IStartupRepository
 {
-    private IQueryable<Startup> Visible => Set.Where(s => !s.IsDeleted && !s.IsSuspended);
+    private IQueryable<Startup> Visible => Set.Where(s => !s.IsDeleted && !s.IsSuspended && s.PublicationStatus == PublicationStatus.Published);
 
     public async Task<IReadOnlyList<Startup>> GetManyAsync(IReadOnlyCollection<int> ids, CancellationToken ct = default) =>
         await Set.AsNoTracking().Where(s => ids.Contains(s.Id)).ToListAsync(ct);
@@ -33,7 +33,7 @@ public sealed class StartupRepository(RiseUpDbContext db, RiseUp.Framework.Time.
         var query = Visible.AsNoTracking();
         query = q.VerifiedOnly
             ? query.Where(s => (s.VerificationStatus == VerificationStatus.Verified && s.VerifiedUntilUtc > clock.UtcNow))
-            : query.Where(s => (s.VerificationStatus == VerificationStatus.Verified && s.VerifiedUntilUtc > clock.UtcNow) || s.VerificationStatus == VerificationStatus.Pending);
+            : query;
         var term = DirectorySearchPattern.Literal(q.Text ?? "");
         if (term.Length > 0)
         {

@@ -17,9 +17,11 @@ public static class RuleBasedMatcher
         var reasons = new List<string>();
         var score = 0;
         var sectors = a.Industries.Intersect(b.Industries, StringComparer.OrdinalIgnoreCase).ToList();
-        if (sectors.Count > 0) { score += 40; reasons.Add($"Sector match: {string.Join(", ", sectors)}"); }
+        if (a.AnyIndustry || b.AnyIndustry) { score += 40; reasons.Add("Open to any industry"); }
+            else if (sectors.Count > 0) { score += 40; reasons.Add($"Sector match: {string.Join(", ", sectors)}"); }
         var stages = a.Stages.Intersect(b.Stages).ToList();
-        if (stages.Count > 0) { score += 30; reasons.Add($"Stage fit: {string.Join(", ", stages)}"); }
+        if (a.AnyStage || b.AnyStage) { score += 30; reasons.Add("Open to any stage"); }
+            else if (stages.Count > 0) { score += 30; reasons.Add($"Stage fit: {string.Join(", ", stages)}"); }
         var investor = a.MinBdt.HasValue ? a : b;
         var (min, max) = (investor.MinBdt, investor.MaxBdt);
         var goal = a.MinBdt is null ? a.MaxBdt : b.MinBdt is null ? b.MaxBdt : null;

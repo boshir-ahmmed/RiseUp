@@ -43,7 +43,10 @@ public sealed class MediaFacade(IMediaRepository media, IFileStorage storage, IM
                 var p = await profiles.GetForAccountAsync(accountId, ct);
                 return p?.PhotoMediaId == asset.Id && (p.ReviewedPortraitId == asset.Id || actor.AccountId == accountId ||
                     actor.IsAdmin(AdminRole.VerificationAdmin) || actor.IsAdmin(AdminRole.SuperAdmin));
-            case MediaKind.ProfilePhoto or MediaKind.ProfileLogo or MediaKind.ProfileCover or MediaKind.StartupLogo or MediaKind.StartupCover:
+            case MediaKind.StartupLogo or MediaKind.StartupCover:
+                return owner || asset.OwnerStartupId is int publicId && await startups.GetByIdAsync(publicId, ct) is
+                    { PublicationStatus: PublicationStatus.Published, IsSuspended: false, IsDeleted: false };
+            case MediaKind.ProfilePhoto or MediaKind.ProfileLogo or MediaKind.ProfileCover:
                 return true;
             case MediaKind.PostImage or MediaKind.PostVideo:
                 return owner || await IsPublicPostMediaAsync(asset.Id, ct);
@@ -80,7 +83,7 @@ public sealed class MediaFacade(IMediaRepository media, IFileStorage storage, IM
         if (startup is null || !startup.IsActiveVerifiedAt(clock.UtcNow)) return false;
         var isTeaser = asset.Id == package.TeaserVideoId || asset.Id == package.TeaserPosterId;
         var isDemo = asset.Id == package.DemoVideoId || asset.Id == package.DemoPosterId;
-        if ((isTeaser && package.PublicTeaser) || (isDemo && package.PublicDemo)) return true;
+        if (startup.PublicationStatus == PublicationStatus.Published && ((isTeaser && package.PublicTeaser) || (isDemo && package.PublicDemo))) return true;
         return await IsRecipientAsync(actor, package.StartupId, ct);
     }
 
@@ -89,7 +92,7 @@ public sealed class MediaFacade(IMediaRepository media, IFileStorage storage, IM
 
     private async Task<bool> IsVisiblePublisherAsync(RiseUp.Entities.Social.StartupPost post, CancellationToken ct) =>
         post.InvestorId is int iid ? (await investors.GetByIdAsync(iid, ct))?.IsActiveVerifiedAt(clock.UtcNow) == true :
-        post.StartupId is int sid && await startups.GetByIdAsync(sid, ct) is { IsSuspended: false, IsDeleted: false };
+        post.StartupId is int sid && await startups.GetByIdAsync(sid, ct) is { IsSuspended: false, IsDeleted: false, PublicationStatus: PublicationStatus.Published };
 
     /// <summary>An investor with a pending or accepted pitch from this startup.</summary>
     private async Task<bool> IsRecipientAsync(Actor actor, int startupId, CancellationToken ct)

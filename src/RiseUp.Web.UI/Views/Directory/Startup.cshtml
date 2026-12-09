@@ -14,7 +14,7 @@
             <h1 class="prof-n">@s.Name</h1>
             @if (s.FounderPublicName is not null) { <p class="small muted">Founder · @s.FounderPublicName</p> }
             <p class="lead prof-hl">@s.Tagline</p>
-            <div class="row prof-meta">@if (s.Status == VerificationStatus.Verified) {<span class="badge b-ver" title="Identity and business ownership manually checked. Not an investment endorsement.">✓ Verified Startup</span>} else {<span class="badge b-pend">Verification @s.Status.ToString().ToLowerInvariant()</span>}<partial name="_IndustryChip" model="s.Industry" /><span class="chip">@Ui.Stage(s.Stage)</span><span class="chip">@s.Location</span><span class="chip">Founded @s.FoundingYear</span></div>
+            <div class="row prof-meta">@if (s.Status == VerificationStatus.Verified) {<span class="badge b-ver" title="Founder identity manually checked.">✓ Founder identity verified</span>} else {<span class="badge b-pend">Verification @s.Status.ToString().ToLowerInvariant()</span>}<partial name="_IndustryChip" model="s.Industry" /><span class="chip">@s.ProductStage</span>@if (s.IsRaising) { <span class="badge b-ver">Raising</span> }<span class="chip">@s.Location</span>@if (s.FoundingYear > 0) { <span class="chip">Founded @s.FoundingYear</span> }</div>
             @if (s.Status != VerificationStatus.Verified) { <div class="notice n-warn mt16">This is a basic public profile. This startup cannot pitch, post or receive invitations until verified.</div> }
             <div class="row prof-actions">
                 @if (s.ViewerIsConnected) { <span class="badge b-ver">Connected</span> <a class="btn btn-primary" href="/conversations">Message</a> <a class="btn btn-outline" href="/investments/@s.Id/@actor.InvestorId">Investment record</a> }
@@ -43,13 +43,21 @@
             @if (spot?.Demo is not null) { <a href="@spot.Demo.Url" class="btn btn-outline">Watch product demo</a> }
         </div>
         <div class="stack">
-            <div class="card card-b"><h3>Funding &amp; metrics</h3>
-                @if (s.FundingGoalBdt is not null)
-                {
-                    <dl class="kv profile-facts"><dt>Funding goal</dt><dd>@Ui.Bdt(s.FundingGoalBdt)</dd>@foreach (var m in s.Metrics!) {<dt>@m.Name</dt><dd>@m.Value</dd>}</dl><p class="tiny muted mt16 mb0">Founder-reported. Not independently audited by RiseUp.</p>
-                }
-                else { <div class="lock">🔒 Funding requirements and business metrics are visible to verified investors only.</div> }
-            </div>
+            <section class="card card-b"><h2>Business documents</h2>
+                @if (s.BusinessVerification is null) { <p>Not registered</p> }
+                else if (s.BusinessVerification.Percentage is decimal percentage) { <p><strong>@percentage%</strong> · @s.BusinessVerification.Approved of @s.BusinessVerification.Required required documents verified</p>@if (s.BusinessVerification.InGrace > 0) { <p>Renewal due for @s.BusinessVerification.InGrace document(s).</p> } }
+                else { <p>Checklist awaiting review</p> }
+            </section>
+            <section class="card card-b"><h2>Traction</h2>
+                <p class="small muted">Founder-reported figures.</p>
+                @if (s.PublicMetrics is { Count: > 0 }) {
+                    <dl class="kv">@foreach (var metric in s.PublicMetrics) { <dt>@metric.Name</dt><dd><strong>@metric.Value</strong><div class="tiny muted">@(metric.Period?.ToString("MMMM yyyy") ?? "Period not provided") · Updated @Ui.Dhaka(metric.UpdatedAt)</div></dd> }</dl>
+                } else { <p>No figures shared yet.</p> }
+            </section>
+            <section class="card card-b"><h2>Fundraising</h2>
+                @if (s.FundingGoalBdt is not null) { <p>@Ui.Bdt(s.FundingGoalBdt)</p> }
+                else { <p class="muted">Funding requirements are visible to verified investors.</p> }
+            </section>
             <div class="card card-b"><h3>Contact</h3>
                 @if (s.ContactEmail is not null) { <dl class="kv profile-facts"><dt>Founder</dt><dd class="row"><span class="member-identity"><partial name="_Avatar" model="(s.OwnerName!, s.OwnerPhotoUrl, s.ColorIndex, 52)" /><partial name="_PersonalLogo" model="(s.OwnerName!, s.OwnerLogoUrl, s.ColorIndex)" /></span> @s.OwnerName</dd><dt>Email</dt><dd>@s.ContactEmail</dd><dt>Phone</dt><dd>@(s.ContactPhone ?? "—") @if (s.PhoneVerified) { <span class="badge b-ver">Mobile verified</span> }</dd></dl> }
                 else { <div class="lock">🔒 Contact details are shared only after a pitch or invitation is accepted.</div> }

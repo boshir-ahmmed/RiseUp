@@ -18,5 +18,6 @@ public interface ITeamAccountFacade
     Task<Result<OneTimeCredential>> ResetPasswordAsync(Actor owner, int teamAccountId, CancellationToken ct = default);
     Task<Result> DeactivateAsync(Actor owner, int teamAccountId, CancellationToken ct = default);
     Task<Result> ReactivateAsync(Actor owner, int teamAccountId, bool restorePreviousConversations, CancellationToken ct = default);
+    Task<Result> ApproveListingAsync(Actor actor, bool approve, CancellationToken ct);
     Task<Result> DeleteAsync(Actor owner, int teamAccountId, CancellationToken ct = default);
 }

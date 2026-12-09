@@ -3,6 +3,9 @@ namespace RiseUp.Entities.Common;
 public enum PrimaryRole { Founder = 1, Investor = 2, TeamMember = 3, Admin = 4 }
 public enum AdminRole { None = 0, SuperAdmin = 1, VerificationAdmin = 2, Moderator = 3, FinanceAdmin = 4 }
 public enum VerificationStatus { Unverified = 0, Pending = 1, Verified = 2, Rejected = 3, Expired = 4, Revoked = 5 }
+public enum PublicationStatus { Draft, Published, Hidden }
+public enum ProductStage { Idea = 1, Prototype, Mvp, EarlyRevenue, Growth }
+public enum LegalStructure { Unregistered, SoleProprietorship, Partnership, PrivateLimited, ForeignEntity }
 public enum FundingStage { PreSeed = 1, Seed = 2, SeriesA = 3, SeriesB = 4 }
 public enum RequestType { Pitch = 1, Invitation = 2 }
 public enum RequestStatus { Pending = 0, Accepted = 1, Rejected = 2, Expired = 3, Cancelled = 4 }
@@ -14,7 +17,7 @@ public enum PostCategory { Announcements = 1, Milestones = 2, Products = 3, Achi
 public enum ModerationState { None = 0, PendingCheck = 1, Approved = 2, Rejected = 3, AiUnavailable = 4 }
 public enum PaymentStatus { Pending = 0, Paid = 1, Failed = 2, Refunded = 3, RequiresReview = 4 }
 public enum PromotionStatus { Active = 1, Paused = 2, Completed = 3 }
-public enum DocumentKind { PitchDeck = 1, Supporting = 2 }
+public enum DocumentKind { PitchDeck = 1, Supporting = 2, Financial = 3, Legal = 4 }
 public enum ScanStatus { Pending = 0, Clean = 1, Infected = 2 }
 public enum ReportStatus { Open = 0, Dismissed = 1, Actioned = 2 }
 public enum ReportKind { Post = 1, Comment = 2, Profile = 3, GroupMessage = 4 }

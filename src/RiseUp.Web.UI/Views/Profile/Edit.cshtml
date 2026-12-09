@@ -90,3 +90,15 @@
     </div>
 </div>
 @section Scripts { <script src="~/js/pages/cropper.js" type="module" asp-append-version="true"></script> }
+
+@if (CurrentActor.From(User).IsTeamMember) {
+    <section class="card card-b"><h2>Public team listing</h2><a href="/profile-evidence">Verify co-founder identity</a><p>Your name, role, photo and professional details can appear on your startup’s public page after you approve.</p>
+        <form method="post" action="/team/listing-consent" asp-antiforgery="true"><button class="btn btn-primary" name="approve" value="true">Approve my listing</button><button class="btn btn-outline" name="approve" value="false">Keep my listing private</button></form>
+    </section>
+}
+
+@if (!Model.IsTeamMember && !Model.IsAdmin) {
+    <section class="card card-b"><h2>Contact sharing</h2><p>Your email is shared automatically after a connection is accepted. Phone sharing is optional.</p>
+        <form method="post" action="/me/contact-sharing" asp-antiforgery="true"><label><input type="checkbox" name="share" value="true" checked="@(!Model.HideContactPhone)" /> Share my phone with accepted connections</label><button class="btn btn-primary">Save contact preference</button></form>
+    </section>
+}

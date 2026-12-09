@@ -19,5 +19,7 @@ public interface IDocumentRepository : IRepository<PrivateDocument>
     Task<IReadOnlyList<PrivateDocument>> ListPendingScanAsync(int take, CancellationToken ct = default);
     Task<DocumentAccessGrant?> GetActiveGrantAsync(int documentId, int investorId, CancellationToken ct = default);
     Task<IReadOnlyList<DocumentAccessGrant>> ListActiveGrantsForInvestorAsync(int investorId, CancellationToken ct = default);
+    Task<bool> HasNdaAsync(int startupId, int investorId, string version, CancellationToken ct);
+    Task AddNdaAsync(NdaAcceptance acceptance, CancellationToken ct);
     Task AddGrantAsync(DocumentAccessGrant grant, CancellationToken ct = default);
 }

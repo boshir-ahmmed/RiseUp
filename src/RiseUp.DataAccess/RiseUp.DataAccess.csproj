@@ -17,8 +17,11 @@
     <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.14" />
+    <PackageReference Include="PDFsharp" Version="6.2.3" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
   </ItemGroup>
+
+  <ItemGroup><EmbeddedResource Include="Assets/DejaVuSans.ttf" /></ItemGroup>
 
   <!-- Ports are compiled by RiseUp.Entities via project-linked sources, not here. -->
   <ItemGroup>

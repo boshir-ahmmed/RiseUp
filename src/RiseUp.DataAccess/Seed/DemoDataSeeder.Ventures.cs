@@ -120,7 +120,7 @@ public sealed partial class DemoDataSeeder
         db.Connections.Add(new() { StartupId = s.Id, InvestorId = partner.Id, ConversationId = group.Id, CreatedAtUtc = group.CreatedAtUtc });
         db.Messages.AddRange(new Message { ConversationId = group.Id, AuthorKind = MemberKind.Investor, AuthorAccountId = partner.AccountId,
             AuthorName = partner.DisplayName, Body = $"Which {v.Unit} are returning most often?", SentAtUtc = now.AddDays(-2) },
-            new Message { ConversationId = group.Id, AuthorKind = MemberKind.Owner, AuthorAccountId = founder.Id, AuthorName = founder.FullName,
+            new Message { ConversationId = group.Id, AuthorKind = MemberKind.Owner, AuthorAccountId = founder.Id, AuthorName = founder.DisplayName,
                 Body = "Our earliest pilot group has the highest repeat use. Let's review the breakdown together.", SentAtUtc = now.AddDays(-1) });
         db.Meetings.Add(new Meeting { ConversationId = group.Id, ProposedByKind = MemberKind.Investor, ProposedByAccountId = partner.AccountId,
             ProposedByName = partner.DisplayName, Agenda = $"Review {s.Name}'s pilot results", Slot1Utc = now.AddDays(2),

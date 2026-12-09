@@ -10,6 +10,10 @@ namespace RiseUp.Facade.ConfidentialDocuments;
 
 public interface IDocumentFacade
 {
+    Task<Result<NdaDocumentDto>> NdaPromptAsync(Actor actor, int documentId, CancellationToken ct);
+    Task<Result> SetKindAsync(Actor actor, int documentId, DocumentKind kind, CancellationToken ct);
+    Task<Result> AcceptNdaAsync(Actor actor, int documentId, string version, CancellationToken ct);
+    Task<Result<(Stream Content, string FileName)>> OpenAsync(Actor actor, int documentId, CancellationToken ct);
     Task<IReadOnlyList<DocumentDto>> ListOwnAsync(Actor owner, CancellationToken ct = default);
     Task<IReadOnlyList<DocumentDto>> ListSharedWithMeAsync(Actor investor, CancellationToken ct = default);
     Task<Result<int>> RegisterUploadAsync(Actor owner, string fileName, DocumentKind kind, long sizeBytes, string storageKey, CancellationToken ct = default);

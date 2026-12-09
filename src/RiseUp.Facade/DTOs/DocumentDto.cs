@@ -9,3 +9,5 @@ using RiseUp.Framework.Time;
 namespace RiseUp.Facade.ConfidentialDocuments;
 
 public sealed record DocumentDto(int Id, string FileName, DocumentKind Kind, long SizeBytes, ScanStatus Scan, IReadOnlyList<int> GrantedInvestorIds);
+
+public sealed record NdaDocumentDto(int Id, string Startup, string FileName);

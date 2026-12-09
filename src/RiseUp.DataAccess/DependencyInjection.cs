@@ -38,6 +38,8 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
         services.AddScoped<IStartupRepository, StartupRepository>();
+        services.AddScoped<IProfileEvidenceRepository, ProfileEvidenceRepository>();
+        services.AddSingleton<IPdfWatermarker, PdfWatermarker>();
         services.AddScoped<IInvestorRepository, InvestorRepository>();
         services.AddScoped<IInvestmentRepository, InvestmentRepository>();
         services.AddScoped<IConnectionRepository, ConnectionRepository>();

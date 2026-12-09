@@ -137,7 +137,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
             var investor = p.InvestorId is int iid ? backers.GetValueOrDefault(iid) : null;
             if (startup is not { IsDeleted: false, IsSuspended: false } && investor is not { IsDeleted: false, IsSuspended: false }) continue;
             var photo = investor is not null && photos.TryGetValue(investor.AccountId, out var portrait) ? portrait : startup?.LogoMediaId;
-            result.Add(new FeedItemDto(p.Id, p.StartupId, startup?.Name ?? investor!.DisplayName, startup?.Industry ?? investor!.Affiliation,
+            result.Add(new FeedItemDto(p.Id, p.StartupId, startup?.Name ?? investor!.DisplayName, startup?.Industry ?? investor!.PublicAffiliation,
                 startup?.Location ?? investor!.Location, startup?.IsActiveVerifiedAt(clock.UtcNow) ?? investor!.IsActiveVerifiedAt(clock.UtcNow),
                 startup?.ColorIndex ?? investor!.ColorIndex, p.Category,
                 p.LiveTitle!, p.LiveBody!, p.ImageStorageKey, p.PublishedAtUtc ?? p.CreatedAtUtc, likes.GetValueOrDefault(p.Id), comments.GetValueOrDefault(p.Id),

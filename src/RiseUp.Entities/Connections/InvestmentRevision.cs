@@ -7,6 +7,10 @@ public enum InvestmentDecision { Pending, Confirmed, Declined, Withdrawn }
 /// <summary>One proposed cumulative investment balance. Published revisions remain available during corrections.</summary>
 public class InvestmentRevision : BaseEntity, IConcurrencyAware
 {
+    public bool CompanyApprovedPublication { get; set; }
+    public bool InvestorApprovedPublication { get; set; }
+    public bool CompanyApprovedAmount { get; set; }
+    public bool InvestorApprovedAmount { get; set; }
     public int ConnectionId { get; set; }
     public int PreviousRevisionId { get; set; }
     public long AmountPaisa { get; set; }
@@ -20,4 +24,4 @@ public class InvestmentRevision : BaseEntity, IConcurrencyAware
 }
 
 public sealed record PublishedInvestment(int StartupId, string StartupName, int InvestorId, string InvestorName,
-    decimal AmountBdt, DateOnly AsOf, bool DocumentReviewed);
+    decimal? AmountBdt, DateOnly AsOf, bool DocumentReviewed);

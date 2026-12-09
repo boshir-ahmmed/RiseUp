@@ -11,4 +11,4 @@ using RiseUp.Framework.Time;
 namespace RiseUp.Facade.TeamAccounts;
 
 public sealed record CreateTeamAccountRequest(string FullName, string Designation, string Username, string Email, string? LinkedInUrl,
-    string? Password = null, TeamGroupMode GroupMode = TeamGroupMode.Selected, int[]? GroupIds = null);
+    string? Password = null, TeamGroupMode GroupMode = TeamGroupMode.Selected, int[]? GroupIds = null, bool IsCofounder = false);

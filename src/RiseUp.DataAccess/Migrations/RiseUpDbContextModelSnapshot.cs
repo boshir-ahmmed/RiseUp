@@ -159,6 +159,12 @@ namespace RiseUp.DataAccess.Migrations
                     b.Property<DateOnly>("AsOf")
                         .HasColumnType("date");
 
+                    b.Property<bool>("CompanyApprovedAmount")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CompanyApprovedPublication")
+                        .HasColumnType("bit");
+
                     b.Property<int>("ConnectionId")
                         .HasColumnType("int");
 
@@ -177,6 +183,12 @@ namespace RiseUp.DataAccess.Migrations
 
                     b.Property<int?>("EvidenceOpenedByAccountId")
                         .HasColumnType("int");
+
+                    b.Property<bool>("InvestorApprovedAmount")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("InvestorApprovedPublication")
+                        .HasColumnType("bit");
 
                     b.Property<int>("PreviousRevisionId")
                         .HasColumnType("int");
@@ -720,6 +732,9 @@ namespace RiseUp.DataAccess.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<bool>("HideContactPhone")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsSuspended")
                         .HasColumnType("bit");
 
@@ -797,6 +812,9 @@ namespace RiseUp.DataAccess.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("CompanyPublicationApprovedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -849,6 +867,15 @@ namespace RiseUp.DataAccess.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<bool>("AffiliationVerified")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("AnyIndustry")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("AnyStage")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Bio")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -880,6 +907,9 @@ namespace RiseUp.DataAccess.Migrations
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTime?>("NoFeePledgeAcceptedAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("PreferredIndustries")
                         .IsRequired()
@@ -2088,6 +2118,41 @@ namespace RiseUp.DataAccess.Migrations
                     b.ToTable("DocumentAccessGrants");
                 });
 
+            modelBuilder.Entity("RiseUp.Entities.Startups.NdaAcceptance", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AgreementVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("InvestorId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StartupId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvestorId");
+
+                    b.HasIndex("StartupId", "InvestorId", "AgreementVersion")
+                        .IsUnique();
+
+                    b.ToTable("NdaAcceptances", (string)null);
+                });
+
             modelBuilder.Entity("RiseUp.Entities.Startups.PrivateDocument", b =>
                 {
                     b.Property<int>("Id")
@@ -2175,8 +2240,18 @@ namespace RiseUp.DataAccess.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
                     b.Property<int>("ColorIndex")
                         .HasColumnType("int");
+
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
 
                     b.Property<int?>("CoverMediaId")
                         .HasColumnType("int");
@@ -2204,8 +2279,14 @@ namespace RiseUp.DataAccess.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsRaising")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsSuspended")
                         .HasColumnType("bit");
+
+                    b.Property<int>("LegalStructure")
+                        .HasColumnType("int");
 
                     b.Property<string>("Location")
                         .IsRequired()
@@ -2226,6 +2307,12 @@ namespace RiseUp.DataAccess.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.Property<int>("OwnerAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ProductStage")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PublicationStatus")
                         .HasColumnType("int");
 
                     b.Property<int>("Stage")
@@ -2292,6 +2379,9 @@ namespace RiseUp.DataAccess.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
 
+                    b.Property<DateOnly?>("Period")
+                        .HasColumnType("date");
+
                     b.Property<int>("StartupId")
                         .HasColumnType("int");
 
@@ -2341,8 +2431,17 @@ namespace RiseUp.DataAccess.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(0);
 
+                    b.Property<DateTime?>("IdentityVerifiedUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsCofounder")
+                        .HasColumnType("bit");
+
                     b.Property<string>("LinkedInUrl")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("ListingApprovedAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
@@ -2439,6 +2538,96 @@ namespace RiseUp.DataAccess.Migrations
                     b.HasIndex("StartupId");
 
                     b.ToTable("OwnershipTransferCases");
+                });
+
+            modelBuilder.Entity("RiseUp.Entities.Verification.ProfileEvidence", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AccountId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Approved")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ApprovedReferenceUrl")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ApprovedStorageKey")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("AwaitingReview")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("InvestorId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("LegalStructure")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OpenedByAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReferenceUrl")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("Required")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("ReviewerAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("StartupId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StorageKey")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("TeamAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("InvestorId");
+
+                    b.HasIndex("StartupId");
+
+                    b.HasIndex("TeamAccountId");
+
+                    b.ToTable("ProfileEvidence", (string)null);
                 });
 
             modelBuilder.Entity("RiseUp.Entities.Verification.VerificationApplication", b =>
@@ -2934,6 +3123,21 @@ namespace RiseUp.DataAccess.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("RiseUp.Entities.Startups.NdaAcceptance", b =>
+                {
+                    b.HasOne("RiseUp.Entities.Investors.InvestorProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InvestorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RiseUp.Entities.Startups.Startup", null)
+                        .WithMany()
+                        .HasForeignKey("StartupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("RiseUp.Entities.Startups.PrivateDocument", b =>
                 {
                     b.HasOne("RiseUp.Entities.Startups.Startup", null)
@@ -2986,6 +3190,29 @@ namespace RiseUp.DataAccess.Migrations
                         .HasForeignKey("StartupId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("RiseUp.Entities.Verification.ProfileEvidence", b =>
+                {
+                    b.HasOne("RiseUp.Entities.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RiseUp.Entities.Investors.InvestorProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InvestorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RiseUp.Entities.Startups.Startup", null)
+                        .WithMany()
+                        .HasForeignKey("StartupId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RiseUp.Entities.Startups.TeamAccount", null)
+                        .WithMany()
+                        .HasForeignKey("TeamAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("RiseUp.Entities.Verification.VerificationDocument", b =>

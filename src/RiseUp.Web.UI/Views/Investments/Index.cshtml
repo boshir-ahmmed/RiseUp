@@ -14,9 +14,14 @@
     @if (Model.Published is { } published)
     {
         <section class="card card-b">
-            <h2>Published investment</h2>
+            <h2>Confirmed investment</h2>
             <strong>@Ui.Bdt(published.AmountBdt)</strong> as of @published.AsOf.ToString("dd MMM yyyy")
             <p class="badge b-ver">@(published.HasEvidence ? "Document verified by counterparty" : "Confirmed by both parties")</p>
+            <form class="stack" method="post" action="@url/@published.Id/publication" asp-antiforgery="true">
+                <label><input type="checkbox" name="publish" value="true" checked="@published.MyPublicationConsent" /> I approve listing this investment publicly.</label>
+                <label><input type="checkbox" name="showAmount" value="true" checked="@published.MyAmountConsent" /> I also approve publishing the amount.</label>
+                <button class="btn btn-primary">Save my approval</button>
+            </form>
             @if (published.HasEvidence) { <div><a href="@url/@published.Id/evidence">Download supporting PDF</a></div> }
         </section>
     }
@@ -31,8 +36,8 @@
                 <form method="post" action="@url/@pending.Id/decide" asp-antiforgery="true" class="stack">
                     <input type="hidden" name="publish" value="true" />
                     @if (pending.HasEvidence) { <label><input type="checkbox" name="reviewed" value="true" required /> I reviewed the PDF and it supports this amount and date.</label> }
-                    <span class="small muted">Confirmation publishes the names, total amount and date on both profiles. The PDF stays private.</span>
-                    <div><button class="btn btn-primary">Confirm and publish</button></div>
+                    <span class="small muted">Confirmation records the investment. Public listing and amount sharing each require separate approval from both parties.</span>
+                    <div><button class="btn btn-primary">Confirm investment</button></div>
                 </form>
             }
             <form method="post" action="@url/@pending.Id/decide" asp-antiforgery="true">

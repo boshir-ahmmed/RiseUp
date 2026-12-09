@@ -108,6 +108,7 @@ public sealed partial class DemoDataSeeder(RiseUpDbContext db, IPasswordHasher h
 
         Startup S(int i, string name, string tagline, string desc, string industry, FundingStage stage, string loc, int year, decimal goal, bool verified, params (string, string)[] metrics) => new()
         {
+            PublicationStatus = PublicationStatus.Published, ProductStage = ProductStage.Mvp, Country = "Bangladesh", City = loc,
             OwnerAccountId = founders[i].Id, Name = name, NormalizedLegalName = name.ToUpperInvariant(), Tagline = tagline, Description = desc,
             Industry = industry, Stage = stage, Location = loc, FoundingYear = year, FundingGoalBdt = goal, ColorIndex = i,
             BusinessModel = "See profile", Website = name.Replace(" ", "").ToLowerInvariant() + ".example", Tags = industry.ToLowerInvariant(),
@@ -131,6 +132,7 @@ public sealed partial class DemoDataSeeder(RiseUpDbContext db, IPasswordHasher h
 
         InvestorProfile I(int i, string aff, string type, string industries, string stages, decimal min, decimal max, string loc, bool verified, bool receive, string bio) => new()
         {
+            AffiliationVerified = verified, NoFeePledgeAcceptedAtUtc = now,
             AccountId = investorUsers[i].Id, DisplayName = investorUsers[i].FullName, Affiliation = aff, InvestorType = type,
             PreferredIndustries = industries, PreferredStages = stages, TicketMinBdt = min, TicketMaxBdt = max, Location = loc, Bio = bio,
             VerificationStatus = verified ? VerificationStatus.Verified : VerificationStatus.Pending,
@@ -179,7 +181,7 @@ public sealed partial class DemoDataSeeder(RiseUpDbContext db, IPasswordHasher h
         db.Connections.Add(new StartupInvestorConnection { StartupId = nodi.Id, InvestorId = sadia.Id, ConversationId = conv.Id, CreatedAtUtc = now.AddDays(-38) });
         db.Messages.AddRange(
             new Message { ConversationId = conv.Id, AuthorKind = MemberKind.Investor, AuthorAccountId = investorUsers[0].Id, AuthorName = "Sadia Haque", Body = "Thanks for the pitch, Farhan. Could you share unit economics by corridor?", SentAtUtc = now.AddDays(-38), CreatedAtUtc = now.AddDays(-38) },
-            new Message { ConversationId = conv.Id, AuthorKind = MemberKind.Owner, AuthorAccountId = founders[0].Id, AuthorName = "Farhan Kabir", Body = "Absolutely. I've added Rafi from our ops team, he owns the corridor data.", SentAtUtc = now.AddDays(-37), CreatedAtUtc = now.AddDays(-37) },
+            new Message { ConversationId = conv.Id, AuthorKind = MemberKind.Owner, AuthorAccountId = founders[0].Id, AuthorName = "Founder", Body = "Absolutely. I've added Rafi from our ops team, he owns the corridor data.", SentAtUtc = now.AddDays(-37), CreatedAtUtc = now.AddDays(-37) },
             new Message { ConversationId = conv.Id, AuthorKind = MemberKind.Team, AuthorTeamAccountId = rafi.Id, AuthorName = "Rafi Ahmed", Body = "Dhaka–Chattogram is our densest lane: 46% of GMV.", SentAtUtc = now.AddDays(-37).AddHours(1), CreatedAtUtc = now.AddDays(-37) });
 
         // Pending requests: pitch Taka Ledger -> Sadia, invitation Arif -> Nodi Freight.
@@ -221,12 +223,12 @@ public sealed partial class DemoDataSeeder(RiseUpDbContext db, IPasswordHasher h
         {
             Subject = VerificationSubject.Startup, StartupId = startups[7].Id, Status = VerificationStatus.Pending, LicenceHolderType = LicenceHolderType.Individual,
             LicenceHolderName = "Ayesha Noor", SubmittedAtUtc = now.AddDays(-2), CreatedAtUtc = now.AddDays(-2),
-            Documents = [await DemoEvidenceAsync("NID", ct), await DemoEvidenceAsync("TradeLicence", ct)],
+            Documents = [await DemoEvidenceAsync("NID", ct), await DemoEvidenceAsync("Selfie", ct)],
         });
         db.VerificationApplications.Add(new VerificationApplication
         {
             Subject = VerificationSubject.Investor, InvestorId = investors[5].Id, Status = VerificationStatus.Pending, SubmittedAtUtc = now.AddDays(-1), CreatedAtUtc = now.AddDays(-1),
-            Documents = [await DemoEvidenceAsync("Passport", ct), await DemoEvidenceAsync("Credential", ct)],
+            Documents = [await DemoEvidenceAsync("Passport", ct), await DemoEvidenceAsync("Selfie", ct)],
         });
         await db.SaveChangesAsync(ct);
         db.Reports.Add(new UserReport { Kind = ReportKind.Comment, TargetReference = $"comment:{sampleComment.Id}", Reason = "Spam / self-promotion", ReporterAccountId = investorUsers[3].Id, Status = ReportStatus.Open, CreatedAtUtc = now.AddDays(-6) });
@@ -237,6 +239,12 @@ public sealed partial class DemoDataSeeder(RiseUpDbContext db, IPasswordHasher h
 
     private async Task<VerificationDocument> DemoEvidenceAsync(string kind, CancellationToken ct)
     {
+        if (kind == "Selfie")
+        {
+            await using var photo = File.OpenRead(Path.Combine(seedOptions.Value.DemoMediaPath, "portrait-ayesha.jpg"));
+            var photoKey = await SavePrivateAsync(photo, "selfie.jpg", ct);
+            return new VerificationDocument { Kind = kind, StorageKey = photoKey, ScanStatus = ScanStatus.Pending };
+        }
         using var bytes = new MemoryStream(MinimalPdf("Fictional verification sample", [kind, "For demonstration only."]));
         var key = await SavePrivateAsync(bytes, "sample.pdf", ct);
         return new VerificationDocument { Kind = kind, StorageKey = key, ScanStatus = ScanStatus.Pending };

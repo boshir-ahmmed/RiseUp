@@ -10,6 +10,13 @@ public class InvestorProfile : BaseEntity, IConcurrencyAware
     public string DisplayName { get; set; } = string.Empty;
     public string Affiliation { get; set; } = string.Empty;
     public string InvestorType { get; set; } = string.Empty;
+    public bool AffiliationVerified { get; set; }
+    public bool AnyIndustry { get; set; }
+    public bool AnyStage { get; set; }
+    public DateTime? NoFeePledgeAcceptedAtUtc { get; set; }
+    public bool CanAcceptPitches => NoFeePledgeAcceptedAtUtc.HasValue && !string.IsNullOrWhiteSpace(InvestorType)
+        && (AnyIndustry || Industries.Any()) && (AnyStage || Stages.Any());
+    public string PublicAffiliation => AffiliationVerified ? Affiliation : string.Empty;
     public string Bio { get; set; } = string.Empty;
     /// <summary>Comma-separated industries (normalised table is a later migration).</summary>
     public string PreferredIndustries { get; set; } = string.Empty;
@@ -20,7 +27,7 @@ public class InvestorProfile : BaseEntity, IConcurrencyAware
     public string Location { get; set; } = string.Empty;
     public VerificationStatus VerificationStatus { get; set; }
     public DateTime? VerifiedUntilUtc { get; set; }
-    public bool ReceivePitches { get; set; } = true;
+    public bool ReceivePitches { get; set; }
     public bool IsSuspended { get; set; }
     public bool IsDeleted { get; set; }
     public int ColorIndex { get; set; }
@@ -40,6 +47,7 @@ public class InvestorClaim : BaseEntity
     public string StartupName { get; set; } = string.Empty;
     public int Year { get; set; }
     public string Round { get; set; } = string.Empty;
+    public DateTime? CompanyPublicationApprovedAtUtc { get; set; }
     public bool IsConfirmed { get; set; }
     public string? EvidenceReference { get; set; }
 }

@@ -18,6 +18,7 @@ public interface IProfileFacade
     Task<Result<ProfessionalProfile>> ProfessionalAsync(Actor actor, CancellationToken ct);
     Task<Result> SaveProfessionalAsync(Actor actor, ProfessionalProfile details, CancellationToken ct);
     Task<ShellDto> GetShellAsync(Actor actor, CancellationToken ct = default);
+    Task<Result> SetPhoneSharingAsync(Actor actor, bool share, CancellationToken ct);
     Task<Result<MyProfileDto>> GetMineAsync(Actor actor, CancellationToken ct = default);
     Task<Result> UpdateAsync(Actor actor, UpdateProfileRequest request, CancellationToken ct = default);
     Task<Result> UpdateFounderLegalNameAsync(Actor actor, string name, CancellationToken ct);

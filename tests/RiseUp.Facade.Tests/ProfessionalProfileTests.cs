@@ -3,6 +3,7 @@ using RiseUp.Entities.Abstractions;
 using RiseUp.Facade.Common;
 using RiseUp.Facade.Profiles;
 using RiseUp.Facade.Startups;
+using RiseUp.Facade.TeamAccounts;
 using RiseUp.Framework.Results;
 
 namespace RiseUp.Facade.Tests;
@@ -26,6 +27,9 @@ public sealed class ProfessionalProfileTests
         Assert.True((await Save(team)).IsFailure);
         Assert.True((await Save(investor)).IsFailure);
         Assert.True((await Save(founder)).IsSuccess);
+        var beforeConsent = await h.Run<IStartupFacade, Result<StartupDetailDto>>(s => s.GetDetailAsync(Actor.Anonymous, founder.StartupId!.Value, "guest"));
+        Assert.DoesNotContain(beforeConsent.Value!.Team!, c => c.Name == team.Name);
+        Assert.True((await h.Run<ITeamAccountFacade, Result>(t => t.ApproveListingAsync(team, true, default))).IsSuccess);
         var startup = await h.Run<IStartupFacade, Result<StartupDetailDto>>(s => s.GetDetailAsync(Actor.Anonymous, founder.StartupId!.Value, "guest"));
         Assert.Null(startup.Value!.ContactPhone);
         Assert.Null(startup.Value.ContactEmail);

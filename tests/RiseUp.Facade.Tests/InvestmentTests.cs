@@ -41,6 +41,12 @@ public class InvestmentTests
         using var pdf = (await Run(f => f.OpenEvidenceAsync(founder, s, i, first, default))).Value!;
         Assert.NotNull(pdf);
         Assert.True((await Decide(founder, first, true, true)).IsSuccess);
+        Assert.Empty(await Run(f => f.ForInvestorAsync(i, default)));
+        Assert.True((await Run(f => f.PublicationConsentAsync(founder, s, i, first, true, true, default))).IsSuccess);
+        Assert.Empty(await Run(f => f.ForInvestorAsync(i, default)));
+        Assert.True((await Run(f => f.PublicationConsentAsync(investor, s, i, first, true, false, default))).IsSuccess);
+        Assert.Null(Assert.Single(await Run(f => f.ForInvestorAsync(i, default))).AmountBdt);
+        Assert.True((await Run(f => f.PublicationConsentAsync(investor, s, i, first, true, true, default))).IsSuccess);
         var published = Assert.Single(await Run(f => f.ForInvestorAsync(i, default)));
         Assert.Equal(published, Assert.Single(await Run(f => f.ForStartupAsync(s, default))));
         Assert.Equal(140000.25m, published.AmountBdt);
@@ -56,6 +62,10 @@ public class InvestmentTests
 
         Assert.True((await Propose(founder, second, 180000m)).IsSuccess);
         Assert.True((await Decide(investor, await Latest(), true)).IsSuccess);
+        var third = await Latest();
+        Assert.Empty(await Run(f => f.ForStartupAsync(s, default)));
+        Assert.True((await Run(f => f.PublicationConsentAsync(founder, s, i, third, true, true, default))).IsSuccess);
+        Assert.True((await Run(f => f.PublicationConsentAsync(investor, s, i, third, true, true, default))).IsSuccess);
         var corrected = Assert.Single(await Run(f => f.ForStartupAsync(s, default)));
         Assert.Equal(180000m, corrected.AmountBdt);
         Assert.False(corrected.DocumentReviewed);

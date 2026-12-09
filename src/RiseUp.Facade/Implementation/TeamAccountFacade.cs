@@ -13,6 +13,16 @@ namespace RiseUp.Facade.TeamAccounts;
 public sealed class TeamAccountFacade(ITeamAccountRepository team, IConversationRepository conversations, TeamGroupMembership membership,
     IPasswordHasher hasher, IUnitOfWork uow, IClock clock, IValidator<CreateTeamAccountRequest> validator) : ITeamAccountFacade
 {
+    public async Task<Result> ApproveListingAsync(Actor actor, bool approve, CancellationToken ct)
+    {
+        if (!actor.IsTeamMember || actor.TeamAccountId is not int id) return Result.Failure(Guard.Forbidden());
+        var member = await team.GetByIdAsync(id, ct);
+        if (member is not { Status: TeamAccountStatus.Active }) return Result.Failure(Guard.Forbidden());
+        member.ListingApprovedAtUtc = approve ? clock.UtcNow : null;
+        await uow.SaveChangesAsync(ct);
+        return Result.Success(approve ? "Your public team listing is approved." : "Your public team listing is private.");
+    }
+
     private async Task<TeamAccount?> OwnedAsync(Actor owner, int id, CancellationToken ct)
     {
         if (!owner.IsFounder || owner.StartupId is null) return null;
@@ -28,7 +38,7 @@ public sealed class TeamAccountFacade(ITeamAccountRepository team, IConversation
         {
             var held = convs.Where(c => HasMember(c, t.Id)).Select(c => c.Id).ToList();
             var choices = t.Status == TeamAccountStatus.Deactivated ? SavedChoices(t) : GroupChoices(t.GroupMode, convs, held);
-            return new TeamAccountDto(t.Id, t.FullName, t.Designation, t.Username, t.Email, t.Status, held, t.LinkedInUrl, t.GroupMode, choices);
+            return new TeamAccountDto(t.Id, t.FullName, t.Designation, t.Username, t.Email, t.Status, held, t.LinkedInUrl, t.GroupMode, choices, t.IsCofounder, t.ListingApprovedAtUtc.HasValue, t.IdentityVerifiedUntilUtc > clock.UtcNow);
         }).ToList();
     }
 
@@ -72,6 +82,7 @@ public sealed class TeamAccountFacade(ITeamAccountRepository team, IConversation
     {
         t.FullName = request.FullName.Trim();
         t.Designation = request.Designation.Trim();
+        t.IsCofounder = request.IsCofounder;
         t.Username = request.Username;
         t.Email = request.Email.Trim();
         t.LinkedInUrl = request.LinkedInUrl?.Trim();
@@ -119,11 +130,13 @@ public sealed class TeamAccountFacade(ITeamAccountRepository team, IConversation
         if (!ValidGroups(request, groups)) return Result.Failure(ErrorCodes.Validation, "Choose groups belonging to your startup.");
         if (!string.IsNullOrEmpty(request.Password) || member.Username != request.Username || member.FullName != request.FullName.Trim())
             member.SessionVersion++;
+        if (member.FullName != request.FullName.Trim()) member.IdentityVerifiedUntilUtc = null;
         SetDetails(member, request);
         if (!string.IsNullOrEmpty(request.Password)) member.PasswordHash = hasher.Hash(request.Password);
         try
         {
             await ApplyGroupsAsync(member, groups, request.GroupIds ?? [], ct);
+            member.ListingApprovedAtUtc = null;
             await uow.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }

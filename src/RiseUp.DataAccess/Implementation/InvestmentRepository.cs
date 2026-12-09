@@ -19,11 +19,12 @@ public sealed class InvestmentRepository(RiseUpDbContext db) : Repository<Invest
                           join i in Db.InvestorProfiles on c.InvestorId equals i.Id
                           join r in confirmed on c.Id equals r.ConnectionId
                           where (!startupId.HasValue || s.Id == startupId) && (!investorId.HasValue || i.Id == investorId)
-                             && !s.IsDeleted && !s.IsSuspended && s.VerificationStatus != VerificationStatus.Unverified
+                             && !s.IsDeleted && !s.IsSuspended && s.PublicationStatus == PublicationStatus.Published
+                             && r.CompanyApprovedPublication && r.InvestorApprovedPublication
                              && !i.IsDeleted && !i.IsSuspended && i.VerificationStatus == VerificationStatus.Verified && i.VerifiedUntilUtc > now
                              && !confirmed.Any(newer => newer.ConnectionId == c.Id && newer.Id > r.Id)
                           orderby r.AsOf descending, r.Id descending
-                          select new { c.StartupId, s.Name, c.InvestorId, i.DisplayName, r.AmountPaisa, r.AsOf, Reviewed = r.EvidenceKey != null })
+                          select new { c.StartupId, s.Name, c.InvestorId, i.DisplayName, AmountPaisa = r.CompanyApprovedAmount && r.InvestorApprovedAmount ? (long?)r.AmountPaisa : null, r.AsOf, Reviewed = r.EvidenceKey != null })
                           .ToListAsync(ct);
         return rows.Select(r => new PublishedInvestment(r.StartupId, r.Name, r.InvestorId, r.DisplayName, r.AmountPaisa / 100m, r.AsOf, r.Reviewed)).ToList();
     }

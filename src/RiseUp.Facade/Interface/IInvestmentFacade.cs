@@ -5,7 +5,7 @@ using RiseUp.Framework.Results;
 
 namespace RiseUp.Facade.Investments;
 
-public sealed record InvestmentUpdate(int Id, decimal AmountBdt, DateOnly AsOf, InvestmentDecision Decision, bool ProposedByMe, bool HasEvidence);
+public sealed record InvestmentUpdate(int Id, decimal AmountBdt, DateOnly AsOf, InvestmentDecision Decision, bool ProposedByMe, bool HasEvidence, bool MyPublicationConsent = false, bool MyAmountConsent = false);
 public sealed record InvestmentRoom(int StartupId, string Startup, int InvestorId, string Investor, InvestmentUpdate? Latest, InvestmentUpdate? Published);
 
 public interface IInvestmentFacade
@@ -13,6 +13,7 @@ public interface IInvestmentFacade
     Task<Result<InvestmentRoom>> GetAsync(Actor actor, int startupId, int investorId, CancellationToken ct);
     Task<Result> ProposeAsync(Actor actor, int startupId, int investorId, int previousId, decimal amount, DateOnly asOf, UploadedFile? file, CancellationToken ct);
     Task<Result> DecideAsync(Actor actor, int startupId, int investorId, int revisionId, bool publish, bool reviewed, CancellationToken ct);
+    Task<Result> PublicationConsentAsync(Actor actor, int startupId, int investorId, int revisionId, bool publish, bool showAmount, CancellationToken ct);
     Task<Result<Stream>> OpenEvidenceAsync(Actor actor, int startupId, int investorId, int revisionId, CancellationToken ct);
     Task<IReadOnlyList<PublishedInvestment>> ForStartupAsync(int id, CancellationToken ct);
     Task<IReadOnlyList<PublishedInvestment>> ForInvestorAsync(int id, CancellationToken ct);
