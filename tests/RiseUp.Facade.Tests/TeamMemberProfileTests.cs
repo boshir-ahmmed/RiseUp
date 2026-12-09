@@ -60,6 +60,7 @@ public sealed class TeamMemberProfileTests
 
     [Theory]
     [InlineData("unapproved")]
+    [InlineData("owner-hidden")]
     [InlineData("deactivated")]
     [InlineData("deleted")]
     [InlineData("cofounder-unverified")]
@@ -82,6 +83,7 @@ public sealed class TeamMemberProfileTests
             var s = (await db.Startups.FindAsync(t.StartupId))!;
             switch (restriction)
             {
+                case "owner-hidden": t.ShowOnStartupPage = false; break;
                 case "unapproved": t.ListingApprovedAtUtc = null; break;
                 case "deactivated": t.Status = TeamAccountStatus.Deactivated; break;
                 case "deleted": t.Status = TeamAccountStatus.Deleted; break;

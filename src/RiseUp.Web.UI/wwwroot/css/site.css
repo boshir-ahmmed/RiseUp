@@ -1302,7 +1302,7 @@ dialog.crop-dialog::backdrop{background:rgba(15,23,42,.55)}
 }
 
 /* Clickable team summaries and individual member profiles. */
-.team-profile-card { color: var(--ink); text-decoration: none; padding: 16px; border: 1px solid var(--border); border-radius: var(--r-sm); }
+.team-profile-card { display: block; color: var(--ink); text-decoration: none; padding: 16px; border: 1px solid var(--border); border-radius: var(--r-sm); }
 .team-profile-card:hover { background: var(--surface-soft); border-color: var(--teal-d); color: var(--ink); }
 .team-profile-card:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .team-profile-link { color: var(--teal-d); font-weight: 600; }
@@ -1320,3 +1320,10 @@ dialog.crop-dialog::backdrop{background:rgba(15,23,42,.55)}
 @media (max-width: 600px) {
     .team-profile-header { align-items: flex-start; flex-direction: column; gap: 16px; }
 }
+
+.team-listing-controls { padding: 0 16px 16px; }
+.team-listing-card:has(.team-listing-controls) { border: 1px dashed var(--border); border-radius: var(--r-sm); }
+.team-listing-card:has(.team-listing-controls) .team-profile-card { border: 0; }
+.team-visibility-form { padding: 12px 0; }
+.team-visibility-form .row { gap: 12px; }
+#startup-team { scroll-margin-top: 100px; }

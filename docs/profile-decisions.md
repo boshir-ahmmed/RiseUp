@@ -58,3 +58,11 @@ Implemented from the profile discussion on 9 December 2026. This file records th
 - Extracted PDF text confirms the investor name, account reference and timestamp appear in both preview and downloaded copies.
 - Repeated SQLite upgrades preserved existing record counts and valid foreign keys without inventing consents.
 - EF reports no pending model changes. SQL Server migrations passed on a fresh database and through the integration test's populated-database downgrade/upgrade sequence. The upgrade preserves existing data without inventing pledge consent.
+
+## Founder-controlled team visibility
+
+- Each team account has a founder-controlled “Show on startup page” setting, available on the startup page and in Team accounts. New and existing accounts default to selected; this does not grant member consent.
+- The founder sees all non-deleted team members on their own startup page, including private previews and reasons for pending/hidden listings. Visitors receive only active, selected, member-approved listings; co-founders also require current identity verification.
+- Hidden listings also have private individual profile pages. Members and their startup’s owner retain preview access.
+- Changing visibility alone preserves member approval. Changing name, designation, co-founder status or the founder-provided LinkedIn link requires fresh approval.
+- SQL Server migration: `20261209180609_FounderTeamVisibility`. SQLite’s repeatable local upgrade adds the same setting without resetting later choices.

@@ -60,10 +60,20 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
         var cards = new List<Profiles.TeamCard>();
         if (founder is { IsSuspended: false, DeletedAtUtc: null })
             cards.Add(Card(founder.PublicName ?? "Founder", "Founder", founderProfile, true, s.IsActiveVerifiedAt(now)));
-        var members = (await team.ListForStartupAsync(id, true, ct)).Where(t => TeamProfilePresentation.IsListed(t, now)).ToList();
+        var members = (await team.ListForStartupAsync(id, true, ct)).Where(t => isOwner || TeamProfilePresentation.IsListed(t, now)).ToList();
         var memberProfiles = await profiles.ForTeamMembersAsync(members.Select(t => t.Id).ToArray(), ct);
         foreach (var member in members)
-            cards.Add(TeamProfilePresentation.Card(member, memberProfiles.GetValueOrDefault(member.Id), s.Name));
+        {
+            var card = TeamProfilePresentation.Card(member, memberProfiles.GetValueOrDefault(member.Id), s.Name);
+            if (isOwner)
+            {
+                var isPublic = s.PublicationStatus == PublicationStatus.Published && TeamProfilePresentation.IsListed(member, now);
+                var status = isPublic ? "Public" : TeamProfilePresentation.ListingStatus(member, now);
+                if (!isPublic && status == "Ready for public listing") status = "Startup is not published";
+                card = card with { ListingControls = new(member.ShowOnStartupPage, isPublic, status) };
+            }
+            cards.Add(card);
+        }
         var pending = investor is null ? null : await connections.GetPendingForPairAsync(s.Id, investor.Id, ct);
         var canInvite = verifiedInvestor && investor!.NoFeePledgeAcceptedAtUtc != null && s.IsActiveVerifiedAt(now) && !isConnected && pending is null
             && await connections.GetBlockAsync(s.Id, investor!.Id, ct) is null

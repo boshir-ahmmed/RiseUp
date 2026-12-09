@@ -11,4 +11,5 @@ using RiseUp.Framework.Time;
 namespace RiseUp.Facade.TeamAccounts;
 
 public sealed record TeamAccountDto(int Id, string FullName, string Designation, string Username, string Email, TeamAccountStatus Status, IReadOnlyList<int> ConversationIds,
-    string? LinkedInUrl, TeamGroupMode GroupMode, IReadOnlyList<int> GroupIds, bool IsCofounder = false, bool ListingApproved = false, bool IdentityVerified = false);
+    string? LinkedInUrl, TeamGroupMode GroupMode, IReadOnlyList<int> GroupIds, bool IsCofounder = false, bool ListingApproved = false, bool IdentityVerified = false,
+    bool ShowOnStartupPage = true, string ListingStatus = "");

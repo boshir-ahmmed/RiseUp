@@ -30,6 +30,15 @@ public sealed class TeamAccountFacade(ITeamAccountRepository team, IConversation
         return t is not null && t.StartupId == owner.StartupId && t.Status != TeamAccountStatus.Deleted ? t : null;
     }
 
+    public async Task<Result> SetVisibilityAsync(Actor owner, int id, bool show, CancellationToken ct = default)
+    {
+        var member = await OwnedAsync(owner, id, ct);
+        if (member is null) return Result.Failure(Guard.Forbidden());
+        member.ShowOnStartupPage = show;
+        await uow.SaveChangesAsync(ct);
+        return Result.Success(show ? "Selected for the startup page. Member approval and any required identity verification still apply." : "Hidden from the public startup page and member profile.");
+    }
+
     public async Task<IReadOnlyList<TeamAccountDto>> ListAsync(Actor owner, CancellationToken ct = default)
     {
         if (!owner.IsFounder || owner.StartupId is null) return [];
@@ -38,7 +47,7 @@ public sealed class TeamAccountFacade(ITeamAccountRepository team, IConversation
         {
             var held = convs.Where(c => HasMember(c, t.Id)).Select(c => c.Id).ToList();
             var choices = t.Status == TeamAccountStatus.Deactivated ? SavedChoices(t) : GroupChoices(t.GroupMode, convs, held);
-            return new TeamAccountDto(t.Id, t.FullName, t.Designation, t.Username, t.Email, t.Status, held, t.LinkedInUrl, t.GroupMode, choices, t.IsCofounder, t.ListingApprovedAtUtc.HasValue, t.IdentityVerifiedUntilUtc > clock.UtcNow);
+            return new TeamAccountDto(t.Id, t.FullName, t.Designation, t.Username, t.Email, t.Status, held, t.LinkedInUrl, t.GroupMode, choices, t.IsCofounder, t.ListingApprovedAtUtc.HasValue, t.IdentityVerifiedUntilUtc > clock.UtcNow, t.ShowOnStartupPage, TeamProfilePresentation.ListingStatus(t, clock.UtcNow));
         }).ToList();
     }
 
@@ -83,6 +92,7 @@ public sealed class TeamAccountFacade(ITeamAccountRepository team, IConversation
         t.FullName = request.FullName.Trim();
         t.Designation = request.Designation.Trim();
         t.IsCofounder = request.IsCofounder;
+        t.ShowOnStartupPage = request.ShowOnStartupPage;
         t.Username = request.Username;
         t.Email = request.Email.Trim();
         t.LinkedInUrl = request.LinkedInUrl?.Trim();
@@ -131,12 +141,14 @@ public sealed class TeamAccountFacade(ITeamAccountRepository team, IConversation
         if (!string.IsNullOrEmpty(request.Password) || member.Username != request.Username || member.FullName != request.FullName.Trim())
             member.SessionVersion++;
         if (member.FullName != request.FullName.Trim()) member.IdentityVerifiedUntilUtc = null;
+        var publicDetailsChanged = member.FullName != request.FullName.Trim() || member.Designation != request.Designation.Trim() ||
+            member.IsCofounder != request.IsCofounder || member.LinkedInUrl != request.LinkedInUrl?.Trim();
         SetDetails(member, request);
         if (!string.IsNullOrEmpty(request.Password)) member.PasswordHash = hasher.Hash(request.Password);
         try
         {
             await ApplyGroupsAsync(member, groups, request.GroupIds ?? [], ct);
-            member.ListingApprovedAtUtc = null;
+            if (publicDetailsChanged) member.ListingApprovedAtUtc = null;
             await uow.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }
