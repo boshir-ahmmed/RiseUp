@@ -11,6 +11,23 @@ namespace RiseUp.Web.SmokeTests;
 public sealed class TeamMemberPageTests(RiseUpFactory factory) : IClassFixture<RiseUpFactory>
 {
     [Fact]
+    public async Task FounderCardOpensPublicProfessionalPageWithoutLegalNameOrContact()
+    {
+        using var guest = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
+        Assert.Contains("href=\"/founders/1\"", await guest.GetStringAsync("/startups/1"));
+        using var response = await guest.GetAsync("/founders/1");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains("<h1>Founder</h1>", html);
+        Assert.Contains("Work and startup experience", html);
+        Assert.DoesNotContain("Farhan Kabir", html);
+        Assert.DoesNotContain("farhan@nodifreight.example", html);
+        Assert.DoesNotContain("Edit my profile", html);
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync("/founders/2147483647")).StatusCode);
+    }
+
+    [Fact]
     public async Task MemberPageUsesConsentGateAndDoesNotExposeAccountContacts()
     {
         using var guest = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });

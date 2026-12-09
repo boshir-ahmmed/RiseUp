@@ -3,7 +3,6 @@
     ViewData["Title"] = Model.Member.Name;
     Layout = "_AppLayout";
     var member = Model.Member;
-    var details = member.Details ?? new ProfessionalProfile();
 }
 <div class="page-h"><div><a href="/startups/@Model.StartupId">← @Model.StartupName</a></div><div class="row">
     @if (Model.CanEdit) { <a class="btn btn-primary" href="/me/edit">Edit my profile</a> }
@@ -13,44 +12,4 @@
 {
     <div class="notice n-info mb16"><div><strong>Private preview</strong><p class="small mb0">Only this member and the startup’s Main Owner can view this profile. It becomes public when the startup is published, the account is active, the founder selects it for display and the member approves their listing. Co-founders also need verified identity.</p></div></div>
 }
-<article class="team-member-profile stack">
-    <header class="card card-b team-profile-header">
-        <div class="member-identity"><partial name="_Avatar" model="(member.Name, member.Photo, Model.ColorIndex, 112)" /><partial name="_PersonalLogo" model="(member.Name, Model.LogoUrl, Model.ColorIndex)" /></div>
-        <div class="stack"><div><p class="small muted mb0">@member.Role at <a href="/startups/@Model.StartupId">@Model.StartupName</a></p><h1>@member.Name</h1></div>
-            @if (!string.IsNullOrWhiteSpace(details.Headline)) { <p class="prof-hl mb0">@details.Headline</p> }
-            @if (!string.IsNullOrWhiteSpace(details.City)) { <p class="small muted mb0">@details.City</p> }
-        </div>
-    </header>
-    <div class="grid g-detail team-profile-details">
-        <div class="stack">
-            <section class="card card-b"><h2>About</h2>
-                @if (!string.IsNullOrWhiteSpace(details.Bio)) { <p class="profile-bio mb0">@details.Bio</p> }
-                else { <p class="small muted mb0">This member hasn’t added a bio yet.</p> }
-            </section>
-            <section class="card card-b"><h2>Work and startup experience</h2>
-                @if (details.Experience.Count == 0) { <p class="small muted mb0">No experience added yet.</p> }
-                else { <ul class="team-profile-entries">@foreach (var job in details.Experience) {
-                    <li><h3>@job.Title</h3><p class="mb0">@job.Company</p><p class="small muted mb0">@job.Start–@(job.End?.ToString() ?? "present")</p>
-                        @if (job.Founded) { <p class="small mb0">Founded this company@(job.Outcome is null ? "" : $" · {job.Outcome}")</p> }
-                    </li>
-                }</ul> }
-            </section>
-            <section class="card card-b"><h2>Education</h2>
-                @if (details.Education.Count == 0) { <p class="small muted mb0">No education added yet.</p> }
-                else { <ul class="team-profile-entries">@foreach (var school in details.Education) {
-                    <li><h3>@school.Institution</h3>@if (!string.IsNullOrWhiteSpace(school.Degree)) { <p class="mb0">@school.Degree</p> }@if (school.Year.HasValue) { <p class="small muted mb0">@school.Year</p> }</li>
-                }</ul> }
-            </section>
-        </div>
-        <aside class="stack">
-            <section class="card card-b"><h2>Expertise</h2>
-                @if (details.Skills.Length == 0) { <p class="small muted mb0">No skills added yet.</p> }
-                else { <div class="chips">@foreach (var skill in details.Skills) { <span class="chip">@skill</span> }</div> }
-            </section>
-            <section class="card card-b"><h2>Website and social links</h2>
-                @if (details.Links.Count == 0) { <p class="small muted mb0">No links added yet.</p> }
-                else { <ul class="team-profile-links">@foreach (var link in details.Links.Where(l => ProfessionalProfile.SafeLink(l.Url))) { <li><a href="@link.Url" target="_blank" rel="noopener noreferrer nofollow">@link.Platform <span aria-hidden="true">↗</span><span class="sr"> (opens in a new tab)</span></a></li> }</ul> }
-            </section>
-        </aside>
-    </div>
-</article>
+<partial name="_ProfessionalProfileDetails" model="@(new ProfessionalProfileDetails(Model.Member, Model.StartupId, Model.StartupName, Model.ColorIndex, Model.LogoUrl))" />

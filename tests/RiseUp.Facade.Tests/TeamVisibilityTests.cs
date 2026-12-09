@@ -28,12 +28,18 @@ public sealed class TeamVisibilityTests
         foreach (var unauthorized in new[] { Actor.Anonymous, member, await h.Investor(), await h.PendingFounder() })
             Assert.True((await Show(unauthorized, false)).IsFailure);
         Assert.True((await Show(owner, false)).IsSuccess);
+        var privateStatus = (await h.Run<IProfileFacade, Result<MyProfileDto>>(f => f.GetMineAsync(member))).Value!.ListingStatus!;
+        Assert.False(privateStatus.OwnerSelected);
+        Assert.False(privateStatus.IsPublic);
         Assert.True((await h.Run<ITeamAccountFacade, Result>(f => f.ApproveListingAsync(member, true, default))).IsSuccess);
         Assert.Equal("Hidden by startup owner", (await OwnerCard()).ListingControls!.Status);
         Assert.DoesNotContain((await Page(Actor.Anonymous)).Team!, c => c.TeamAccountId == id);
         Assert.True((await h.Run<IProfileFacade, Result<TeamMemberProfileDto>>(f => f.GetTeamMemberAsync(Actor.Anonymous, id))).IsFailure);
         Assert.True((await Show(owner, true)).IsSuccess);
         Assert.True((await OwnerCard()).ListingControls!.IsPublic);
+        var publicStatus = (await h.Run<IProfileFacade, Result<MyProfileDto>>(f => f.GetMineAsync(member))).Value!.ListingStatus!;
+        Assert.True(publicStatus.IsPublic);
+        Assert.True(publicStatus.MemberApproved);
         var visible = (await Page(Actor.Anonymous)).Team!.Single(c => c.TeamAccountId == id);
         Assert.Null(visible.ListingControls);
         Assert.True((await h.Run<IProfileFacade, Result<TeamMemberProfileDto>>(f => f.GetTeamMemberAsync(Actor.Anonymous, id))).IsSuccess);

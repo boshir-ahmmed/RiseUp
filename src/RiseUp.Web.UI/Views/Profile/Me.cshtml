@@ -18,6 +18,7 @@
             <div class="row prof-actions">
                 <a class="btn btn-primary" href="/me/edit"><partial name="_Icon" model='"edit"' /> Edit profile</a>
                 @if (profile.IsTeamMember && CurrentActor.From(User).TeamAccountId is int memberId) { <a class="btn btn-outline" href="/team-members/@memberId">View team profile</a> }
+                @if (profile.FounderLegalName is not null && profile.StartupId is int founderStartupId) { <a class="btn btn-outline" href="/founders/@founderStartupId">View founder profile</a> }
                 @if (profile.InvestorId is int iid) { <a class="btn btn-outline" href="/investors/@iid">Public investor page</a> }
                 else if (profile.StartupId is int sid) { <a class="btn btn-outline" href="/startups/@sid">Startup page</a> }
             </div>

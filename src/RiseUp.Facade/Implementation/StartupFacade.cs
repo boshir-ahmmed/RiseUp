@@ -59,7 +59,7 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
         var ownerProfile = canSeeContact ? founderProfile : null;
         var cards = new List<Profiles.TeamCard>();
         if (founder is { IsSuspended: false, DeletedAtUtc: null })
-            cards.Add(Card(founder.PublicName ?? "Founder", "Founder", founderProfile, true, s.IsActiveVerifiedAt(now)));
+            cards.Add(FounderProfilePresentation.Card(founder, s, founderProfile, now));
         var members = (await team.ListForStartupAsync(id, true, ct)).Where(t => isOwner || TeamProfilePresentation.IsListed(t, now)).ToList();
         var memberProfiles = await profiles.ForTeamMembersAsync(members.Select(t => t.Id).ToArray(), ct);
         foreach (var member in members)
@@ -92,20 +92,6 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
             pending?.Type == RequestType.Pitch ? pending.Id : null, pending?.Type == RequestType.Invitation, founder?.PublicName, cards,
             owner?.Phone is { } phone && phone == owner.VerifiedPhone, s.Country, s.City, s.ProductStage, s.PublicationStatus, s.IsRaising, s.LegalStructure,
             s.Metrics.Select(m => new StartupMetricDto(m.Id, m.Name, m.Value, m.Period, m.UpdatedAtUtc ?? m.CreatedAtUtc)).ToList(), await evidence.BusinessStatusAsync(s.Id, ct)));
-    }
-
-    private static Profiles.TeamCard Card(string name, string role, RiseUp.Entities.Profiles.MemberProfile? p, bool founder, bool identityVerified = false)
-    {
-        var details = Profiles.ProfessionalProfile.Read(p?.ProfessionalJson);
-        if (details is not null)
-        {
-            details.Headline = p!.Headline;
-            details.Bio = p.Bio;
-        }
-        var photo = p?.PhotoMediaId is int id && (!founder || p.ReviewedPortraitId == id) ? UrlRewrite.Media(id) : null;
-        var publicRole = founder ? details?.FounderRole ?? role : role;
-        if (publicRole == "Co-founder" && !identityVerified && founder) publicRole = "Founder";
-        return new(name, publicRole, photo, details);
     }
 
     /// <summary>FR-020: ordinary edits keep verification; a legal-name change triggers re-verification and restrictions.</summary>
