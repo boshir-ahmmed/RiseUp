@@ -43,10 +43,19 @@
             @if (spot?.Demo is not null) { <a href="@spot.Demo.Url" class="btn btn-outline">Watch product demo</a> }
         </div>
         <div class="stack">
-            <section class="card card-b"><h2>Business documents</h2>
+            <section class="card card-b"><h3>Business document verification</h3>
                 @if (s.BusinessVerification is null) { <p>Business registration not declared.</p><p class="small muted">Founder identity is checked separately.</p> }
                 else if (s.BusinessVerification.Percentage is decimal percentage) { <p><strong>@percentage%</strong> · @s.BusinessVerification.Approved of @s.BusinessVerification.Required required documents verified</p>@if (s.BusinessVerification.InGrace > 0) { <p>Renewal due for @s.BusinessVerification.InGrace document(s).</p> } }
                 else { <p>Checklist awaiting review</p> }
+                @if (s.BusinessVerification is { } verification) {
+                    @if (verification.Complete) { <p class="badge b-ver" style="white-space:normal">Required business documents verified · @Ui.Structure(s.LegalStructure)</p> }
+                    <ul class="small">@foreach (var check in verification.Documents ?? []) { <li><strong>@check.Label</strong> · @check.Status
+                        @if (check.CheckedAtUtc is DateTime date) { <span class="muted"> · checked @Ui.Dhaka(date)</span> }
+                        @if (check.ExpiresAtUtc is DateTime end) { <span class="muted"> · valid through @Ui.Dhaka(end.AddTicks(-1))</span> }
+                    </li> }</ul>
+                }
+                <p class="small muted">Shows what RiseUp has checked, not the quality of the investment.</p>
+                @if (s.ViewerIsOwner) { <a href="/profile-evidence">Open your document checklist</a> }
             </section>
             <section class="card card-b"><h2>Traction</h2>
                 <p class="small muted">Founder-reported figures.</p>

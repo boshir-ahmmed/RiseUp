@@ -23,7 +23,7 @@
                 <label class="field"><span>City</span><input class="input" name="City" value="@s.City" maxlength="40" /></label>
                 <label class="field"><span>Product stage</span><select class="input" name="ProductStage"><option value="">Choose a stage</option>@foreach (var stage in Enum.GetValues<ProductStage>()) { <option value="@stage" selected="@(s.ProductStage == stage)">@stage.Label()</option> }</select></label>
                 <label class="field"><span>Publication</span><select class="input" name="PublicationStatus">@foreach (var status in Enum.GetValues<PublicationStatus>()) { <option value="@status" selected="@(s.PublicationStatus == status)">@status</option> }</select></label>
-                <label class="field"><span>Legal structure</span><select class="input" name="LegalStructure">@foreach (var structure in Enum.GetValues<LegalStructure>()) { <option value="@structure" selected="@(s.LegalStructure == structure)">@structure</option> }</select></label>
+                <label class="field"><span>Legal structure</span><select class="input" name="LegalStructure">@foreach (var structure in Enum.GetValues<LegalStructure>()) { <option value="@structure" selected="@(s.LegalStructure == structure)">@Ui.Structure(structure)</option> }</select></label>
                 <label><input type="checkbox" name="IsRaising" value="true" checked="@s.IsRaising" /> Currently raising</label>
             </div>
             <input type="hidden" name="BusinessModel" value="@s.BusinessModel" /><input type="hidden" name="Tags" value="@string.Join(",", s.Tags)" />

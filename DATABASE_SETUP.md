@@ -150,3 +150,9 @@ Update-Database -Project RiseUp.DataAccess -StartupProject RiseUp.Web.UI -Contex
 ```
 
 The included `FundingInTaka` migration converts saved startup goals, investor ticket ranges, pitch asks, valuations and minimum tickets once at a fixed project rate of **৳120 per US$1**. For example, a US$10,000 goal becomes ৳12,00,000. New funding amounts are entered directly in BDT. Credit-package prices and payment orders already use BDT. Archived attachments and member-written text retain their original wording.
+
+## Business checklist review upgrade (10 December 2026)
+
+Apply the existing migration `20261210102734_BusinessChecklistReview` using the normal `Update-Database` command; do not scaffold a replacement. Development startup applies pending migrations when initialization is enabled. For a DBA-managed database already at `20261209180609_FounderTeamVisibility`, [the incremental SQL script](database/RiseUp_BusinessChecklistReview.sql) is repeatable. Older databases need the full EF migration chain.
+
+Existing business files and references remain private and are preserved. Previous business approvals require a one-time recheck and checklist-scope confirmation; personal identity and investor affiliation approvals are unaffected. SQLite development databases upgrade automatically. See [the audit review](docs/legal-verification-audit-review.md#database-upgrade) for reviewer steps and validation.

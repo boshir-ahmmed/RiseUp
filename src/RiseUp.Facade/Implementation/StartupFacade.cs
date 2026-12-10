@@ -101,6 +101,8 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
         if (await Guard.ValidateAsync(validator, request, ct) is { } invalid) return Result.Failure(invalid);
         var s = await startups.GetByIdAsync(actor.StartupId.Value, ct);
         if (s is null) return Result.Failure(Guard.NotFound("Startup"));
+        var previousStructure = s.LegalStructure;
+        var previousCountry = s.Country;
         var publication = request.PublicationStatus ?? s.PublicationStatus;
         if (publication == PublicationStatus.Published && (string.IsNullOrWhiteSpace(request.Tagline) || string.IsNullOrWhiteSpace(request.Description) || string.IsNullOrWhiteSpace(request.Industry) || string.IsNullOrWhiteSpace(request.Country ?? s.Country) || string.IsNullOrWhiteSpace(request.City ?? s.City) || (request.ProductStage ?? s.ProductStage) is null))
             return Result.Failure(ErrorCodes.Validation, "Add a tagline, description, industry, product stage, city and country before publishing.");
@@ -119,6 +121,11 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
         s.Website = request.Website?.Trim(); s.Tags = request.Tags?.Trim() ?? ""; s.FundingGoalBdt = request.FundingGoalBdt;
 
         if (legalChange) { s.Name = request.Name.Trim(); s.NormalizedLegalName = normalized; }
+        if (legalChange || previousStructure != s.LegalStructure || !string.Equals(previousCountry.Trim(), s.Country.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            await evidence.InvalidateBusinessIdentityAsync(s.Id, ct);
+            await activity.AuditAsync(actor, "Business evidence requires recheck", $"startup:{s.Id}", "Legal name, structure or country changed; identity verification is unchanged.", ct: ct);
+        }
         if (s.PublicationStatus != publication)
         {
             if (publication != PublicationStatus.Published) await promotions.PauseForStartupAsync(s.Id, "startup page is private", ct);
@@ -126,7 +133,8 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
             if (publication == PublicationStatus.Published) await promotions.ResumeForStartupAsync(s.Id, ct);
         }
         await uow.SaveChangesAsync(ct);
-        return Result.Success("Profile saved. Ordinary edits don't affect verification.");
+        await evidence.EnsureChecklistAsync(actor, s.Id, ct);
+        return Result.Success("Profile saved. Legal name, structure or country changes require business-document rechecks; founder identity verification is separate.");
     }
 
     public async Task<Result> SaveMetricAsync(Actor actor, int? id, string name, string value, DateOnly period, bool remove, CancellationToken ct)

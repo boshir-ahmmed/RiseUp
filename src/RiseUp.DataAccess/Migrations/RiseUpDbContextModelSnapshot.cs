@@ -17,7 +17,7 @@ namespace RiseUp.DataAccess.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -2236,6 +2236,16 @@ namespace RiseUp.DataAccess.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("BusinessChecklistConfirmedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("BusinessChecklistConfirmedByAccountId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("BusinessChecklistFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<string>("BusinessModel")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -2559,6 +2569,13 @@ namespace RiseUp.DataAccess.Migrations
                     b.Property<bool>("Approved")
                         .HasColumnType("bit");
 
+                    b.Property<DateTime?>("ApprovedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ApprovedLegalName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("ApprovedReferenceUrl")
                         .HasColumnType("nvarchar(max)");
 
@@ -2570,6 +2587,9 @@ namespace RiseUp.DataAccess.Migrations
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<int>("DocumentType")
+                        .HasColumnType("int");
 
                     b.Property<DateTime?>("ExpiresAtUtc")
                         .HasColumnType("datetime2");
@@ -2596,12 +2616,19 @@ namespace RiseUp.DataAccess.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("RegistrySource")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<bool>("Required")
                         .HasColumnType("bit");
 
                     b.Property<string>("ReviewNote")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<int?>("ReviewerAccountId")
                         .HasColumnType("int");
@@ -2628,9 +2655,13 @@ namespace RiseUp.DataAccess.Migrations
 
                     b.HasIndex("InvestorId");
 
+                    b.HasIndex("TeamAccountId");
+
                     b.HasIndex("StartupId");
 
-                    b.HasIndex("TeamAccountId");
+                    b.HasIndex("StartupId", "LegalStructure", "DocumentType")
+                        .IsUnique()
+                        .HasFilter("[StartupId] IS NOT NULL AND [DocumentType] <> 0");
 
                     b.ToTable("ProfileEvidence", (string)null);
                 });

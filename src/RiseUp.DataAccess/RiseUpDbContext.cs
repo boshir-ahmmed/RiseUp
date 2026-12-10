@@ -159,6 +159,7 @@ public class RiseUpDbContext(DbContextOptions<RiseUpDbContext> options, IClock c
             """);
         await transaction.CommitAsync();
         await Migrations.SqliteProfileTrust.UpgradeAsync(this);
+        await Migrations.SqliteBusinessChecklist.UpgradeAsync(this);
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

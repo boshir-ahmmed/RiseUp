@@ -17,7 +17,7 @@ namespace RiseUp.Facade.Pitching;
 /// 14-day decision window. Accept/decline go through <c>IConnectionRequestFacade.RespondAsync</c> (one connection, one chat).
 /// </summary>
 public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchRepository pitches, IStartupRepository startups, IInvestorRepository investors,
-    IShortlistRepository shortlist, MediaIntake mediaIntake, PitchPackageFacade packages, NameDirectory names, IUnitOfWork uow, IClock clock, ActivityRecorder activity) : IPitchRoomFacade
+    IShortlistRepository shortlist, MediaIntake mediaIntake, PitchPackageFacade packages, NameDirectory names, IUnitOfWork uow, IClock clock, ActivityRecorder activity, RiseUp.Facade.Verification.IProfileEvidenceFacade businessEvidence) : IPitchRoomFacade
 {
     private enum Role { None, Investor, Founder }
 
@@ -91,7 +91,7 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
             r?.PackageVersion, r?.Message, r?.InfoRequestedAtUtc, r?.InfoRequestMessage, dto, questions,
             role == Role.Investor && pending && questions.Count < BusinessRules.PitchQuestionsMax && !s.IsSuspended, Math.Max(0, BusinessRules.PitchQuestionsMax - questions.Count),
             role == Role.Investor && pending && !s.IsSuspended, role == Role.Founder && pending, role == Role.Founder && r is not null ? Stats(engagement) : null,
-            shortlisted, conn?.ConversationId, infoItems, r?.DecisionNote));
+            shortlisted, conn?.ConversationId, infoItems, r?.DecisionNote, await businessEvidence.BusinessStatusAsync(s.Id, ct)));
     }
 
     public async Task<Result> TrackAsync(Actor actor, int requestId, TrackInput input, CancellationToken ct = default)

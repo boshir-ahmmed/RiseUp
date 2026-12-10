@@ -30,35 +30,36 @@ public sealed class ProfileTrustTests
         Task<T> Run<T>(Func<IProfileEvidenceFacade, Task<T>> call) => h.Run(call);
         Task<BusinessVerification?> Status() => Run(f => f.BusinessStatusAsync(sid, default));
         Assert.Null(await Status());
-        await h.Db(async db => { (await db.Startups.FindAsync(sid))!.LegalStructure = LegalStructure.PrivateLimited; return await db.SaveChangesAsync(); });
+        await h.Db(async db => { (await db.Startups.FindAsync(sid))!.LegalStructure = LegalStructure.SoleProprietorship; return await db.SaveChangesAsync(); });
         Assert.Null((await Status())!.Percentage);
         Assert.True((await Run(f => f.AddRequirementAsync(founder, sid, "Registration", default))).IsFailure);
-        foreach (var label in new[] { "Registration", "Tax certificate" })
-            Assert.True((await Run(f => f.AddRequirementAsync(admin, sid, label, default))).IsSuccess);
+        Assert.True((await Run(f => f.EnsureChecklistAsync(founder, sid, default))).IsSuccess);
+        Assert.True((await Run(f => f.ConfirmChecklistAsync(admin, sid, "Reviewed Bangladesh scope, tax, authority and sector applicability", default))).IsSuccess);
         var rows = await Run(f => f.ListAsync(founder, default));
-        var expiring = rows.Single(e => e.Label == "Registration");
-        var perpetual = rows.Single(e => e.Label == "Tax certificate");
+        var expiring = rows.Single(e => e.DocumentType == BusinessDocumentType.TradeLicence);
+        var perpetual = rows.Single(e => e.DocumentType == BusinessDocumentType.TaxRegistration);
         foreach (var row in rows)
             Assert.True((await Run(f => f.SubmitAsync(founder, row.Id, row.Label, "https://registry.example/record", null, default))).IsSuccess);
         var expiryDate = DhakaTime.ToDhakaDate(h.Clock.UtcNow);
-        Assert.True((await Run(f => f.ReviewAsync(admin, expiring.Id, true, true, expiryDate, "Matched official registry", default))).IsSuccess);
+        Assert.True((await Run(f => f.ReviewAsync(admin, expiring.Id, true, true, expiryDate, "Matched official registry", default, new(true, "Official registry checked")))).IsSuccess);
         Assert.Equal(50m, (await Status())!.Percentage);
         Assert.True((await Run(f => f.SubmitAsync(founder, null, "Optional award", "https://awards.example/winner", null, default))).IsSuccess);
         var optional = (await Run(f => f.ListAsync(founder, default))).Single(e => e.Label == "Optional award");
-        Assert.True((await Run(f => f.ReviewAsync(admin, optional.Id, true, false, null, "Matched award listing", default))).IsSuccess);
+        Assert.True((await Run(f => f.ReviewAsync(admin, optional.Id, true, false, null, "Matched award listing", default, new(true, "Official award listing")))).IsSuccess);
         Assert.Equal(50m, (await Status())!.Percentage);
-        Assert.True((await Run(f => f.ReviewAsync(admin, perpetual.Id, true, true, null, "Matched tax certificate", default))).IsSuccess);
+        Assert.True((await Run(f => f.ReviewAsync(admin, perpetual.Id, true, true, null, "Matched tax certificate", default, new(true, "Official tax record checked")))).IsSuccess);
         Assert.Equal(100m, (await Status())!.Percentage);
         var expiry = DhakaTime.FromDhaka(expiryDate.AddDays(1).ToDateTime(TimeOnly.MinValue));
         h.Clock.UtcNow = expiry.AddDays(14).AddTicks(-1);
-        Assert.Equal(new BusinessVerification(2, 2, 1), await Status());
+        Assert.Equal(1, (await Status())!.InGrace);
+        Assert.Equal(100m, (await Status())!.Percentage);
         Assert.True((await Run(f => f.SubmitAsync(founder, expiring.Id, expiring.Label, "https://registry.example/renewal", null, default))).IsSuccess);
         Assert.Equal(100m, (await Status())!.Percentage);
         Assert.True((await Run(f => f.ReviewAsync(admin, expiring.Id, false, true, null, "Renewal is incomplete", default))).IsSuccess);
         Assert.Equal(100m, (await Status())!.Percentage);
         h.Clock.UtcNow = expiry.AddDays(14);
         Assert.Equal(50m, (await Status())!.Percentage);
-        Assert.True((await Run(f => f.ReviewAsync(admin, expiring.Id, true, true, null, "Renewal now confirmed", default))).IsSuccess);
+        Assert.True((await Run(f => f.ReviewAsync(admin, expiring.Id, true, true, DhakaTime.ToDhakaDate(h.Clock.UtcNow.AddYears(1)), "Renewal now confirmed", default, new(true, "Current licence record checked")))).IsSuccess);
         Assert.Equal(100m, (await Status())!.Percentage);
     }
 

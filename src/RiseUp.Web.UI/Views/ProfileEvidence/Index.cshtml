@@ -1,45 +1,80 @@
-@model IReadOnlyList<RiseUp.Entities.Verification.ProfileEvidence>
+@model EvidencePageViewModel
 @{ ViewData["Title"] = "Business and affiliation evidence"; var actor = CurrentActor.From(User); var reviewer = actor.IsAdmin(AdminRole.VerificationAdmin) || actor.IsAdmin(AdminRole.SuperAdmin); }
-<header class="page-h"><h1>Business and affiliation evidence</h1></header>
-<p>Evidence and review notes remain private. Business document approval is separate from identity verification.</p>
+<section class="section profile-page"><div class="container">
+<header class="page-h"><div><h1>Business and affiliation evidence</h1><p>Files, official references and review notes stay private. Document verification is separate from founder identity.</p></div></header>
+@if (actor.IsFounder) {
+    <section class="card card-b mb16"><h2>Your business checklist</h2>
+    @if (Model.OwnerStructure == LegalStructure.Unregistered) { <p>Business registration not declared. You can publish and pitch after founder identity verification. Business registration is optional for idea-stage startups.</p> }
+    else if (Model.Business is { } status) {
+        <p>@(status.Percentage is decimal percentage ? $"{percentage}% · {status.Approved} of {status.Required} required documents verified" : "Checklist scope awaiting RiseUp review")</p>
+        <p class="small muted">The baseline is a RiseUp evidence policy. A reviewer checks local, tax, representation and sector-specific requirements before confirming the complete checklist. Optional evidence does not affect the percentage.</p>
+    }
+    <a href="/settings">Review legal name, structure and country</a></section>
+}
 @if (reviewer) {
-    <form class="card card-b stack" method="post" action="/profile-evidence/requirement" asp-antiforgery="true">
-        <h2>Required business document</h2><p>Build the complete checklist for the startup’s legal structure. Include every required document before reviewing the percentage.</p>
-        <label class="field"><span>Startup ID</span><input class="input" type="number" min="1" name="startupId" required /></label>
-        <label class="field"><span>Required document</span><input class="input" name="label" maxlength="150" required /></label><button class="btn btn-primary">Add requirement</button>
+    <div class="grid g2">
+    <form class="card card-b stack" method="post" action="/profile-evidence/checklist" asp-antiforgery="true">
+        <h2>Prepare baseline checklist</h2><p>Use the startup's declared legal structure. No approvals are inferred from existing uploads.</p>
+        <label class="field"><span>Startup ID</span><input class="input" type="number" min="1" name="startupId" required /></label><button class="btn btn-primary">Prepare checklist</button>
     </form>
+    <form class="card card-b stack" method="post" action="/profile-evidence/requirement" asp-antiforgery="true">
+        <h2>Add a specific requirement</h2><p>Add applicable VAT, sector licences, local presence or representation evidence. Adding a requirement requires fresh checklist confirmation.</p>
+        <label class="field"><span>Startup ID</span><input class="input" type="number" min="1" name="startupId" required /></label>
+        <label class="field"><span>Public document label (no private numbers)</span><input class="input" name="label" maxlength="150" required /></label><button class="btn btn-outline">Add requirement</button>
+    </form></div>
+    @foreach (var startup in Model.StartupNames) {
+        <form class="card card-b stack mt16" method="post" action="/profile-evidence/checklist" asp-antiforgery="true">
+            <h2>Confirm checklist scope · @startup.Value</h2><input type="hidden" name="startupId" value="@startup.Key" /><input type="hidden" name="confirm" value="true" />
+            <p>Confirm the full required set after assessing jurisdiction, VAT registration, Bangladesh operations, the account holder's authority and regulated activities. Add any missing requirements first. This does not approve documents.</p>
+            <label class="field"><span>Applicability findings and sources (private)</span><textarea class="input" name="note" minlength="20" maxlength="1000" required></textarea></label>
+            <button class="btn btn-outline">Confirm complete checklist</button>
+        </form>
+    }
 } else if (actor.IsFounder || actor.IsInvestor || actor.IsTeamMember) {
-    <form class="card card-b stack" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
-        <h2>@(actor.IsInvestor ? "Verify organization and role" : actor.IsTeamMember ? "Verify co-founder identity" : "Submit business evidence")</h2>
-        @if (actor.IsTeamMember) { <p>Submit two files separately. Use the label NID or Passport for your identity document, and Selfie for your face photo.</p> }
+    <details class="card card-b"><summary>@(actor.IsFounder ? "Add optional supporting evidence" : actor.IsInvestor ? "Verify organization and role" : "Verify co-founder identity")</summary>
+    <form class="stack mt16" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
+        @if (actor.IsTeamMember) { <p>Upload NID or Passport and a separate Selfie. Each co-founder must consent to public listing.</p> }
+        @if (actor.IsFounder) { <p>Use the required rows below for your business checklist. Optional documents do not add percentage points.</p> }
         <label class="field"><span>@(actor.IsInvestor ? "Organization and role" : "Document name")</span><input class="input" name="label" maxlength="150" required /></label>
         <label class="field"><span>Official reference URL</span><input class="input" type="url" name="referenceUrl" maxlength="200" /></label>
         <label class="field"><span>Supporting document (PDF, JPEG or PNG, up to 10 MB)</span><input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" /></label>
         <button class="btn btn-primary">Submit for review</button>
-    </form>
+    </form></details>
 }
 <div class="stack mt24">
-@foreach (var item in Model) {
-    <section class="card card-b stack"><h2>@item.Label</h2>
-        <p>@(item.StartupId.HasValue ? $"Startup {item.StartupId} · {item.LegalStructure}" : $"Investor {item.InvestorId} Team member {item.TeamAccountId}") · @(item.Required ? "Required" : "Optional") · @(item.Approved ? "Approved" : "Awaiting evidence or review") @(item.AwaitingReview && item.Approved ? "· Renewal awaiting review" : "")</p>
-        @if (item.ExpiresAtUtc is DateTime expiry) { <p>Expires @Ui.Dhaka(expiry). Approved business documents count for 14 days after expiry.</p> }
-        @if (item.ReferenceUrl is not null) { <a href="@item.ReferenceUrl" target="_blank" rel="noopener noreferrer">Official reference</a> }
+@foreach (var item in Model.Items.OrderByDescending(e => e.Required).ThenBy(e => e.Label)) {
+    var expired = item.Approved && item.ExpiresAtUtc?.AddDays(14) <= DateTime.UtcNow;
+    var grace = item.Approved && item.ExpiresAtUtc <= DateTime.UtcNow && !expired;
+    var state = item.StartupId.HasValue && item.Approved && (item.ApprovedLegalName is null || item.ApprovedAtUtc is null) ? "Recheck required" : expired ? "Expired" : grace ? "Renewal due" : item.Approved ? "Approved" : item.AwaitingReview ? "Waiting for review" : item.ReviewedAtUtc.HasValue ? "Changes requested" : "Not started";
+    <section id="evidence-@item.Id" class="card card-b stack"><h2>@item.Label</h2>
+        <p>@(item.StartupId is int sid ? $"{Model.StartupNames.GetValueOrDefault(sid)} · {Ui.Structure(item.LegalStructure)}" : item.InvestorId.HasValue ? "Investor affiliation" : "Co-founder identity") · @(item.Required ? "Required" : "Optional") · @state @(item.AwaitingReview && item.Approved ? "· Replacement awaiting review" : "")</p>
+        @if (item.ExpiresAtUtc is DateTime expiry) { <p>Valid through @Ui.Dhaka(expiry.AddTicks(-1)). Approved business documents count for 14 further days, then stop counting.</p> }
+        @if (item.ApprovedAtUtc is DateTime approvedAt) { <p class="small muted">Last approved @Ui.Dhaka(approvedAt)</p> }
+        @if (item.ReferenceUrl is not null) { <a href="@item.ReferenceUrl" target="_blank" rel="noopener noreferrer">Submitted official reference</a> }
         @if (item.ReviewNote is not null) { <p>@item.ReviewNote</p> }
         @if (reviewer) {
-            @if (item.StorageKey is not null) { <a href="/profile-evidence/@item.Id/file">Open private evidence</a> }
+            @if (item.Required && item.DocumentType == BusinessDocumentType.Other && item.StartupId.HasValue) {
+                <details><summary>Retire an additional or legacy requirement</summary><form class="stack" method="post" action="/profile-evidence/@item.Id/retire" asp-antiforgery="true"><p>Evidence remains private. A revised checklist needs fresh scope confirmation.</p><label class="field"><span>Why it no longer applies</span><textarea class="input" name="reason" minlength="20" maxlength="1000" required></textarea></label><button class="btn btn-outline">Retire requirement</button></form></details>
+            }
+            @if (item.StorageKey is not null) { <form method="post" action="/profile-evidence/@item.Id/preview" asp-antiforgery="true"><button class="btn btn-outline">Preview private evidence</button></form> }
             <form class="stack" method="post" action="/profile-evidence/@item.Id/review" asp-antiforgery="true">
-                @if (item.StartupId.HasValue) { <label><input type="checkbox" name="required" value="true" checked="@item.Required" /> Required for this legal structure</label> }
-                <label class="field"><span>Document expiry (optional)</span><input class="input" name="expires" type="date" /></label>
-                <label class="field"><span>Sources checked and decision reason</span><textarea class="input" name="note" minlength="5" maxlength="1000" required></textarea></label>
+                <input type="hidden" name="required" value="@item.Required.ToString().ToLowerInvariant()" />
+                @if (item.StartupId is int startupId) {
+                    <label><input type="checkbox" name="nameMatches" value="true" /> I checked that this document belongs to the current legal entity: <strong>@Model.StartupNames.GetValueOrDefault(startupId)</strong></label>
+                    <label class="field"><span>Registry or source checked (include a visual-check explanation if no official lookup exists)</span><textarea class="input" name="sourceChecked" maxlength="500"></textarea></label>
+                }
+                <label class="field"><span>Document expiry (leave blank only if not applicable)</span><input class="input" name="expires" type="date" /></label>
+                <label class="field"><span>Decision reason</span><textarea class="input" name="note" minlength="5" maxlength="1000" required></textarea></label>
                 <div class="row"><button class="btn btn-primary" name="approve" value="true">Approve</button><button class="btn btn-outline" name="approve" value="false">Request correction</button></div>
             </form>
-        } else {
+        } else if (actor.IsFounder && item.LegalStructure != Model.OwnerStructure) { <p class="small muted">Historical checklist. Use the current legal structure’s rows for new submissions.</p> } else {
             <form class="stack" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
                 <input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="label" value="@item.Label" />
-                <label class="field"><span>Updated official reference</span><input class="input" type="url" name="referenceUrl" maxlength="200" /></label>
-                <label class="field"><span>Replacement evidence</span><input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" /></label><button class="btn btn-outline">Submit replacement</button>
+                <label class="field"><span>Official reference</span><input class="input" type="url" name="referenceUrl" maxlength="200" /></label>
+                <label class="field"><span>@(item.Approved ? "Renewal evidence" : "Upload evidence")</span><input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" /></label><button class="btn btn-outline">Submit for review</button>
             </form>
         }
     </section>
 }
 </div>
+</div></section>
