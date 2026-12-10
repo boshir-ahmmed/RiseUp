@@ -12,6 +12,7 @@ using RiseUp.Web.UI.Infrastructure;
 using RiseUp.Web.UI.Jobs;
 
 var builder = WebApplication.CreateBuilder(args);
+DeploymentSecurity.Configure(builder);
 
 if (builder.Environment.IsDevelopment())
 {
@@ -28,8 +29,10 @@ builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.N
 
 // Compose the infrastructure adapters and Facade at the MVC entry point.
 builder.Services.AddDataAccess(builder.Configuration, builder.Environment.IsProduction());
-builder.Services.AddAi(builder.Configuration);
+builder.Services.AddAi(builder.Configuration, builder.Environment.IsProduction());
 builder.Services.AddFacade();
+if (!builder.Environment.IsDevelopment())
+    builder.Services.PostConfigure<RiseUp.DataAccess.Services.MfaOptions>(options => options.AllowDemoCodes = false);
 builder.Services.PostConfigure<RiseUp.DataAccess.Seed.SeedOptions>(o => o.DemoMediaPath = Path.Combine(builder.Environment.ContentRootPath, o.DemoMediaPath));
 
 builder.Services.PostConfigure<RiseUp.DataAccess.Services.StorageOptions>(o =>
@@ -89,6 +92,12 @@ if (builder.Configuration.GetValue("Jobs:Enabled", true)) builder.Services.AddHo
 
 var app = builder.Build();
 
+if (args.Contains("--bootstrap-admin", StringComparer.Ordinal))
+{
+    Environment.ExitCode = await AdminBootstrap.RunAsync(app.Services);
+    return;
+}
+
 if (app.Environment.IsDevelopment())
 {
     using var diagnosticScope = app.Services.CreateScope();
@@ -108,6 +117,7 @@ if (app.Configuration.GetValue("Database:InitializeOnStartup", app.Environment.I
     if (app.Environment.IsDevelopment()) await scope.ServiceProvider.GetRequiredService<DemoDataSeeder>().SeedAsync();
 }
 
+app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/error");
@@ -118,8 +128,8 @@ app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapHealthChecks("/health");

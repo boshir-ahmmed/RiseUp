@@ -10,7 +10,7 @@ public sealed class MatchRanker(IAiMatchingService ai, ILogger<MatchRanker> logg
     public async Task<(IReadOnlyList<MatchScore> Scores, string Engine, bool Fallback)> RankAsync(MatchProfile subject, IReadOnlyList<MatchProfile> candidates, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (candidates.Count == 0) return ([], "AI Model 2", false);
+        if (candidates.Count == 0) return ([], "Profile matching", false);
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -21,7 +21,7 @@ public sealed class MatchRanker(IAiMatchingService ai, ILogger<MatchRanker> logg
             if (scores.Count == 0 || scores.Any(s => s.Score is < 0 or > 100 || s.Reasons is null)
                 || scores.DistinctBy(s => s.CandidateId).Count() != scores.Count)
                 throw new InvalidOperationException("Unusable matching scores.");
-            return (scores, "AI Model 2", false);
+            return (scores, "Profile matching", false);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

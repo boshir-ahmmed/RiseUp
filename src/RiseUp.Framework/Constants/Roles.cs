@@ -30,6 +30,7 @@ public static class Policies
 public static class ClaimNames
 {
     public const string AccountId = "riseup:account_id";
+    public const string SecurityStamp = "riseup:security_stamp";
     public const string TeamSessionVersion = "riseup:team_session_version";
     public const string TeamAccountId = "riseup:team_id";
     public const string StartupId = "riseup:startup_id";

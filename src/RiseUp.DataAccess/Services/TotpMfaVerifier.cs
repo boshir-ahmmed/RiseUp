@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.Options;
 using RiseUp.Entities.Abstractions;
 using RiseUp.Framework.Time;
@@ -16,12 +17,15 @@ public sealed class TotpMfaVerifier(IOptions<MfaOptions> options, IClock clock) 
 {
     public bool Verify(string? secret, string code)
     {
-        if (string.IsNullOrWhiteSpace(code) || code.Length != 6 || !code.All(char.IsDigit)) return false;
+        if (string.IsNullOrWhiteSpace(code) || code.Length != 6 || !code.All(char.IsAsciiDigit)) return false;
         if (string.IsNullOrEmpty(secret)) return options.Value.AllowDemoCodes;
-        var key = Convert.FromBase64String(secret);
+        byte[] key;
+        try { key = Convert.FromBase64String(secret); }
+        catch (FormatException) { return false; }
+        if (key.Length < 20) return false;
         var step = new DateTimeOffset(clock.UtcNow).ToUnixTimeSeconds() / 30;
         for (var offset = -1; offset <= 1; offset++)
-            if (Compute(key, step + offset) == code) return true;
+            if (CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(Compute(key, step + offset)), Encoding.ASCII.GetBytes(code))) return true;
         return false;
     }
 

@@ -7,11 +7,17 @@ namespace RiseUp.AI;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddAi(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddAi(this IServiceCollection services, IConfiguration configuration, bool isProduction = false)
     {
         services.Configure<AiOptions>(configuration.GetSection("Ai"));
-        services.AddSingleton<IContentSafetyModel, SandboxContentSafetyModel>();
-        services.AddSingleton<IAiMatchingService, SandboxAiMatchingService>();
+        var provider = configuration["Ai:ContentSafetyProvider"] ?? (isProduction ? "Disabled" : "Sandbox");
+        if (provider == "Sandbox" && !isProduction)
+            services.AddSingleton<IContentSafetyModel, SandboxContentSafetyModel>();
+        else if (provider == "Disabled")
+            services.AddSingleton<IContentSafetyModel, UnavailableContentSafetyModel>();
+        else
+            throw new InvalidOperationException("Configure a supported content safety provider. Sandbox moderation is not allowed in Production.");
+        services.AddSingleton<IAiMatchingService, ProfileMatchingService>();
         return services;
     }
 }

@@ -5,9 +5,11 @@ COPY . .
 RUN dotnet restore src/RiseUp.Web.UI/RiseUp.Web.UI.csproj
 RUN dotnet publish src/RiseUp.Web.UI/RiseUp.Web.UI.csproj -c Release -o /app --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16 AS runtime
 WORKDIR /app
-RUN groupadd -r riseup && useradd -r -g riseup riseup && mkdir -p /var/riseup/private && chown -R riseup:riseup /var/riseup
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+    && groupadd -r riseup && useradd -r -g riseup riseup \
+    && mkdir -p /var/riseup/private /var/riseup/keys && chown -R riseup:riseup /var/riseup
 COPY --from=build /app .
 USER riseup
 ENV ASPNETCORE_URLS=http://+:8080 Storage__RootPath=/var/riseup/private

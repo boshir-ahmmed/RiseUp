@@ -40,7 +40,7 @@ public sealed class ShellViewComponent(IProfileFacade profiles) : ViewComponent
         if (!a.IsAuthenticated) list.AddRange([new("/startups", "Startups", "building"), new("/investors", "Investors", "compass"), new("/reels", "Reels", "play")]);
         else if (a.IsFounder) list.AddRange([new("/discover", "Investors", "compass"), new("/pitches", "Pitch Studio", "pitch"), new("/requests", "Requests", "inbox", s.PendingBadge),
             new("/conversations", "Messages", "msg", s.UnreadMessages), new("/notifications", "Alerts", "bell", s.UnreadNotifications)]);
-        else if (a.IsInvestor) list.AddRange([new("/discover", "Startups", "compass"), new("/requests", "Pitches", "pitch", s.PendingBadge), new("/shortlist", "Shortlist", "star"),
+        else if (a.IsInvestor) list.AddRange([new("/discover", "Discover", "compass"), new("/requests", "Pitches", "pitch", s.PendingBadge), new("/shortlist", "Shortlist", "star"),
             new("/conversations", "Messages", "msg", s.UnreadMessages), new("/notifications", "Alerts", "bell", s.UnreadNotifications)]);
         else if (a.IsTeamMember) list.AddRange([new("/conversations", "Messages", "msg", s.UnreadMessages), new("/notifications", "Alerts", "bell", s.UnreadNotifications)]);
         else if (a.IsAnyAdmin) list.Add(new("/admin", "Admin", "shield"));
@@ -63,7 +63,7 @@ public sealed class ShellViewComponent(IProfileFacade profiles) : ViewComponent
             n.AddRange([
                 new("Workspace", "/", "Home feed"),
                 new("Workspace", "/dashboard", "Dashboard"),
-                new("Workspace", "/discover", "Discover investors"),
+                new("Workspace", "/discover", "Discover"),
                 new("Workspace", "/pitches", "Pitch Studio"),
                 new("Workspace", "/requests", "Requests", s.PendingBadge),
                 new("Startup", "/my-posts", "Post & Reels"),
@@ -75,7 +75,7 @@ public sealed class ShellViewComponent(IProfileFacade profiles) : ViewComponent
         else if (a.IsInvestor)
             n.AddRange([
                 new("Workspace", "/dashboard", "Dashboard"),
-                new("Workspace", "/discover", "Discover startups"),
+                new("Workspace", "/discover", "Discover"),
                 new("Workspace", "/requests", "Pitches & invitations", s.PendingBadge),
                 new("Workspace", "/shortlist", "Shortlist"),
                 new("Workspace", "/library", "Shared documents"),

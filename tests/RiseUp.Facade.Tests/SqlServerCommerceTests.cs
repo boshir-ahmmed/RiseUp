@@ -215,6 +215,26 @@ public class SqlServerCommerceTests
             Assert.Equal(1200000.75m, backer.AmountBdt);
             var portfolio = await Run<IInvestmentFacade, IReadOnlyList<PublishedInvestment>>(f => f.ForInvestorAsync(investor.Id, default));
             Assert.Equal(backer, Assert.Single(portfolio));
+
+            // Exercise first-admin provisioning and durable MFA on the deployed database engine.
+            var key = System.Text.Encoding.ASCII.GetBytes("12345678901234567890");
+            var counter = new byte[8];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt64BigEndian(counter, DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30);
+#pragma warning disable CA5350 // Authenticator-compatible TOTP test fixture.
+            var digest = System.Security.Cryptography.HMACSHA1.HashData(key, counter);
+#pragma warning restore CA5350
+            var offset = digest[^1] & 15;
+            var value = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(digest.AsSpan(offset, 4)) & int.MaxValue;
+            var code = (value % 1_000_000).ToString("D6");
+            var provision = await Run<AdminBootstrapper, Result>(f => f.CreateAsync("Test Operator", "operator@integration.example",
+                "OperatorPass123", Convert.ToBase64String(key), code));
+            Assert.True(provision.IsSuccess, provision.Error.Message);
+            var adminLogin = (await Run<IAccountFacade, Result<SignedInUser>>(f => f.SignInAsync("operator@integration.example", "OperatorPass123"))).Value!;
+            Assert.True(adminLogin.MfaRequired);
+            Assert.True((await Run<IAccountFacade, Result>(f => f.VerifyMfaAsync(adminLogin.AccountId!.Value, adminLogin.MfaChallenge!, code))).IsSuccess);
+            Assert.True((await Run<IAccountFacade, Result>(f => f.VerifyMfaAsync(adminLogin.AccountId!.Value, adminLogin.MfaChallenge!, code))).IsFailure);
+            var nextLogin = (await Run<IAccountFacade, Result<SignedInUser>>(f => f.SignInAsync("operator@integration.example", "OperatorPass123"))).Value!;
+            Assert.True((await Run<IAccountFacade, Result>(f => f.VerifyMfaAsync(nextLogin.AccountId!.Value, nextLogin.MfaChallenge!, code))).IsFailure);
         }
         finally { await db.Database.EnsureDeletedAsync(); }
     }

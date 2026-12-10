@@ -2,7 +2,7 @@
 
 Status of all 253 binding requirements (master prompt Appendix A). **Tested** = covered by an automated test
 (test names in `tests/`); **Implemented** = built and exercised manually/E2E; **Partial / Blocked / Not verified** = honest gaps.
-Summary: **Tested** 146, **Implemented** 67, **Partial** 30, **Supported** 3, **Not verified** 3, **Blocked** 2, **Deployment concern** 1, **Documented** 1
+Summary (reviewed 2026-12-10): **Tested** 147, **Implemented** 71, **Partial** 27, **Supported** 3, **Not verified** 3, **Deployment concern** 1, **Documented** 1. See [audit review](docs/claude-audit-review.md) for scope and remaining gaps.
 
 
 ## 1.1 User requirements
@@ -25,7 +25,7 @@ Summary: **Tested** 146, **Implemented** 67, **Partial** 30, **Supported** 3, **
 | UR-14 | Founder — Receive 20 one-time welcome pitch tokens after first successful startup verification and optionally buy additional tokens. | Tested | T05 |
 | UR-15 | Verified Startup — Purchase fixed-duration promotions for eligible published posts and view promotion performance. | Tested | T06_T28 |
 | UR-16 | Investor / Founder — See authorized contact details only after a startup-investor connection has been established. | Tested | T23 |
-| UR-17 | Account Holder — Receive appropriate notifications and view role-specific dashboards, histories and verification status. | Partial | dashboards + in-app notifications; email delivery pending |
+| UR-17 | Account Holder — Receive appropriate notifications and view role-specific dashboards, histories and verification status. | Partial | Role dashboards, in-app notices and primary-account SMTP notifications exist; team email coverage and deployment delivery checks remain. |
 | UR-18 | Administrator — Perform only role-authorized verification, moderation, financial operations, configuration and reporting. | Tested | T29 |
 | UR-19 | Verification Administrator — Manually decide startup and investor verification, including business ownership and re-verification. | Tested | T03_T04 |
 | UR-20 | Moderator — Investigate reports, take proportionate actions and inspect private-chat content only when authorized by a report. | Tested | T34 |
@@ -46,20 +46,20 @@ Summary: **Tested** 146, **Implemented** 67, **Partial** 30, **Supported** 3, **
 | SR-08 | Authorization — Server-side role- and resource-based authorization shall restrict every endpoint, dashboard operation and file download. | Tested | T32, smoke |
 | SR-09 | Administrator security — Separate Super Admin, Verification Administrator, Moderator and Finance Administrator permissions; require strong two-fact… | Tested | T29 |
 | SR-10 | Verification service — A document workflow shall route identity, trade license, company registration, ownership and investor credential evidence to… | Tested | T03_T04 |
-| SR-11 | Email and notifications — A configured provider shall send email verification, password resets, payment receipts and other relevant notices; in-app… | Partial | in-app notifications, email outbox and SMTP delivery worker |
+| SR-11 | Email and notifications — A configured provider shall send email verification, password resets, payment receipts and other relevant notices; in-app… | Partial | SMTP outbox sends verification/reset links, payment receipts, request decisions, verification results and message alerts for primary accounts. Team email coverage remains. |
 | SR-12 | Document storage — Private object/file storage shall protect identity documents, confidential library files and chat attachments; application endpo… | Partial | private local storage with opaque keys; production object storage pending |
-| SR-13 | File security — Uploads shall be validated by size, extension and file signature, scanned for malware, and blocked or quarantined if unsafe. | Partial | signature/size checks + quarantine + DEMO scanner; real AV engine pending |
-| SR-14 | Payment integration — A suitable Bangladesh payment gateway with secure hosted checkout and verified server-to-server confirmations shall process R… | Blocked | sandbox gateway only; needs merchant onboarding & credentials |
+| SR-13 | File security — Uploads shall be validated by size, extension and file signature, scanned for malware, and blocked or quarantined if unsafe. | Implemented | Signature/size checks, quarantine and ClamAV INSTREAM adapter; production requires a reachable scanner with current definitions. Demo signatures are development-only. |
+| SR-14 | Payment integration — A suitable Bangladesh payment gateway with secure hosted checkout and verified server-to-server confirmations shall process R… | Partial | SSLCOMMERZ hosted checkout, authenticated confirmation and reconciliation implemented; live merchant onboarding/credentials and settlement verification remain operational requirements. |
 | SR-15 | Wallet and ledger — Transactional wallet services shall maintain separate Welcome and Purchased balances, append-only ledger entries and idempotent… | Tested | T06, T27 |
 | SR-16 | Request workflow — Persistent state and scheduled jobs shall manage pitches, invitations, 14-day deadlines, eligibility changes and reminder/notifi… | Partial | idempotent BackgroundService jobs; persistent scheduler for multi-instance pending |
 | SR-17 | Messaging — An access-controlled real-time or near-real-time group messaging service shall maintain one conversation per startup-investor pair. | Tested | T15, T20 |
 | SR-18 | Search and matching — Search services shall provide indexed, filtered and sortable discovery, with authorized inputs for AI and deterministic match… | Tested | T26 |
-| SR-19 | AI Model 1 — A dedicated content-safety model shall automatically approve or reject startup post and founder-authored pitch submissions before publ… | Partial | Model 1 contract + fail-closed flow tested with sandbox model; Gemini adapter blocked by credentials |
+| SR-19 | AI Model 1 — A dedicated content-safety model shall automatically approve or reject startup post and founder-authored pitch submissions before publ… | Partial | Sandbox content checks restricted outside production; production defaults to unavailable and fails closed. A real moderation provider/manual review workflow remains a launch blocker. |
 | SR-20 | AI Model 1 outage — The submission workflow shall preserve drafts and fail closed without charging tokens when content-safety inference is unavaila… | Tested | T08 |
-| SR-21 | AI Model 2 — A separate model shall provide two-sided investor-startup matching and paid-promotion audience targeting. | Partial | Model 2 contract + fallback tested with sandbox model; Gemini adapter blocked by credentials |
+| SR-21 | AI Model 2 — A separate model shall provide two-sided investor-startup matching and paid-promotion audience targeting. | Partial | Deterministic profile matching and fallback implemented and accurately labelled; no production AI provider is claimed. |
 | SR-22 | AI Model 2 fallback — Deterministic matching and rule-based promotion targeting shall operate when the matching/targeting model is unavailable. | Tested | T26 |
 | SR-23 | Post and promotion service — The content system shall support verified-startup posting, fixed-duration paid promotion, Promoted labels, expiry/paus… | Tested | T06_T28 |
-| SR-24 | Background processing — Scheduled processing shall expire pending requests, maintain promotion durations, reconcile payment exceptions and perform … | Partial | expiry, promotion clock, scan queue; payment reconciliation job & retention purge pending |
+| SR-24 | Background processing — Scheduled processing shall expire pending requests, maintain promotion durations, reconcile payment exceptions and perform … | Partial | Scheduled request expiry, promotion clocks, scanning, evidence erasure and provider payment reconciliation exist. Financial/audit retention policy and multi-instance coordination remain. |
 | SR-25 | Operational records — Restricted audit logs shall record privileged actions, verification decisions, financial events and private-content inspections. | Tested | T34 |
 | SR-26 | Hosting and availability — The website and administrative functions shall operate as a responsive web platform; native mobile apps and installable … | Implemented | responsive web; no native apps/PWA by design |
 | SR-27 | Localization — Public pages, dashboards, forms, notification templates and administration interfaces shall be in English; free-form user messages m… | Implemented |  |
@@ -76,9 +76,9 @@ Summary: **Tested** 146, **Implemented** 67, **Partial** 30, **Supported** 3, **
 | FR-004 | Users shall verify their email address before using authenticated platform functions. | Tested | Identity_Registration… |
 | FR-005 | Secure sign-in, sign-out and password reset shall be supported; reset links shall be single-use and expire after 60 minutes. | Tested | Identity_LockoutAfterFive… |
 | FR-006 | An account shall be temporarily locked for 15 minutes after five consecutive unsuccessful login attempts. | Tested | Identity_LockoutAfterFive… |
-| FR-007 | Primary users shall be able to manage permitted profile details and request deactivation or permanent account deletion. | Partial | startup profile edit + deletion done; investor profile editing UI pending |
+| FR-007 | Primary users shall be able to manage permitted profile details and request deactivation or permanent account deletion. | Implemented | Founder/investor personal profile, startup branding, investor mandate and metric editors; account deletion and signed-in password change. Investor suspension administration remains separate work. |
 | FR-008 | Public administrator sign-up shall be prohibited; administrators shall be privately provisioned by an authorized administrator. | Tested | Identity_Registration… / smoke /register/admin |
-| FR-009 | Founders and Investors may enable optional two-factor authentication; all administrators must use strong two-factor authentication. | Partial | admin 2FA enforced (TOTP verifier); optional user 2FA enrolment UI pending |
+| FR-009 | Founders and Investors may enable optional two-factor authentication; all administrators must use strong two-factor authentication. | Partial | Admin MFA enforced; interactive first-admin bootstrap confirms real TOTP. Persisted five-minute challenges, account lockout and code replay checks tested. Optional enrollment UI, recovery codes and admin reset remain. |
 | FR-010 | Only a Founder designated as the Main Startup Owner shall manage the startup, its teams, pitches, wallet, posts and document grants. | Implemented |  |
 | FR-011 | Founders may make one basic startup profile public before verification, but may not pitch, publish posts, buy promotions or receive investor invita… | Tested | T02 |
 | FR-012 | Each Main Startup Owner shall submit a government NID or passport and the startup trade license for manual verification. | Implemented | typed identity and trade licence uploads, company authority evidence, audited manual review |
@@ -93,15 +93,15 @@ Summary: **Tested** 146, **Implemented** 67, **Partial** 30, **Supported** 3, **
 | FR-021 | Verification validity shall follow relevant evidence expiration and new risk signals; the dashboard shall display current status and dates without … | Tested | T05 |
 | FR-022 | The system shall record verification reviewer, decision time, status, evidence reference and reason for rejection, expiry or revocation. | Tested | T03_T04 |
 | FR-023 | Each Founder shall own at most one startup profile; duplicate legal startup identities shall be detected and reviewed. | Tested | T01 |
-| FR-024 | Startup profiles shall support name, tagline, description, industry, stage, location, founding year, business model, website, tags and permitted me… | Implemented | media fields pending, see FR-028 |
+| FR-024 | Startup profiles shall support name, tagline, description, industry, stage, location, founding year, business model, website, tags and permitted me… | Implemented | Startup profile fields and publication controls implemented; logo and cover uploads exist. Gallery management remains incomplete. |
 | FR-025 | Startup fields shall retain the original field limits of 120 characters for tagline and 2,000 characters for description, with funding goal recorde… | Implemented |  |
 | FR-026 | Startup profiles shall capture funding requirements and permitted business metrics separately from basic public information. | Implemented |  |
 | FR-027 | Visitors shall see only the public startup profile; restricted funding requirements, investment information and business metrics shall be visible t… | Tested | T23 + smoke VisitorHtml… |
-| FR-028 | Startup owners may maintain logo, cover, gallery and appropriate pitch-deck and support-document metadata, subject to file security controls. | Partial | logo/cover/gallery uploads not built in .NET UI (limits defined in BusinessRules) |
-| FR-029 | The startup profile shall support JPG/PNG/WebP logos up to 2 MB, covers up to 5 MB, and at most 10 gallery images of up to 5 MB each. | Partial | see FR-028 |
+| FR-028 | Startup owners may maintain logo, cover, gallery and appropriate pitch-deck and support-document metadata, subject to file security controls. | Partial | Logo/cover uploads, pitch package and document metadata implemented; general startup gallery management remains incomplete. |
+| FR-029 | The startup profile shall support JPG/PNG/WebP logos up to 2 MB, covers up to 5 MB, and at most 10 gallery images of up to 5 MB each. | Partial | Logo/cover upload controls implemented; ten-image gallery management remains incomplete. |
 | FR-030 | The confidential library shall support one PDF/PPTX pitch deck of up to 20 MB and up to 10 supporting PDF documents of up to 10 MB each. | Implemented |  |
-| FR-031 | Owners may record prior investor claims with investor, year, round and supporting evidence where available. | Partial | claims displayed; owner claim-entry form pending |
-| FR-032 | Prior investor claims may be confirmed through a participating Verified Investor, suitable official firm email or supporting investment records. | Partial | confirmation workflow pending |
+| FR-031 | Owners may record prior investor claims with investor, year, round and supporting evidence where available. | Partial | Connected company/investor investment record proposal and PDF evidence UI exist. Historical off-platform claim entry is not implemented; do not publish unconfirmed claims. |
+| FR-032 | Prior investor claims may be confirmed through a participating Verified Investor, suitable official firm email or supporting investment records. | Tested | InvestmentFacade confirmation workflow, fresh approval for revisions, PDF review and separate mutual publication/amount consent; InvestmentTests. Official-email-only confirmation is not treated as consent. |
 | FR-033 | Unconfirmed prior-investor claims shall be visibly distinguished from independently confirmed claims. | Implemented | confirmed/unconfirmed labels |
 | FR-034 | Ownership transfer shall require both the current owner and incoming owner to consent and a Verification Administrator to approve the evidence and … | Tested | T30 |
 | FR-035 | A claimant shall not replace the Main Startup Owner solely on submitted documents when the existing owner refuses or cannot be reached, except as r… | Tested | T30 |
@@ -187,7 +187,7 @@ Summary: **Tested** 146, **Implemented** 67, **Partial** 30, **Supported** 3, **
 | FR-115 | The platform shall not provide public Member accounts, general-user social engagement or post bookmarking. | Implemented |  |
 | FR-116 | Authors may remove their own comments/replies, and authorized Moderators may act on reported content in line with policy. | Implemented |  |
 | FR-117 | The startup dashboard shall display permitted views, likes, comments, shares and post analytics. | Partial | likes/comments/shares/views + promotion analytics; dedicated post analytics page pending |
-| FR-118 | Posts shall support a title of up to 150 characters, body of up to 5,000 characters and an optional image of up to 5 MB. | Partial | title/body limits enforced; post image upload UI pending |
+| FR-118 | Posts shall support a title of up to 150 characters, body of up to 5,000 characters and an optional image of up to 5 MB. | Implemented | Post composer supports title/body and optional scanned image upload via AttachImageAsync; published media and upload validation are exercised in tests. |
 | FR-119 | Public post comments shall support up to 1,000 characters and replies up to three nested levels. | Tested | T25b |
 | FR-120 | Startup profile views shall be deduplicated to at most one per user or anonymous session per startup in a 24-hour period. | Implemented |  |
 | FR-121 | Exactly 20 one-time Welcome tokens shall be credited only when a startup first completes successful verification. | Tested | T05 |
@@ -238,7 +238,7 @@ Summary: **Tested** 146, **Implemented** 67, **Partial** 30, **Supported** 3, **
 | FR-166 | Account deletion shall clearly warn the account holder about permanent startup visibility changes and forfeiture of unused tokens. | Tested | T31 |
 | FR-167 | The Founder dashboard shall show verification, startup performance, posts, pitches, received invitations, group chats, team members, promotions and… | Implemented |  |
 | FR-168 | The Investor dashboard shall show verification, relevant startup recommendations, received pitches, sent invitations, pending requests and group co… | Implemented |  |
-| FR-169 | The platform shall provide relevant in-app and email notifications for request decisions, new messages, verification outcomes, team membership and … | Partial | in-app notifications; email pending |
+| FR-169 | The platform shall provide relevant in-app and email notifications for request decisions, new messages, verification outcomes, team membership and … | Partial | Primary-account alerts also enqueue SMTP email for requests, messages, verification and receipts. Team notifications remain in-app; complete coverage/delivery preferences still need review. |
 | FR-170 | The system shall display pending request age, expiry and invitation quota status using the approved Bangladesh calendar rules. | Implemented |  |
 | FR-171 | The public website, user dashboards, forms, system notifications and administration panel shall use English for initial release. | Implemented |  |
 | FR-172 | The interface shall work on desktop, tablet and mobile browsers; dedicated native mobile apps and installable PWA behavior are excluded from the in… | Implemented | responsive; no native/PWA by design |
@@ -272,7 +272,7 @@ Summary: **Tested** 146, **Implemented** 67, **Partial** 30, **Supported** 3, **
 | NFR-23 | AI privacy — Only data permitted to the requesting user shall be passed to AI Model 2, and sensitive identifiers shall not be included in model logs. | Tested | T33 |
 | NFR-24 | Concurrent processing — Payment webhooks, pitch send attempts, invitation limits and wallet operations shall be idempotent and concurrency-safe. | Tested | T11, T15, T27 |
 | NFR-25 | Auditability — All privileged verification, moderation, suspension, ownership, wallet and private-content access decisions shall be attributable to… | Tested | T34 |
-| NFR-26 | Retention — Deletion and retention mechanisms shall remove identity evidence when no longer legally needed and preserve only lawful financial and c… | Partial | evidence erased on deletion; scheduled retention purge pending |
+| NFR-26 | Retention — Deletion and retention mechanisms shall remove identity evidence when no longer legally needed and preserve only lawful financial and c… | Partial | Scheduled evidence erasure with legal holds implemented; approved financial/audit retention schedule and purge remain. |
 | NFR-27 | Content safety — Comments and private-chat messages shall be report-moderated; files shall be security-scanned, without routine AI reading of priva… | Tested | T25 |
 | NFR-28 | Time handling — Daily invitation limits shall use Asia/Dhaka civil dates; 14-day windows and message edit deadlines shall be calculated consistentl… | Tested | T13, T14, T24 |
 | NFR-29 | Localization — All system-controlled interface labels, dashboard content, form copy and notification templates shall be available in English for in… | Implemented | English UI |

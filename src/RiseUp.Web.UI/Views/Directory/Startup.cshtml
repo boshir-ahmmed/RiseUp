@@ -14,7 +14,7 @@
             <h1 class="prof-n">@s.Name</h1>
             @if (s.FounderPublicName is not null) { <p class="small muted">Founder · @s.FounderPublicName</p> }
             <p class="lead prof-hl">@s.Tagline</p>
-            <div class="row prof-meta">@if (s.Status == VerificationStatus.Verified) {<span class="badge b-ver" title="Founder identity manually checked.">✓ Founder identity verified</span>} else {<span class="badge b-pend">Verification @s.Status.ToString().ToLowerInvariant()</span>}<partial name="_IndustryChip" model="s.Industry" /><span class="chip">@s.ProductStage</span>@if (s.IsRaising) { <span class="badge b-ver">Raising</span> }<span class="chip">@s.Location</span>@if (s.FoundingYear > 0) { <span class="chip">Founded @s.FoundingYear</span> }</div>
+            <div class="row prof-meta">@if (s.Status == VerificationStatus.Verified) {<span class="badge b-ver" title="Founder identity manually checked.">✓ Founder identity verified</span>} else {<span class="badge b-pend">Verification @s.Status.ToString().ToLowerInvariant()</span>}<partial name="_IndustryChip" model="s.Industry" />@if (s.ProductStage is ProductStage productStage) { <span class="chip">@productStage.Label()</span> }@if (s.IsRaising) { <span class="badge b-ver">Raising</span> }<span class="chip">@s.Location</span>@if (s.FoundingYear > 0) { <span class="chip">Founded @s.FoundingYear</span> }</div>
             @if (s.Status != VerificationStatus.Verified) { <div class="notice n-warn mt16">This is a basic public profile. This startup cannot pitch, post or receive invitations until verified.</div> }
             <div class="row prof-actions">
                 @if (s.ViewerIsConnected) { <span class="badge b-ver">Connected</span> <a class="btn btn-primary" href="/conversations">Message</a> <a class="btn btn-outline" href="/investments/@s.Id/@actor.InvestorId">Investment record</a> }
@@ -44,7 +44,7 @@
         </div>
         <div class="stack">
             <section class="card card-b"><h2>Business documents</h2>
-                @if (s.BusinessVerification is null) { <p>Not registered</p> }
+                @if (s.BusinessVerification is null) { <p>Business registration not declared.</p><p class="small muted">Founder identity is checked separately.</p> }
                 else if (s.BusinessVerification.Percentage is decimal percentage) { <p><strong>@percentage%</strong> · @s.BusinessVerification.Approved of @s.BusinessVerification.Required required documents verified</p>@if (s.BusinessVerification.InGrace > 0) { <p>Renewal due for @s.BusinessVerification.InGrace document(s).</p> } }
                 else { <p>Checklist awaiting review</p> }
             </section>

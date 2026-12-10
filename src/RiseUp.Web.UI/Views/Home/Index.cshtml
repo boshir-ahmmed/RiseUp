@@ -89,7 +89,7 @@
                 <li><a href="/startups/@s.Id">
                     <partial name="_Brand" model="(s.Name, s.ColorIndex, string.Empty, s.LogoUrl)" />
                     <span class="feed-person"><strong>@s.Name</strong><small>@s.Industry · @s.Location</small></span>
-                    <span class="feed-count">@views.ToString("N0")<small>@(views == 1 ? "view" : "views")</small></span>
+                    <span class="feed-count" title="@(weekly ? "Startup profile views in the last seven days" : "Total startup profile views")">@views.ToString("N0")<small>@(views == 1 ? "view" : "views")</small></span>
                 </a></li>
             }
             </ol>

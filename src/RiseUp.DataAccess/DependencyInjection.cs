@@ -72,6 +72,7 @@ public static class DependencyInjection
         services.Configure<MfaOptions>(configuration.GetSection("Mfa"));
         if (isProduction) services.PostConfigure<MfaOptions>(options => options.AllowDemoCodes = false);
         services.AddSingleton<IMfaVerifier, TotpMfaVerifier>();
+        services.AddScoped<AdminBootstrapper>();
 
         if (configuration.GetValue("Email:Enabled", false))
         {

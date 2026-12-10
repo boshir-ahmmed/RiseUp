@@ -17,16 +17,17 @@
 <partial name="_WorkspaceTabs" model='"/dashboard"' />
 <header class="workspace-intro">
     <div><p class="workspace-name">@(Model.Startup?.Name ?? Model.Investor?.Card.Affiliation)</p>
-    <h1>Good to see you, @actor.Name.Split(' ')[0]</h1><p>@hint</p></div>
+    <h1>Good to see you, @Model.PrivateGreetingName.Split(' ')[0]</h1><p>@hint</p></div>
     <a class="btn workspace-action" href="@destination">@action</a>
 </header>
+@if (actor.IsFounder && status != VerificationStatus.Verified) { <div class="notice n-info">Sending pitches and connection requests unlocks after founder identity verification. You can prepare your profile and pitch package now. <a href="/verification">View verification</a></div> }
 <div class="grid g4">
     @if (actor.IsFounder)
     {
         <div class="card kpi"><div class="l">Verification</div><div class="mt8"><span class="badge @Ui.StatusClass(Model.Startup!.Status.ToString())">@Model.Startup.Status</span></div><div class="tiny muted mt8">@(Model.Startup.VerifiedUntilUtc is DateTime u ? "Valid until " + Ui.Dhaka(u) : Model.Startup.Status == VerificationStatus.Pending ? "In review" : "View verification for details")</div></div>
         <div class="card kpi"><div class="l">Credits</div><div class="v">@((Model.Wallet?.WelcomeBalance ?? 0) + (Model.Wallet?.PurchasedBalance ?? 0))</div><div class="tiny muted">@(Model.Wallet?.WelcomeBalance ?? 0) Welcome · @(Model.Wallet?.PurchasedBalance ?? 0) Purchased</div></div>
         <div class="card kpi"><div class="l">Profile views</div><div class="v">@Model.Startup.Views.ToString("N0")</div></div>
-        <div class="card kpi"><div class="l">Team slots</div><div class="v">@Model.Team.Count / 5</div><div class="tiny muted">active + deactivated</div></div>
+        <div class="card kpi"><div class="l">Team seats</div><div class="v">@Model.Team.Count of 5 used</div><div class="tiny muted">Deactivated accounts count toward the limit.</div></div>
     }
     else
     {

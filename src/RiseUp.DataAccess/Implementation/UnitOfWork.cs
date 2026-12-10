@@ -34,8 +34,7 @@ public sealed class UnitOfWork(RiseUpDbContext db) : IUnitOfWork
     public async Task<IUnitOfWorkTransaction> BeginTransactionAsync(CancellationToken ct = default)
     {
         if (db.Database.CurrentTransaction is not null) return new NestedTransaction();
-        var isolation = db.Database.IsSqlServer() ? IsolationLevel.Serializable : IsolationLevel.Serializable;
-        return new EfTransaction(await db.Database.BeginTransactionAsync(isolation, ct));
+        return new EfTransaction(await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct));
     }
 
     private sealed class EfTransaction(IDbContextTransaction tx) : IUnitOfWorkTransaction
