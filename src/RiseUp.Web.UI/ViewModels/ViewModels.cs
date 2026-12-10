@@ -82,6 +82,8 @@ public sealed record DiscoverViewModel(string Query, bool UsedFallback, IReadOnl
 
 public sealed class PitchStudioViewModel
 {
+    public IReadOnlyDictionary<string, string[]> SubmittedFields { get; set; } = new Dictionary<string, string[]>();
+    public bool StartupPublished { get; set; }
     public string Tab { get; set; } = "package";
     public PitchPackageDto Package { get; set; } = null!;
     public IReadOnlyList<InvestorCardDto> Investors { get; set; } = [];
@@ -107,7 +109,7 @@ public sealed record ConversationsViewModel(IReadOnlyList<ConversationSummaryDto
 public sealed record LibraryViewModel(IReadOnlyList<DocumentDto> Documents, IReadOnlyList<(int InvestorId, string Name)> ConnectedInvestors);
 public sealed record InvestorDetailViewModel(InvestorProfilePageDto Profile, ProfilePublications Publications, IReadOnlyList<PublishedInvestment> Investments);
 public sealed record MyPostsViewModel(IReadOnlyList<OwnPostDto> Posts, IReadOnlyList<PromotionDto> Promotions, WalletDto? Wallet, int? EditId,
-    string Tab, string PublisherName, VideoDto? Teaser, bool PublicTeaser, IReadOnlyList<(int Days, int Cost)> Packages, string? LogoUrl);
+    string Tab, string PublisherName, VideoDto? Teaser, bool PublicTeaser, IReadOnlyList<(int Days, int Cost)> Packages, string? LogoUrl, bool StartupPublished = true);
 
 public sealed record ReelsViewModel(IReadOnlyList<FeedItemDto> Reels, IReadOnlyList<SpotlightDto> Teasers);
 public sealed record FinanceOrdersViewModel(IReadOnlyList<OrderDto> Orders, string Query, PaymentStatus? Status, bool IsSimulator);

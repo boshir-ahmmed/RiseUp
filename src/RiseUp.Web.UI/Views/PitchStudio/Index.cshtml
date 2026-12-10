@@ -4,12 +4,16 @@
     Layout = "_AppLayout";
     var p = Model.Package;
     var w = Model.Wallet;
+    string Field(string key, string? fallback, int index = 0) => Model.SubmittedFields.TryGetValue(key, out var values) ? (index < values.Length ? values[index] : "") : fallback ?? "";
+    string Amount(decimal value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    int Rows(string key, int saved, int min, int max) => Math.Min(max, Math.Max(min, Model.SubmittedFields.TryGetValue(key, out var values) ? values.Length : saved + 1));
     string Dur(int s) => $"{s / 60}:{s % 60:00}";
     var draft = Model.EditDraftId is int did ? Model.Drafts.FirstOrDefault(d => d.Id == did) : null;
 }
 <partial name="_WorkspaceTabs" model='"/pitches"' />
 <div class="page-h"><div><h1>Pitch Studio</h1><p>Prepare your package, tailor a note for each investor and track your sent pitches.</p></div>
     <div class="row"><span class="badge b-gray" style="font-size:13px;padding:6px 12px">@(w?.WelcomeBalance ?? 0) Welcome · @(w?.PurchasedBalance ?? 0) Purchased</span><a class="btn btn-outline" href="/pitch-room/0">Preview as investor</a></div></div>
+@if (!Model.StartupPublished) { <div class="notice n-warn"><span>Your startup page is private. You can prepare your package, but must publish the page before sending pitches. <a href="/settings">Complete and publish startup page</a></span></div> }
 <nav class="studio-tabs" aria-label="Pitch Studio">
     <a href="/pitches?tab=package" class="@(Model.Tab == "package" ? "on" : "")" aria-current="@(Model.Tab == "package" ? "page" : null)">Pitch package</a>
     <a href="/pitches?tab=send" class="@(Model.Tab == "send" ? "on" : "")" aria-current="@(Model.Tab == "send" ? "page" : null)">Send a pitch</a>
@@ -20,7 +24,7 @@
 @if (Model.Tab == "package")
 {
     <div class="package-progress card card-b"><div class="row between"><h2 class="mb0">Your pitch package</h2><strong>@p.Completeness% complete</strong></div><progress aria-label="Pitch package completeness" value="@p.Completeness" max="100"></progress></div>
-    <details class="card card-b mt16"><summary class="linkbtn">File requirements and review</summary><div class="small muted mt8" style="margin-bottom:16px;display:block">Videos and documents are malware-scanned and reviewed by people when reported. They are <strong>never</strong> sent to AI, and RiseUp never writes or edits your pitch. Videos: MP4, MOV or WebM up to 200 MB (pitch ≤ 3 min, demo ≤ 2 min). Deck: PDF/PPTX ≤ 20 MB. Up to 6 pitch documents ≤ 10 MB each.</div></details>
+    <details class="card card-b mt16"><summary class="linkbtn">File requirements and review</summary><div class="small muted mt8" style="margin-bottom:16px;display:block">Videos and documents are malware-scanned and reviewed by people when reported. They are <strong>never</strong> sent to AI, and RiseUp never writes or edits your pitch. Videos: MP4, MOV or WebM up to 200 MB (pitch ≤ 3 min, demo ≤ 2 min). Deck: PDF ≤ 20 MB, up to 20 pages. Export presentations to PDF first. Up to 6 pitch documents ≤ 10 MB each.</div></details>
     <div class="grid g2">
         @foreach (var (slot, label, v, hint, max) in new (PitchVideoSlot, string, VideoDto?, string, int)[] {
             (PitchVideoSlot.Pitch, "Investor pitch video", p.Pitch, "Up to 3 minutes. Shark-Tank style: who you are, the problem, the product, traction, the ask.", BusinessRules.PitchVideoMaxSeconds),
@@ -48,39 +52,40 @@
     <div class="grid g-detail mt24" style="align-items:start">
         <div class="stack">
             <div class="card" id="deck"><div class="card-h"><h3>Pitch deck</h3>
-                <div class="row" style="gap:6px"><form method="post" action="/pitches/package/deck" enctype="multipart/form-data" asp-antiforgery="true"><label class="btn btn-outline btn-sm upl">Import PDF / PPTX<input type="file" name="file" accept=".pdf,.pptx" data-autosubmit /></label></form>
+                <div class="row" style="gap:6px"><form method="post" action="/pitches/package/deck" enctype="multipart/form-data" asp-antiforgery="true"><label class="btn btn-outline btn-sm upl">Upload PDF deck<input type="file" name="file" accept=".pdf" data-autosubmit /></label></form>
                 @if (p.DeckFile is not null) { <form method="post" action="/pitches/package/deck/remove" asp-antiforgery="true"><button class="btn btn-ghost btn-sm">Remove file</button></form> }</div></div>
                 <div class="card-b">
-                    @if (p.DeckFile is not null) { <div class="tiny muted" style="margin-bottom:8px">Source file: <a href="@p.DeckFile.Url" target="_blank" rel="noopener">@p.DeckFile.FileName</a> · @((p.DeckFile.SizeBytes / 1048576.0).ToString("0.0")) MB · @p.DeckFile.Scan · investors read the slides in-app; download stays off</div> }
+                    @if (p.DeckFile is not null) { <div class="tiny muted" style="margin-bottom:8px">Source file: <a href="@p.DeckFile.Url" target="_blank" rel="noopener">@p.DeckFile.FileName</a> · @((p.DeckFile.SizeBytes / 1048576.0).ToString("0.0")) MB · @p.DeckFile.Scan · investors read watermarked PDF pages in-app</div> }
+                    <p class="small muted">Written slides are an alternative to an uploaded PDF. When a PDF is attached, investors see the PDF.</p>
                     <form method="post" action="/pitches/package/slides" class="stack" asp-antiforgery="true">
-                        @for (var i = 0; i < Math.Max(p.Slides.Count + 1, 5) && i < BusinessRules.DeckSlidesMax; i++)
+                        @for (var i = 0; i < Rows("titles", p.Slides.Count, 5, BusinessRules.DeckSlidesMax); i++)
                         {
                             var sl = i < p.Slides.Count ? p.Slides[i] : null;
-                            <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="tiny muted" style="width:22px;padding-top:10px">@(i + 1)</span><input class="input" name="titles" aria-label="Slide @(i + 1) title" value="@sl?.Title" maxlength="80" placeholder="Slide title" style="width:34%" /><input class="input" name="bodies" aria-label="Slide @(i + 1) text" value="@sl?.Body" maxlength="240" placeholder="Slide text" /></div>
+                            <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="tiny muted" style="width:22px;padding-top:10px">@(i + 1)</span><input class="input" name="titles" aria-label="Slide @(i + 1) title" value="@Field("titles", sl?.Title, i)" maxlength="80" placeholder="Slide title" style="width:34%" /><input class="input" name="bodies" aria-label="Slide @(i + 1) text" value="@Field("bodies", sl?.Body, i)" maxlength="240" placeholder="Slide text" /></div>
                         }
                         <div class="row"><button class="btn btn-primary btn-sm">Save slides</button><span class="tiny muted">Leave a title empty to remove a slide. Max @BusinessRules.DeckSlidesMax.</span></div>
                     </form>
                 </div></div>
             <form class="card card-b stack" id="story" method="post" action="/pitches/package/story" asp-antiforgery="true"><h3>Highlights, team &amp; FAQ</h3>
-                <label class="field"><span>Highlights (one per line, max 5)</span><textarea class="input" name="highlights" rows="4" maxlength="1100">@string.Join("\n", p.Highlights)</textarea></label>
-                <label class="field"><span>Team (Name — role, one per line)</span><textarea class="input" name="team" rows="3" maxlength="1600">@string.Join("\n", p.Team.Select(t => $"{t.Name} — {t.Role}"))</textarea></label>
-                <label class="field"><span>FAQ (Question? Answer, one per line)</span><textarea class="input" name="faq" rows="4" maxlength="6400">@string.Join("\n", p.Faq.Select(f => $"{f.Question} {f.Answer}"))</textarea></label>
+                <label class="field"><span>Highlights (one per line, max 5)</span><textarea class="input" name="highlights" rows="4" maxlength="1100">@Field("highlights", string.Join("\n", p.Highlights))</textarea></label>
+                <label class="field"><span>Team (Name — role, one per line)</span><textarea class="input" name="team" rows="3" maxlength="1600">@Field("team", string.Join("\n", p.Team.Select(t => $"{t.Name} — {t.Role}")))</textarea></label>
+                <label class="field"><span>FAQ (Question? Answer, one per line)</span><textarea class="input" name="faq" rows="4" maxlength="6400">@Field("faq", string.Join("\n", p.Faq.Select(f => $"{f.Question} {f.Answer}")))</textarea></label>
                 <button class="btn btn-primary" style="justify-self:start">Save</button>
             </form>
         </div>
         <div class="stack">
             <form class="card card-b stack" id="ask" method="post" action="/pitches/package/ask" asp-antiforgery="true"><h3>The ask</h3>
-                <div class="kv-ask"><label class="field"><span>Amount raising (BDT)</span><input class="input" type="number" name="amountBdt" min="0.01" step="0.01" value="@p.Ask.AmountBdt.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" required /></label>
-                    <label class="field"><span>Instrument</span><select class="input" name="instrument">@foreach (var ins in Enum.GetValues<FundingInstrument>()) {<option value="@ins" selected="@(p.Ask.Instrument == ins)">@(new AskDto(0, ins, 0, 0, 1, 0, []).InstrumentLabel)</option>}</select></label>
-                    <label class="field"><span>Pre-money / cap (BDT)</span><input class="input" type="number" name="valuationBdt" min="0" step="0.01" value="@p.Ask.ValuationBdt.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" /></label>
-                    <label class="field"><span>Discount %</span><input class="input" type="number" name="discountPercent" min="0" max="50" value="@p.Ask.DiscountPercent" /></label>
-                    <label class="field"><span>Runway after raise (months)</span><input class="input" type="number" name="runwayMonths" min="1" max="120" value="@p.Ask.RunwayMonths" /></label>
-                    <label class="field"><span>Minimum ticket (BDT)</span><input class="input" type="number" name="minTicketBdt" min="0" step="0.01" value="@p.Ask.MinTicketBdt.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" /></label></div>
+                <div class="kv-ask"><label class="field"><span>Amount raising (BDT)</span><input class="input" type="number" name="amountBdt" min="0.01" step="0.01" value="@Field("amountBdt", Amount(p.Ask.AmountBdt))" required /></label>
+                    <label class="field"><span>Instrument</span><select class="input" name="instrument">@foreach (var ins in Enum.GetValues<FundingInstrument>()) {<option value="@ins" selected="@(Field("instrument", p.Ask.Instrument.ToString()) == ins.ToString() || Field("instrument", "") == ((int)ins).ToString())">@(new AskDto(0, ins, 0, 0, 1, 0, []).InstrumentLabel)</option>}</select></label>
+                    <label class="field"><span>Pre-money / cap (BDT)</span><input class="input" type="number" name="valuationBdt" min="0" step="0.01" value="@Field("valuationBdt", Amount(p.Ask.ValuationBdt))" /></label>
+                    <label class="field"><span>Discount %</span><input class="input" type="number" name="discountPercent" min="0" max="50" value="@Field("discountPercent", p.Ask.DiscountPercent.ToString())" /></label>
+                    <label class="field"><span>Runway after raise (months)</span><input class="input" type="number" name="runwayMonths" min="1" max="120" value="@Field("runwayMonths", p.Ask.RunwayMonths.ToString())" /></label>
+                    <label class="field"><span>Minimum ticket (BDT)</span><input class="input" type="number" name="minTicketBdt" min="0" step="0.01" value="@Field("minTicketBdt", Amount(p.Ask.MinTicketBdt))" /></label></div>
                 <div><span class="small" style="font-weight:600">Use of funds (must total 100%)</span>
-                    @for (var i = 0; i < Math.Max(p.Ask.UseOfFunds.Count + 1, 3) && i < BusinessRules.UseOfFundsMax; i++)
+                    @for (var i = 0; i < Rows("fundLabels", p.Ask.UseOfFunds.Count, 3, BusinessRules.UseOfFundsMax); i++)
                     {
                         var u = i < p.Ask.UseOfFunds.Count ? p.Ask.UseOfFunds[i] : null;
-                        <div class="row mt8" style="flex-wrap:nowrap"><input class="input" name="fundLabels" aria-label="Use of funds @(i + 1) category" value="@u?.Label" maxlength="40" placeholder="e.g. Hiring" /><input class="input" type="number" name="fundPercents" aria-label="Use of funds @(i + 1) percentage" min="0" max="100" value="@(u?.Percent.ToString() ?? "")" style="width:90px" placeholder="%" /></div>
+                        <div class="row mt8" style="flex-wrap:nowrap"><input class="input" name="fundLabels" aria-label="Use of funds @(i + 1) category" value="@Field("fundLabels", u?.Label, i)" maxlength="40" placeholder="e.g. Hiring" /><input class="input" type="number" name="fundPercents" aria-label="Use of funds @(i + 1) percentage" min="0" max="100" value="@Field("fundPercents", u?.Percent.ToString(), i)" style="width:90px" placeholder="%" /></div>
                     }
                 </div>
                 <button class="btn btn-primary" style="justify-self:start">Save ask</button>
@@ -153,9 +158,9 @@ else if (Model.Tab == "sent")
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Investor</th><th>Sent</th><th>Status</th><th>Opened</th><th>Pitch video</th><th>Deck</th><th>Docs</th><th>Questions</th><th></th></tr></thead><tbody>
         @foreach (var s in Model.Sent)
         {
-            <tr><td><a href="/investors/@s.InvestorId" style="font-weight:650;color:var(--ink)">@s.InvestorName</a><div class="tiny muted">pkg v@(s.PackageVersion ?? 0)@(s.InfoRequested ? " · more info requested" : "")</div></td>
+            <tr><td><a href="/investors/@s.InvestorId" style="font-weight:650;color:var(--ink)">@s.InvestorName</a><div class="tiny muted">Package revision @(s.PackageVersion ?? 0)@(s.InfoRequested ? " · more info requested" : "")</div></td>
                 <td class="small">@Ui.Dhaka(s.SentAtUtc)</td>
-                <td><span class="badge @Ui.StatusClass(s.Status.ToString())">@s.Status</span>@if (s.Status == RequestStatus.Pending) {<div class="tiny muted mt8">@Ui.Left(s.ExpiresAtUtc - DateTime.UtcNow) left</div>}</td>
+                <td><span class="badge @Ui.StatusClass(s.Status.ToString())">@(s.Status == RequestStatus.Rejected ? "Declined" : s.Status.ToString())</span>@if (s.Status == RequestStatus.Pending) {<div class="tiny muted mt8">@Ui.Left(s.ExpiresAtUtc - DateTime.UtcNow) left</div>}</td>
                 <td>@if (s.Stats.OpenedAtUtc is DateTime o) {<span class="badge b-ver">@Ui.Ago(o)</span>} else {<span class="badge b-gray">Not yet</span>}</td>
                 <td><div class="bar" style="width:90px"><i style="width:@(s.Stats.PitchWatch)%"></i></div><span class="tiny muted">@s.Stats.PitchWatch%</span></td>
                 <td class="small">@s.Stats.SlidesViewed/@p.Slides.Count</td><td class="small">@s.Stats.DocsViewed/@s.AttachedDocuments</td>

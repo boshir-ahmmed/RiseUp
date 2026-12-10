@@ -108,13 +108,15 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         {
             post.PendingState = ModerationState.Rejected; post.PendingReasonCode = safety.ReasonCode;
             await uow.SaveChangesAsync(ct);
-            return new Error(ErrorCodes.ContentRejected, $"Rejected by the safety check ({safety.ReasonCode}). Edit and resubmit." + (post.LiveTitle is null ? "" : " The last approved version stays live."));
+            return new Error(ErrorCodes.ContentRejected, SafetyFeedback.For(safety.ReasonCode) + (post.LiveTitle is null ? "" : " The last approved version stays live."));
         }
         post.Category = request.Category;
         post.LiveTitle = post.PendingTitle; post.LiveBody = post.PendingBody; post.PendingTitle = null; post.PendingBody = null;
         post.PendingState = ModerationState.Approved; post.PendingReasonCode = null; post.PublishedAtUtc ??= clock.UtcNow;
         await uow.SaveChangesAsync(ct);
-        return Result.Success(post.Id, "Approved by the safety check and published.");
+        return Result.Success(post.Id, actor.IsFounder && (await startups.GetByIdAsync(actor.StartupId!.Value, ct))?.PublicationStatus != PublicationStatus.Published
+            ? "Post approved and saved. It becomes visible when you publish your startup page in Startup profile."
+            : "Approved by the safety check and published.");
     }
 
     private async Task<IReadOnlyList<FeedItemDto>> MapAsync(Actor actor, IReadOnlyList<StartupPost> list, HashSet<int> promoted, CancellationToken ct)

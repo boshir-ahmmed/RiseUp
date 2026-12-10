@@ -20,8 +20,11 @@ public sealed class EmailDelivery(IGovernanceRepository events, IUserAccountRepo
             if (account is { DeletedAtUtc: null, EmailVerified: true })
             {
                 var text = data.GetProperty("text").GetString() ?? "";
+                var path = data.TryGetProperty("link", out var linkValue) ? linkValue.GetString() : null;
+                var target = path is not null && path.StartsWith('/') && !path.StartsWith("//", StringComparison.Ordinal) && !path.Contains('\\') && Uri.TryCreate(origin, path, out var candidate) && candidate.Authority == origin.Authority && candidate.Scheme == origin.Scheme
+                    ? candidate : new Uri(origin, "/dashboard");
                 await sender.SendAsync(account.Email, text.StartsWith("Receipt ", StringComparison.Ordinal) ? "RiseUp payment receipt" : "RiseUp notification",
-                    text + "\n\n" + new Uri(origin, "/dashboard"), ct);
+                    text + "\n\n" + target, ct);
             }
         }
         else

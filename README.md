@@ -52,6 +52,8 @@ dotnet run --project src/RiseUp.Web.UI --launch-profile "RiseUp (SQL Server)"
 # Docker (SQL Server 2022 + app):
 docker compose up --build        # http://localhost:8080
 ```
+PDF pitch decks and private identity evidence previews require Poppler (`pdftoppm`) on the application process PATH. Docker and CI install `poppler-utils`; local Linux installs can use `sudo apt-get install poppler-utils`. On Windows, install a maintained Poppler distribution and add its executable directory to PATH before launching Visual Studio. If unavailable, private previews fail closed with a readable error. New pitch decks accept unencrypted PDFs of 1–20 pages, up to 20 MB; export PowerPoint files to PDF first.
+
 Migrations: `src/RiseUp.DataAccess/Migrations` (applied automatically when `Database:InitializeOnStartup=true`).
 Idempotent scripts for DBAs (SSMS 2022): `database/RiseUp_Schema_v4_idempotent.sql` (full schema) and
 `database/RiseUp_Upgrade_v2_to_v4.sql` (upgrade an existing v2 database). `RiseUp_InitialCreate.sql` is the original v2 script.

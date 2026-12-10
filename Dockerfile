@@ -7,7 +7,7 @@ RUN dotnet publish src/RiseUp.Web.UI/RiseUp.Web.UI.csproj -c Release -o /app --n
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.16 AS runtime
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+RUN apt-get update && apt-get install -y --no-install-recommends curl poppler-utils && rm -rf /var/lib/apt/lists/* \
     && groupadd -r riseup && useradd -r -g riseup riseup \
     && mkdir -p /var/riseup/private /var/riseup/keys && chown -R riseup:riseup /var/riseup
 COPY --from=build /app .

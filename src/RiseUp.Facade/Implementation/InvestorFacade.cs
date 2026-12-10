@@ -129,7 +129,7 @@ public sealed class InvestorFacade(IInvestorRepository investors, IStartupReposi
         var i = await investors.GetByIdAsync(actor.InvestorId!.Value, ct);
         if (i is null) return Result.Failure(Guard.NotFound("Investor"));
         if (receive && (!i.IsActiveVerifiedAt(clock.UtcNow) || !i.CanAcceptPitches))
-            return Result.Failure(ErrorCodes.Validation, "Complete identity verification, choose investor type, stages and industries, and accept the no-fee pledge before accepting pitches.");
+            return Result.Failure(ErrorCodes.Validation, "Complete identity and affiliation verification, choose investor type, stages and industries, and accept the no-fee pledge before accepting pitches.");
         i.ReceivePitches = receive;
         await uow.SaveChangesAsync(ct);
         return Result.Success($"Receive Pitches turned {(receive ? "ON" : "OFF")}. Pending pitches and chats are unaffected.");

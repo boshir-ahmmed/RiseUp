@@ -21,6 +21,23 @@ public sealed partial class VerificationFacade
             ? app.StartupId is int sid && await startups.GetByIdAsync(sid, ct) is { IsDeleted: false }
             : app.InvestorId is int iid && await investors.GetByIdAsync(iid, ct) is { IsDeleted: false };
 
+    public async Task<Result<PdfPagePreview>> PreviewEvidenceAsync(Actor admin, int applicationId, int documentId, int page, CancellationToken ct = default)
+    {
+        var opened = await OpenEvidenceAsync(admin, applicationId, documentId, ct);
+        if (opened.IsFailure) return opened.Error;
+        await using var content = opened.Value.Content;
+        var viewer = $"Private verification review · {admin.Name} · admin {admin.AccountId}";
+        try
+        {
+            if (opened.Value.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                return Result.Success(await pdfPages.RenderAsync(content, page, viewer, clock.UtcNow, ct));
+            if (page != 1) return Guard.NotFound("Evidence page");
+            return Result.Success(await pdfPages.RenderImageAsync(content, viewer, clock.UtcNow, ct));
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        { return new Error(ErrorCodes.InvalidMedia, "This evidence cannot be previewed. Request a readable PDF (up to 20 pages), JPEG or PNG, or retry when the preview service is available."); }
+    }
+
     public async Task<Result<(Stream Content, string FileName)>> OpenEvidenceAsync(Actor admin, int applicationId, int documentId, CancellationToken ct = default)
     {
         if (!CanReview(admin)) return Guard.Forbidden();

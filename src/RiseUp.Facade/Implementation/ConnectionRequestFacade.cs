@@ -36,6 +36,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
     {
         if (startup.IsSuspended) return new Error(ErrorCodes.AccountSuspended, "Your startup account is suspended.");
         if (!startup.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.NotVerified, "Your startup must be verified before pitching.");
+        if (startup.PublicationStatus != PublicationStatus.Published) return new Error(ErrorCodes.Validation, "Publish your startup page in Startup profile before sending a pitch. Your draft is saved and no credit was charged.");
         if (investor is null || !investor.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.InvestorNotVerified, "This investor is not verified.");
         if (await PairBlockersAsync(startup.Id, investor.Id, RequestType.Pitch, ct) is { } e) return e;
         if (!investor.ReceivePitches || !investor.CanAcceptPitches) return new Error(ErrorCodes.PitchDisabled, "This investor is not accepting pitches right now. No credit was charged.");
@@ -105,7 +106,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         {
             draft.State = ModerationState.Rejected; draft.ReasonCode = safety.ReasonCode;
             await uow.SaveChangesAsync(ct);
-            return new Error(ErrorCodes.ContentRejected, $"The safety check rejected this pitch ({safety.ReasonCode}). Edit and resubmit — no credit was charged.");
+            return new Error(ErrorCodes.ContentRejected, SafetyFeedback.For(safety.ReasonCode) + " No credit was charged.");
         }
 
         await using var tx = await uow.BeginTransactionAsync(ct);
@@ -201,6 +202,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
     /// </summary>
     public async Task<Result> RespondAsync(Actor actor, int requestId, bool accept, string? note, CancellationToken ct = default)
     {
+        if (note?.Length > 500) return Result.Failure(ErrorCodes.Validation, "Keep the optional decision note within 500 characters.");
         await using var tx = await uow.BeginTransactionAsync(ct);
         var r = await requests.GetByIdAsync(requestId, ct);
         if (r is null) return Result.Failure(Guard.NotFound("Request"));
@@ -215,6 +217,8 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         var investor = (await investors.GetByIdAsync(r.InvestorId, ct))!;
         if (accept && (!startup.IsActiveVerifiedAt(now) || !investor.IsActiveVerifiedAt(now)))
             return Result.Failure(ErrorCodes.NotVerified, "Both parties must have current verification to accept this request.");
+        if (accept && r.Type == RequestType.Pitch && !investor.AffiliationVerified)
+            return Result.Failure(ErrorCodes.NotVerified, "Your affiliation must be approved before accepting pitches.");
         r.DecidedAtUtc = now; r.DecisionNote = note?.Trim();
         if (!accept)
         {
@@ -241,8 +245,8 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
                 if (member.Status == TeamAccountStatus.Active && member.GroupMode is TeamGroupMode.All or TeamGroupMode.AllExcept)
                     await groupMembership.AddAsync(conversation, member, ct);
             await requests.AddConnectionAsync(new StartupInvestorConnection { StartupId = r.StartupId, InvestorId = r.InvestorId, ConversationId = conversation.Id }, ct);
-            await activity.NotifyAccountAsync(startup.OwnerAccountId, $"You are now connected with {investor.DisplayName}.", "/conversations", ct);
-            await activity.NotifyAccountAsync(investor.AccountId, $"You are now connected with {startup.Name}.", "/conversations", ct);
+            await activity.NotifyAccountAsync(startup.OwnerAccountId, $"You are now connected with {investor.DisplayName}.", $"/conversations/{conversation.Id}", ct);
+            await activity.NotifyAccountAsync(investor.AccountId, $"You are now connected with {startup.Name}.", $"/conversations/{conversation.Id}", ct);
             await uow.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }
@@ -252,6 +256,14 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
             return Result.Failure(ErrorCodes.AlreadyConnected, "This pair was connected by a concurrent request.");
         }
         return Result.Success("Accepted — one connection and one private group chat were created.");
+    }
+
+    public async Task<int?> ConversationForRequestAsync(Actor actor, int requestId, CancellationToken ct = default)
+    {
+        var request = await requests.GetByIdAsync(requestId, ct);
+        if (request?.Status != RequestStatus.Accepted || !(actor.IsFounder && actor.StartupId == request.StartupId ||
+            actor.IsInvestor && actor.InvestorId == request.InvestorId)) return null;
+        return (await requests.GetConnectionAsync(request.StartupId, request.InvestorId, ct))?.ConversationId;
     }
 
     public async Task<IReadOnlyList<ConnectedProfileDto>> ListConnectedStartupsAsync(Actor actor, CancellationToken ct = default)

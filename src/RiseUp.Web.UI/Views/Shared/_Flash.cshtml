@@ -3,7 +3,6 @@
     var code = TempData["flashCode"] as string;
     <div class="container" style="padding-top:14px;max-width:none">
         <div class="notice @(string.IsNullOrEmpty(code) ? "n-ok" : "n-danger")" role="status">
-            @if (!string.IsNullOrEmpty(code)) { <code>@code</code> }
             <span>@msg</span>
         </div>
     </div>

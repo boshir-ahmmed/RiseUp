@@ -20,6 +20,7 @@ public sealed class PromotionFacade(IPromotionRepository promotions, IPostReposi
         await using var tx = await uow.BeginTransactionAsync(ct);
         var startup = await startups.GetByIdAsync(actor.StartupId.Value, ct);
         if (startup is null || !startup.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.NotVerified, "Only verified startups can promote posts.");
+        if (startup.PublicationStatus != PublicationStatus.Published) return new Error(ErrorCodes.Validation, "Publish your startup page before promoting a post. No credits were charged.");
         var post = await posts.GetByIdAsync(postId, ct);
         if (post is null || post.StartupId != startup.Id || !post.IsLive) return Guard.NotFound("Approved post");
         var package = (await payments.ListPromotionPackagesAsync(ct)).FirstOrDefault(p => p.Days == days);
@@ -69,10 +70,10 @@ public sealed class PromotionFacade(IPromotionRepository promotions, IPostReposi
         foreach (var p in await promotions.ListByStatusAsync(PromotionStatus.Active, ct))
         {
             var startup = await startups.GetByIdAsync(p.StartupId, ct);
-            if (startup is null || !startup.IsActiveVerifiedAt(clock.UtcNow))
+            if (startup is null || !startup.IsActiveVerifiedAt(clock.UtcNow) || startup.PublicationStatus != PublicationStatus.Published)
             {
                 // FR-143/148/151: lapse or suspension pauses and preserves remaining paid time.
-                p.Status = PromotionStatus.Paused; p.PauseReason = startup?.IsSuspended == true ? "account suspended" : "verification lapsed";
+                p.Status = PromotionStatus.Paused; p.PauseReason = startup?.IsSuspended == true ? "account suspended" : startup?.PublicationStatus != PublicationStatus.Published ? "startup page is private" : "verification lapsed";
                 p.LastTickUtc = now; changed++; continue;
             }
             var elapsed = (long)Math.Max(0, (now - p.LastTickUtc).TotalSeconds);
@@ -94,6 +95,8 @@ public sealed class PromotionFacade(IPromotionRepository promotions, IPostReposi
 
     public async Task ResumeForStartupAsync(int startupId, CancellationToken ct = default)
     {
+        var startup = await startups.GetByIdAsync(startupId, ct);
+        if (startup is null || !startup.IsActiveVerifiedAt(clock.UtcNow) || startup.PublicationStatus != PublicationStatus.Published) return;
         foreach (var p in await promotions.ListForStartupAsync(startupId, ct))
             if (p.Status == PromotionStatus.Paused && p.RemainingSeconds > 0) { p.Status = PromotionStatus.Active; p.PauseReason = null; p.LastTickUtc = clock.UtcNow; }
     }

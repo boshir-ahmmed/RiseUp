@@ -29,6 +29,15 @@ public sealed class DiscoveryExtrasController(IPitchPackageFacade packages, ISho
     }
 
     // ------------------------------------------------------------ saved posts
+    [Authorize(Policy = Policies.FounderOrInvestor), HttpGet("/media/{id:int}/deck-page/{page:int}"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> DeckPage(int id, int page, CancellationToken ct)
+    {
+        var result = await media.DeckPageAsync(Actor, id, page, ct);
+        if (result.IsFailure) return result.Error.Code == ErrorCodes.NotFound ? NotFound() : BadRequest(new { title = result.Error.Message });
+        Response.Headers["X-Page-Count"] = result.Value!.PageCount.ToString();
+        return File(result.Value.Png, "image/png");
+    }
+
     [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/posts/{id:int}/save")]
     public async Task<IActionResult> Save(int id, CancellationToken ct) { var r = await posts.ToggleSaveAsync(Actor, id, ct); return Json(r, r.Value); }
 

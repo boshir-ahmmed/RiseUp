@@ -16,6 +16,7 @@
     var balance = Model.Wallet?.PurchasedBalance ?? 0;
     var campaigns = Model.Promotions.Where(c => items.Any(p => p.Id == c.PostId)).ToList();
 }
+@if (!Model.StartupPublished) { <div class="notice n-info">Your approved posts stay private until you <a href="/settings">publish your startup page</a>.</div> }
 @functions {
     static string InvestorPrompt(PostCategory category) => category switch
     {
@@ -99,10 +100,10 @@
                 </div><div><h3>@(string.IsNullOrWhiteSpace(name) ? "Untitled " + noun : name)</h3>
                     <small>@p.Category.Label() @if (p.PublishedAtUtc is DateTime date) {<text> · @Ui.Dhaka(date)</text>}</small></div></div>
                 <div class="entry-actions">
-                    <span class="badge @(live ? "b-ver" : "b-gray")">@(p.IsHidden ? "Hidden" : live ? "Published" : "Draft")</span>
-                    @if (p.PendingState is ModerationState.Rejected or ModerationState.AiUnavailable) { <span class="small">@(p.PendingState == ModerationState.Rejected ? "Needs revision" : "Awaiting safety check") @p.ReasonCode</span> }
+                    <span class="badge @(live ? "b-ver" : "b-gray")">@(p.IsHidden ? "Hidden" : live ? Model.StartupPublished ? "Published" : "Approved — startup private" : "Draft")</span>
+                    @if (p.PendingState is ModerationState.Rejected or ModerationState.AiUnavailable) { <span class="small">@(p.PendingState == ModerationState.Rejected ? "Needs revision" : "Awaiting safety check") @(p.PendingState == ModerationState.Rejected ? SafetyFeedback.For(p.ReasonCode) : "")</span> }
                     @if (live) { <a href="/posts/@p.Id">View</a> } <a href="/my-posts?edit=@p.Id">Edit</a>
-                    @if (live && !p.HasOpenPromotion && Model.Packages.Count > 0)
+                    @if (live && Model.StartupPublished && !p.HasOpenPromotion && Model.Packages.Count > 0)
                     {
                         <details class="promote-picker"><summary>Promote</summary><form method="post" action="/my-posts/@p.Id/promote" asp-antiforgery="true">
                             <input type="hidden" name="tab" value="@Model.Tab" />

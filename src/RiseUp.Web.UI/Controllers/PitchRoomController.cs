@@ -82,6 +82,7 @@ public sealed class PitchRoomController(IPitchRoomFacade rooms, IConnectionReque
     {
         var result = await requests.RespondAsync(Actor, id, accept, note, ct);
         Flash(result);
-        return Redirect(result.IsSuccess && accept ? "/conversations" : $"/pitch-room/{id}");
+        return Redirect(result.IsSuccess && accept && await requests.ConversationForRequestAsync(Actor, id, ct) is int conversationId
+            ? $"/conversations/{conversationId}" : $"/pitch-room/{id}");
     }
 }

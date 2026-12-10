@@ -38,7 +38,7 @@ public sealed class AccountFacade(
         var now = clock.UtcNow;
         var account = new UserAccount
         {
-            Email = request.Email.Trim(), NormalizedEmail = normalized, FullName = request.FullName.Trim(), PublicName = publicName, Phone = request.Phone.Trim(),
+            Email = request.Email.Trim(), NormalizedEmail = normalized, FullName = request.FullName.Trim(), PublicName = publicName, Phone = ContactPhone.Normalize(request.Phone)!,
             PasswordHash = hasher.Hash(request.Password), PrimaryRole = request.Role,
             AcceptedTermsVersion = BusinessRules.TermsVersion, AcceptedPrivacyVersion = BusinessRules.PrivacyVersion, PolicyAcceptedAtUtc = now,
         };
@@ -54,7 +54,7 @@ public sealed class AccountFacade(
                 await startups.AddAsync(new Startup
                 {
                     OwnerAccountId = account.Id, Name = request.StartupName!.Trim(), NormalizedLegalName = request.StartupName.Trim().ToUpperInvariant(),
-                    Tagline = "", Description = "", Industry = "", Location = "", FoundingYear = now.Year, Stage = FundingStage.PreSeed,
+                    Tagline = "", Description = "", Industry = "", Location = "", FoundingYear = 0, Stage = FundingStage.PreSeed,
                     VerificationStatus = VerificationStatus.Unverified, ColorIndex = account.Id % 10,
                 }, ct);
             }

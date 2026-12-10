@@ -91,7 +91,7 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
             r?.PackageVersion, r?.Message, r?.InfoRequestedAtUtc, r?.InfoRequestMessage, dto, questions,
             role == Role.Investor && pending && questions.Count < BusinessRules.PitchQuestionsMax && !s.IsSuspended, Math.Max(0, BusinessRules.PitchQuestionsMax - questions.Count),
             role == Role.Investor && pending && !s.IsSuspended, role == Role.Founder && pending, role == Role.Founder && r is not null ? Stats(engagement) : null,
-            shortlisted, conn?.ConversationId, infoItems));
+            shortlisted, conn?.ConversationId, infoItems, r?.DecisionNote));
     }
 
     public async Task<Result> TrackAsync(Actor actor, int requestId, TrackInput input, CancellationToken ct = default)

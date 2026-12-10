@@ -92,8 +92,13 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     });
 
     [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/requests/{id:int}/respond")]
-    public async Task<IActionResult> Respond(int id, bool accept, string? note, CancellationToken ct) =>
-        Back(await requests.RespondAsync(Actor, id, accept, note, ct), nameof(Requests));
+    public async Task<IActionResult> Respond(int id, bool accept, string? note, CancellationToken ct)
+    {
+        var result = await requests.RespondAsync(Actor, id, accept, note, ct);
+        if (result.IsSuccess && accept && await requests.ConversationForRequestAsync(Actor, id, ct) is int conversationId)
+        { Flash(result); return Redirect($"/conversations/{conversationId}"); }
+        return Back(result, nameof(Requests));
+    }
 
     // ------------------------------------------------------------ conversations
     [Authorize(Policy = Policies.ChatParticipant), HttpGet("/" + UrlRewrite.Conversations + "/{id:int?}")]
@@ -281,6 +286,11 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
         Actor.IsFounder ? await documents.ListOwnAsync(Actor, ct) : await documents.ListSharedWithMeAsync(Actor, ct),
         Actor.IsFounder ? (await conversations.ListAsync(Actor, ct)).Select(c => (c.InvestorId, c.Title)).ToList() : []));
 
+    [Authorize(Policy = Policies.Founder), HttpGet("/library/scan-status")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ScanStatus(CancellationToken ct) =>
+        Json((await documents.ListOwnAsync(Actor, ct)).Select(d => new { d.Id, Scan = d.Scan.ToString() }));
+
     [Authorize(Policy = Policies.Founder), HttpPost("/library/upload"), RequestSizeLimit(21 * 1024 * 1024)]
     public async Task<IActionResult> Upload(IFormFile file, DocumentKind kind, CancellationToken ct)
     {
@@ -353,10 +363,11 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
             var card = author.Value!.Card;
             return View(new MyPostsViewModel(library, [], null, editing?.Id, reels ? "reels" : "posts", card.Name, null, false, [], card.PhotoUrl));
         }
+        var startup = await startups.GetDetailAsync(Actor, Actor.StartupId!.Value, Actor.ViewerKey, ct);
         var settings = await pitchPackage.GetTeaserSettingsAsync(Actor, ct);
         return View(new MyPostsViewModel(library, await promotions.ListForStartupAsync(Actor, ct), (await wallets.GetAsync(Actor, ct)).Value,
             editing?.Id, reels ? "reels" : "posts", settings.Name, settings.Teaser, settings.Public,
-            await promotions.ListPackagesAsync(ct), settings.LogoUrl));
+            await promotions.ListPackagesAsync(ct), settings.LogoUrl, startup.Value?.PublicationStatus == PublicationStatus.Published));
     }
 
     [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/my-posts"), RequestSizeLimit(110 * 1024 * 1024), RequestFormLimits(MultipartBodyLengthLimit = 110 * 1024 * 1024)]

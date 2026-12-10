@@ -17,6 +17,7 @@ public interface IVerificationFacade
     Task<Result<ApplicantStatusDto>> GetApplicantStatusAsync(Actor actor, CancellationToken ct = default);
     Task<Result<int>> SubmitAsync(Actor actor, SubmitVerificationRequest request, CancellationToken ct = default);
     Task<IReadOnlyList<ApplicationDto>> ListQueueAsync(Actor admin, CancellationToken ct = default);
+    Task<Result<RiseUp.Entities.Abstractions.PdfPagePreview>> PreviewEvidenceAsync(Actor admin, int applicationId, int documentId, int page, CancellationToken ct = default);
     Task<Result<(Stream Content, string FileName)>> OpenEvidenceAsync(Actor admin, int applicationId, int documentId, CancellationToken ct = default);
     Task<Result> SetEvidenceHoldAsync(Actor admin, int applicationId, int documentId, bool hold, string reason, CancellationToken ct = default);
     Task ProcessEvidenceErasureAsync(CancellationToken ct = default);

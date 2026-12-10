@@ -75,6 +75,8 @@ public class SqlServerCommerceTests
             await Register(PrimaryRole.Investor, "investor@integration.example");
             var startup = await db.Startups.SingleAsync();
             var investor = await db.InvestorProfiles.SingleAsync();
+            startup.PublicationStatus = PublicationStatus.Published;
+            investor.AffiliationVerified = true;
             startup.VerificationStatus = investor.VerificationStatus = VerificationStatus.Verified;
             startup.VerifiedUntilUtc = investor.VerifiedUntilUtc = DateTime.UtcNow.AddDays(30);
             db.TokenPackages.Add(new TokenPackage { Tokens = 10, PriceBdt = 500 });
@@ -146,6 +148,8 @@ public class SqlServerCommerceTests
             Assert.Equal(1_481_480.40m, await db.Startups.Select(s => s.FundingGoalBdt).SingleAsync());
             Assert.Equal(1_800_000m, await db.InvestorProfiles.Where(i => i.Id == investor.Id).Select(i => i.TicketMaxBdt).SingleAsync());
             Assert.Equal(500m, await db.TokenPackages.Select(p => p.PriceBdt).SingleAsync());
+            // Downgrading removes affiliation review data. Explicitly restore this fixture's approval.
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE InvestorProfiles SET AffiliationVerified = 1 WHERE Id = {investor.Id}");
             await EnablePitches();
             var legacyMember = await db.TeamAccounts.AsNoTracking().SingleAsync();
             Assert.Equal(TeamGroupMode.Selected, legacyMember.GroupMode);

@@ -14,7 +14,7 @@ public class InvestorProfile : BaseEntity, IConcurrencyAware
     public bool AnyIndustry { get; set; }
     public bool AnyStage { get; set; }
     public DateTime? NoFeePledgeAcceptedAtUtc { get; set; }
-    public bool CanAcceptPitches => NoFeePledgeAcceptedAtUtc.HasValue && !string.IsNullOrWhiteSpace(InvestorType)
+    public bool CanAcceptPitches => AffiliationVerified && NoFeePledgeAcceptedAtUtc.HasValue && !string.IsNullOrWhiteSpace(InvestorType)
         && (AnyIndustry || Industries.Any()) && (AnyStage || Stages.Any());
     public string PublicAffiliation => AffiliationVerified ? Affiliation : string.Empty;
     public string Bio { get; set; } = string.Empty;

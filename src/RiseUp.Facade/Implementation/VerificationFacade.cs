@@ -12,7 +12,7 @@ namespace RiseUp.Facade.Verification;
 
 public sealed partial class VerificationFacade(IVerificationRepository applications, IStartupRepository startups, IInvestorRepository investors,
     IProfileEvidenceRepository profileEvidence, IProfileRepository profiles, IMediaRepository media, IUserAccountRepository accounts, IWalletRepository wallets, IConnectionRepository connections, IPromotionFacade promotions,
-    IUnitOfWork uow, IClock clock, ActivityRecorder activity, IFileStorage storage, IMalwareScanner scanner, IVerificationUploadStorage intake,
+    IUnitOfWork uow, IClock clock, ActivityRecorder activity, IFileStorage storage, IMalwareScanner scanner, IVerificationUploadStorage intake, IPdfPageRenderer pdfPages,
     Microsoft.Extensions.Logging.ILogger<VerificationFacade> logger) : IVerificationFacade
 {
     private static bool CanReview(Actor a) => a.AccountId.HasValue && (a.IsAdmin(AdminRole.VerificationAdmin) || a.IsAdmin(AdminRole.SuperAdmin));

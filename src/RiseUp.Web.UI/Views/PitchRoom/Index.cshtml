@@ -12,12 +12,12 @@
     <a href="@(Model.ViewerIsInvestor ? "/requests" : "/pitches?tab=sent")" class="small">← @(Model.ViewerIsInvestor ? "Pitches & invitations" : "Pitch Studio")</a>
     <div class="rh-row">
         <div class="row" style="flex-wrap:nowrap;gap:16px;align-items:center"><partial name="_Brand" model="(Model.StartupName, Model.ColorIndex, string.Empty, Model.LogoUrl)" />
-            <div style="min-width:0"><div class="rh-k">PITCH ROOM · @(Model.IsPreview ? "PREVIEW" : p is null ? "WRITTEN PITCH" : $"PACKAGE V{p.Version}")</div><h1>@Model.StartupName</h1><p>@Model.Tagline</p>
-                <div class="row" style="gap:6px"><span class="chip">@Model.Industry</span><span class="chip">@Ui.Stage(Model.Stage)</span><span class="chip">@Model.Location</span>@if (Model.StartupVerified) {<span class="badge b-ver">✓ Verified Startup</span>}</div></div></div>
+            <div style="min-width:0"><div class="rh-k">PITCH ROOM · @(Model.IsPreview ? "PREVIEW" : p is null ? "WRITTEN PITCH" : $"REVISION {p.Version}")</div><h1>@Model.StartupName</h1><p>@Model.Tagline</p>
+                <div class="row" style="gap:6px"><span class="chip">@Model.Industry</span><span class="chip">@Ui.Stage(Model.Stage)</span><span class="chip">@Model.Location</span>@if (Model.StartupVerified) {<span class="badge b-ver">✓ Founder identity verified</span>}</div></div></div>
         <div class="rh-side">
             @if (p is not null) { <div class="rh-ask"><span>Raising</span><b>@Ui.Bdt(p.Ask.AmountBdt)</b><small>@p.Ask.InstrumentLabel</small></div> }
             <div class="row">
-                @if (Model.Status is RequestStatus st) { <span class="rh-status"><span class="badge @Ui.StatusClass(st.ToString())">@st</span>@if (pending && Model.ExpiresAtUtc is DateTime ex) {<span class="tiny" style="margin-left:6px;color:var(--warn)">Expires in @Ui.Left(ex - DateTime.UtcNow)</span>}</span> }
+                @if (Model.Status is RequestStatus st) { <span class="rh-status"><span class="badge @Ui.StatusClass(st.ToString())">@(st == RequestStatus.Rejected ? "Declined" : st.ToString())</span>@if (pending && Model.ExpiresAtUtc is DateTime ex) {<span class="tiny" style="margin-left:6px;color:var(--warn)">Expires in @Ui.Left(ex - DateTime.UtcNow)</span>}</span> }
                 else { <span class="rh-status tiny">Preview — exactly what an investor sees</span> }
                 @if (Model.ViewerIsInvestor) { <form method="post" action="/shortlist/@Model.StartupId/toggle" class="inline" asp-antiforgery="true"><button class="btn btn-outline btn-sm">@(Model.Shortlisted ? "★ Shortlisted" : "☆ Shortlist")</button></form> }
                 <a class="btn btn-ghost btn-sm" href="/startups/@Model.StartupId">View profile</a>
@@ -28,7 +28,7 @@
 </div>
 @if (Model.StartupSuspended) { <div class="notice n-danger" style="margin-bottom:16px">This startup account is suspended. The pitch room is read-only.</div> }
 @if (Model.Status is RequestStatus.Accepted) { <div class="notice n-ok" style="margin-bottom:16px">This pitch was accepted — you are connected. Continue in your <a href="/conversations/@Model.ConversationId">conversation</a>.</div> }
-else if (Model.Status is RequestStatus.Rejected or RequestStatus.Expired or RequestStatus.Cancelled) { <div class="notice n-warn" style="margin-bottom:16px">This pitch is @Model.Status.ToString()!.ToLowerInvariant().</div> }
+else if (Model.Status is RequestStatus.Rejected or RequestStatus.Expired or RequestStatus.Cancelled) { <div class="notice n-warn" style="margin-bottom:16px">This pitch is @(Model.Status == RequestStatus.Rejected ? "declined" : Model.Status.ToString()!.ToLowerInvariant()). @if (!string.IsNullOrWhiteSpace(Model.DecisionNote)) { <span>Reason: @Model.DecisionNote</span> }</div> }
 <div class="grid room" style="align-items:start">
     <div class="stack">
         @if (p is not null)
@@ -51,7 +51,17 @@ else if (Model.Status is RequestStatus.Rejected or RequestStatus.Expired or Requ
                 </div></div>
             <div class="card"><div class="card-h"><h3>Pitch deck</h3><span class="tiny muted">In-app viewer · watermarked · no download</span></div>
                 <div class="card-b">
-                    @if (p.Slides.Count == 0) { <div class="lock">No deck yet</div> }
+                    @if (p.DeckFile is { } deckFile)
+                    {
+                        if (deckFile.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) {
+                            <div data-pdf-deck="/media/@deckFile.MediaId/deck-page/" class="stack">
+                                <p data-pdf-status role="status">Loading deck…</p>
+                                <img data-pdf-page alt="Pitch deck page" hidden style="width:100%;height:auto" />
+                                <div class="row between"><button type="button" class="btn btn-outline btn-sm" data-pdf-prev disabled>Previous page</button><button type="button" class="btn btn-outline btn-sm" data-pdf-next disabled>Next page</button></div>
+                            </div>
+                        } else { <p class="notice n-warn">This presentation needs to be exported and uploaded as a PDF before it can be previewed.</p> }
+                    }
+                    else if (p.Slides.Count == 0) { <div class="lock">No deck yet</div> }
                     else
                     {
                         <div class="deck" data-deck>
@@ -99,7 +109,7 @@ else if (Model.Status is RequestStatus.Rejected or RequestStatus.Expired or Requ
                 <div class="stack">
                     <form method="post" action="/pitch-room/@Model.RequestId/respond" asp-antiforgery="true"><input type="hidden" name="accept" value="true" /><button class="btn btn-primary" style="width:100%">Accept &amp; open conversation</button></form>
                     <a class="btn btn-outline" href="#request-items">Request more information</a>
-                    <form method="post" action="/pitch-room/@Model.RequestId/respond" asp-antiforgery="true"><input type="hidden" name="accept" value="false" /><button class="btn btn-danger" style="width:100%" data-confirm="Decline? The founder can send a new pitch only 14 days after the original send time.">Decline</button></form>
+                    <form method="post" action="/pitch-room/@Model.RequestId/respond" asp-antiforgery="true"><input type="hidden" name="accept" value="false" /><label class="field"><span>Decline reason (optional)</span><select class="input" name="note"><option value="">No reason provided</option><option>Outside my preferred stage</option><option>Outside my preferred sector</option><option>Ticket size does not fit</option><option>Timing is not right</option></select></label><button class="btn btn-danger" style="width:100%" data-confirm="Decline? The founder can send a new pitch only 14 days after the original send time.">Decline</button></form>
                 </div></div>
         }
         @if (Model.ViewerIsInvestor && Model.Status == RequestStatus.Accepted && Model.ConversationId is int cid) { <div class="card card-b"><h3>Next step</h3><a class="btn btn-primary" style="width:100%" href="/conversations/@cid#meetings">Open conversation &amp; propose a meeting</a></div> }

@@ -8,6 +8,7 @@
     var (action, destination, hint) = status switch
     {
         VerificationStatus.Pending => ("View verification", "/verification", "Check your application and any documents still needed."),
+        VerificationStatus.Verified when actor.IsFounder && Model.Startup?.PublicationStatus != PublicationStatus.Published => ("Publish startup page", "/settings", "Your startup is private. Review and publish its page before sending pitches."),
         VerificationStatus.Verified when actor.IsFounder => ("Open Pitch Studio", "/pitches", "Prepare your pitch and choose the investors you want to reach."),
         VerificationStatus.Verified when pitchCount > 0 => ("Review pitches", "/requests?show=pending", $"{pitchCount} pending {(pitchCount == 1 ? "pitch needs" : "pitches need")} your attention."),
         VerificationStatus.Verified => ("Discover startups", "/discover", "Explore startups that match your investment preferences."),
@@ -21,6 +22,14 @@
     <a class="btn workspace-action" href="@destination">@action</a>
 </header>
 @if (actor.IsFounder && status != VerificationStatus.Verified) { <div class="notice n-info">Sending pitches and connection requests unlocks after founder identity verification. You can prepare your profile and pitch package now. <a href="/verification">View verification</a></div> }
+@if (actor.IsFounder && Model.Startup?.PublicationStatus != PublicationStatus.Published)
+{
+    <section class="card card-b mt16"><h2>Your startup is private</h2><ol><li><a href="/verification">Verify your founder identity</a> to send pitches.</li><li><a href="/settings">Review and publish your startup page</a> so investors can visit it.</li><li><a href="/pitches">Prepare a pitch</a>. Videos, business documents and traction figures are optional.</li></ol><p class="small muted">Approved posts become publicly visible after you publish your startup page.</p></section>
+}
+@if (actor.IsInvestor)
+{
+    <section class="card card-b mt16"><h2>Set up your investor account</h2><ol><li><a href="/verification">Verify your identity</a> and <a href="/profile-evidence">submit your affiliation for review</a>.</li><li><a href="/settings#investment-preferences">Set your investment preferences</a>: sectors, stages and ticket range.</li><li><a href="/settings">Enable receiving pitches</a> after verification. You can browse startups while setting up.</li></ol></section>
+}
 <div class="grid g4">
     @if (actor.IsFounder)
     {
@@ -70,6 +79,7 @@
         {
             <div class="row" style="padding:12px 20px;border-bottom:1px solid #EEF2F6;flex-wrap:nowrap">@if (actor.IsInvestor) { <partial name="_Brand" model="(m.Name, m.ColorIndex, string.Empty, m.PhotoUrl)" /> } else { <span class="investor-photo"><partial name="_Avatar" model="(m.Name, m.PhotoUrl, m.ColorIndex, 44)" /><partial name="_InvestorVerified" /></span> }<div style="flex:1;min-width:0"><a href="/@(actor.IsInvestor ? "startups" : "investors")/@m.Id" style="font-weight:650;color:var(--ink)">@m.Name</a><div>@foreach (var reason in m.Reasons.Take(2)) {<span class="reason">@reason</span>}</div></div><a class="btn btn-ghost btn-sm" href="/@(actor.IsInvestor ? "startups" : "investors")/@m.Id">View details</a></div>
         }
+        @if (Model.Matches?.Items.Count == 0) { <div class="empty">No matches yet. <a href="@(actor.IsInvestor ? "/settings#investment-preferences" : "/settings")">Review your preferences and profile</a>, or <a href="@(actor.IsInvestor ? "/discover" : "/investors")">browse the directory</a>.</div> }
         <div class="card-b tiny muted">Explanations of overlap with stated preferences — not investment advice.</div>
     </div>
     <div class="card"><div class="card-h"><h3>Conversations</h3><a class="small" href="/conversations">Open</a></div>

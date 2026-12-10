@@ -26,10 +26,8 @@ public sealed partial class ProfileFacade
         var user = await PhoneOwnerAsync(actor, ct);
         if (user is null) return Result.Failure(Guard.Forbidden());
         if (!phoneVerification.Enabled) return Result.Failure(ErrorCodes.Validation, "SMS delivery is unavailable.");
-        var normalized = Regex.Replace(number?.Trim() ?? "", @"[ ()-]", "");
-        if (Regex.IsMatch(normalized, @"^01[3-9][0-9]{8}$")) normalized = "+88" + normalized;
-        if (!Regex.IsMatch(normalized, @"^\+[1-9][0-9]{7,14}$"))
-            return Result.Failure(ErrorCodes.Validation, "Enter a Bangladesh mobile number or include the international country code.");
+        var normalized = RiseUp.Framework.Constants.ContactPhone.Normalize(number);
+        if (normalized is null) return Result.Failure(ErrorCodes.Validation, RiseUp.Framework.Constants.ContactPhone.Guidance);
         if (user.PhoneRequestedAtUtc > clock.UtcNow.AddMinutes(-1)) return Result.Failure(ErrorCodes.Validation, "Wait one minute before requesting another code.");
         user.PhoneRequestedAtUtc = clock.UtcNow;
         user.PendingPhone = normalized;
