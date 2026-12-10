@@ -12,7 +12,6 @@ using RiseUp.Web.UI.ViewModels;
 
 namespace RiseUp.Web.UI.Controllers;
 
-[EnableRateLimiting("auth")]
 public sealed class AccountController(IAccountFacade accounts, IWebHostEnvironment env, IConfiguration configuration) : AppController
 {
     private bool RegistrationOpen => configuration.GetValue("Registration:Enabled", env.IsDevelopment());
@@ -21,6 +20,7 @@ public sealed class AccountController(IAccountFacade accounts, IWebHostEnvironme
     [HttpGet("/" + UrlRewrite.Account.Login)]
     public IActionResult Login(string? returnUrl = null) => View(new LoginViewModel { ReturnUrl = returnUrl });
 
+    [EnableRateLimiting("auth")]
     [HttpPost("/" + UrlRewrite.Account.Login)]
     public async Task<IActionResult> Login(LoginViewModel model, CancellationToken ct)
     {
@@ -44,12 +44,19 @@ public sealed class AccountController(IAccountFacade accounts, IWebHostEnvironme
         return View(new MfaViewModel { ReturnUrl = returnUrl, DemoHint = env.IsDevelopment() });
     }
 
+    [EnableRateLimiting("auth")]
     [HttpPost("/account/mfa")]
     public async Task<IActionResult> Mfa(MfaViewModel model, CancellationToken ct)
     {
         if (TempData.Peek(PendingMfaKey) is not string json) return RedirectToAction(nameof(Login));
         var user = System.Text.Json.JsonSerializer.Deserialize<SignedInUser>(json)!;
-        var check = await accounts.VerifyMfaAsync(user.AccountId!.Value, model.Code ?? "", ct);
+        var check = await accounts.VerifyMfaAsync(user.AccountId!.Value, user.MfaChallenge ?? "", model.Code ?? "", ct);
+        if (check.IsFailure && check.Error.Code is ErrorCodes.TokenInvalid or ErrorCodes.AccountLocked)
+        {
+            TempData.Remove(PendingMfaKey);
+            Flash(check);
+            return RedirectToAction(nameof(Login));
+        }
         if (check.IsFailure) { ModelState.AddModelError("", check.Error.Message); model.DemoHint = env.IsDevelopment(); return View(model); }
         TempData.Remove(PendingMfaKey);
         await SignInAsync(user, mfaSatisfied: true, false);
@@ -63,6 +70,7 @@ public sealed class AccountController(IAccountFacade accounts, IWebHostEnvironme
     public IActionResult RegisterForm(string role) =>
         !RegistrationOpen && role is ("founder" or "investor") ? View("RegistrationClosed") : role is "founder" or "investor" ? View("Register", new RegisterViewModel { Role = role == "founder" ? PrimaryRole.Founder : PrimaryRole.Investor }) : NotFound();
 
+    [EnableRateLimiting("auth")]
     [HttpPost("/" + UrlRewrite.Account.Register)]
     public async Task<IActionResult> Register(RegisterViewModel model, CancellationToken ct)
     {
@@ -84,6 +92,7 @@ public sealed class AccountController(IAccountFacade accounts, IWebHostEnvironme
         return View("CheckEmail", env.IsDevelopment() ? Url.Action(nameof(VerifyEmail), new { token = result.Value!.EmailVerificationToken }) : null);
     }
 
+    [EnableRateLimiting("auth")]
     [HttpPost("/account/resend-verification")]
     public async Task<IActionResult> ResendVerification(string email, CancellationToken ct)
     {
@@ -101,6 +110,7 @@ public sealed class AccountController(IAccountFacade accounts, IWebHostEnvironme
     [HttpGet("/" + UrlRewrite.Account.ForgotPassword)]
     public IActionResult ForgotPassword() => View();
 
+    [EnableRateLimiting("auth")]
     [HttpPost("/" + UrlRewrite.Account.ForgotPassword)]
     public async Task<IActionResult> ForgotPassword(string email, CancellationToken ct)
     {
@@ -113,6 +123,7 @@ public sealed class AccountController(IAccountFacade accounts, IWebHostEnvironme
     [HttpGet("/" + UrlRewrite.Account.ResetPassword)]
     public IActionResult ResetPassword(string token) => View(model: token);
 
+    [EnableRateLimiting("auth")]
     [HttpPost("/" + UrlRewrite.Account.ResetPassword)]
     public async Task<IActionResult> ResetPassword(string token, string password, CancellationToken ct)
     {
@@ -140,6 +151,24 @@ public sealed class AccountController(IAccountFacade accounts, IWebHostEnvironme
 
     [HttpGet("/" + UrlRewrite.Account.AccessDenied)]
     public IActionResult AccessDenied() => View();
+
+    [Authorize, HttpGet("/account/change-password")]
+    public IActionResult ChangePassword() => View();
+
+    [Authorize, EnableRateLimiting("auth"), HttpPost("/account/change-password")]
+    public async Task<IActionResult> ChangePassword(string currentPassword, string newPassword, string confirmPassword, CancellationToken ct)
+    {
+        if (newPassword != confirmPassword)
+        {
+            ModelState.AddModelError("", "The new passwords do not match.");
+            return View();
+        }
+        var result = await accounts.ChangePasswordAsync(Actor, currentPassword, newPassword ?? "", ct);
+        if (result.IsFailure) { ModelState.AddModelError("", result.Error.Message); return View(); }
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        Flash(result);
+        return RedirectToAction(nameof(Login));
+    }
 
     private Task SignInAsync(SignedInUser user, bool mfaSatisfied, bool persistent) =>
         HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,

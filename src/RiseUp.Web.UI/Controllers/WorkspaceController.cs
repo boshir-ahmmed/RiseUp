@@ -31,7 +31,7 @@ namespace RiseUp.Web.UI.Controllers;
 public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatchingFacade matching, IConversationFacade conversations,
     ITeamAccountFacade team, IDocumentFacade documents, IPostFacade posts, IPromotionFacade promotions, IWalletFacade wallets,
     IPaymentFacade payments, IStartupFacade startups, IInvestorFacade investors, IVerificationFacade verification,
-    INotificationFacade notifications, IHubContext<Hubs.ChatHub> chatHub, ILogger<WorkspaceController> logger, IFileStorage storage, IMeetingFacade meetings, IPitchPackageFacade pitchPackage) : AppController
+    INotificationFacade notifications, IHubContext<Hubs.ChatHub> chatHub, ILogger<WorkspaceController> logger, IFileStorage storage, IMeetingFacade meetings, IPitchPackageFacade pitchPackage, RiseUp.Facade.Profiles.IProfileFacade profiles) : AppController
 {
     [HttpGet("/" + UrlRewrite.Dashboard)]
     public async Task<IActionResult> Dashboard(CancellationToken ct)
@@ -39,8 +39,10 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
         var a = Actor;
         if (a.IsTeamMember) return Redirect("/conversations");
         if (a.IsAnyAdmin) return Redirect("/admin");
+        var privateProfile = (await profiles.GetMineAsync(a, ct)).Value;
         var vm = new DashboardViewModel
         {
+            PrivateGreetingName = privateProfile?.FounderLegalName ?? privateProfile?.Name ?? a.Name,
             Requests = await requests.ListForActorAsync(a, ct),
             Conversations = await conversations.ListAsync(a, ct),
             Matches = a.IsInvestor ? await matching.RecommendStartupsForInvestorAsync(a, 5, ct) : await matching.RecommendInvestorsForStartupAsync(a, 5, ct),

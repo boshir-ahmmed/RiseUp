@@ -66,6 +66,7 @@ public sealed record PersonalProfileViewModel(MyProfileDto Profile, ProfilePubli
 
 public sealed class DashboardViewModel
 {
+    public string PrivateGreetingName { get; set; } = "";
     public IReadOnlyList<RequestDto> Requests { get; set; } = [];
     public IReadOnlyList<ConversationSummaryDto> Conversations { get; set; } = [];
     public MatchList? Matches { get; set; }

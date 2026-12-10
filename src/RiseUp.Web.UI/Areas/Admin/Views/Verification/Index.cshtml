@@ -58,7 +58,7 @@
         </div>
     }
 </div>
-<div class="card mt24"><div class="card-h"><h3>Ownership transfer cases</h3><span class="tiny muted">Both owners must consent before approval</span></div>
+<div id="ownership-transfers" class="card mt24"><div class="card-h"><h3>Ownership transfer cases</h3><span class="tiny muted">Both owners must consent before approval</span></div>
     @if (Model.Transfers.Count == 0) { <div class="empty">No transfer cases</div> }
     @foreach (var t in Model.Transfers)
     {

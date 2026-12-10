@@ -70,7 +70,7 @@ else
                             <form method="post" action="/conversations/@sel.Summary.Id/meetings" class="stack mt8" asp-antiforgery="true">
                                 <p class="tiny muted mb0">Offer up to 3 slots (Asia/Dhaka time). The call itself happens on your own video tool — RiseUp does not host calls or handle any investment.</p>
                                 <div class="grid g3">@for (var i = 0; i < 3; i++) {<input class="input" type="datetime-local" name="slots" aria-label="Slot @(i + 1)" required="@(i == 0)" />}</div>
-                                <input class="input" name="agenda" maxlength="140" placeholder="Agenda (optional), e.g. corridor unit economics" />
+                                <input class="input" name="agenda" aria-label="Meeting agenda (optional)" maxlength="140" placeholder="Agenda (optional), e.g. corridor unit economics" />
                                 <button class="btn btn-primary btn-sm" style="justify-self:start">Send proposal</button>
                             </form></details>
                     }

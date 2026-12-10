@@ -21,7 +21,9 @@ public interface IAccountFacade
     Task<Result<SignedInUser>> SignInAsync(string identifier, string password, CancellationToken ct = default);
     Task<Result<SignedInUser>> SignInTeamMemberAsync(string identifier, string password, CancellationToken ct = default);
     Task<bool> IsTeamSessionCurrentAsync(int memberId, int version, CancellationToken ct = default);
-    Task<Result> VerifyMfaAsync(int accountId, string code, CancellationToken ct = default);
+    Task<bool> IsAccountSessionCurrentAsync(int accountId, string stamp, CancellationToken ct = default);
+    Task<Result> ChangePasswordAsync(Actor actor, string currentPassword, string newPassword, CancellationToken ct = default);
+    Task<Result> VerifyMfaAsync(int accountId, string challenge, string code, CancellationToken ct = default);
     Task<Result<string>> RequestPasswordResetAsync(string email, CancellationToken ct = default);
     Task<Result> ResetPasswordAsync(string token, string newPassword, CancellationToken ct = default);
     Task<Result> DeleteAccountAsync(Actor actor, string confirmation, CancellationToken ct = default);

@@ -48,6 +48,7 @@ public static class CurrentActor
         };
         var claims = new List<Claim> { new(ClaimTypes.Name, u.Name), new(ClaimTypes.Role, roleName), new(ClaimNames.MfaSatisfied, mfaSatisfied ? "true" : "false") };
         if (u.AccountId is int a) claims.Add(new(ClaimNames.AccountId, a.ToString()));
+        if (u.SecurityStamp is string stamp) claims.Add(new(ClaimNames.SecurityStamp, stamp));
         if (u.TeamAccountId is int t)
         {
             claims.Add(new(ClaimNames.TeamAccountId, t.ToString()));

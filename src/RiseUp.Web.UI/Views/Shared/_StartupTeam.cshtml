@@ -27,7 +27,7 @@
     else if (person.FounderStartupId is int founderStartupId)
     {
         <a class="career-person team-profile-card stack" href="/founders/@founderStartupId" aria-label="View @person.Name’s profile">
-            <div class="row"><partial name="_Avatar" model="(person.Name, person.Photo, 0, 56)" /><div><strong>@person.Name</strong><div class="small muted">@person.Role</div></div></div>
+            <div class="row"><partial name="_Avatar" model="(person.Name, person.Photo, 0, 56)" /><div><strong>@person.Name</strong><div class="small muted">@(person.Name == "Founder" && person.Role == "Founder" ? "Public name not provided" : person.Role)</div></div></div>
             @if (!string.IsNullOrWhiteSpace(d?.Headline)) { <div>@d.Headline</div> }
             @if (!string.IsNullOrWhiteSpace(d?.City)) { <div class="small muted">@d.City</div> }
             @if (!string.IsNullOrWhiteSpace(d?.Bio)) { <p class="team-card-bio small mb0">@d.Bio</p> }

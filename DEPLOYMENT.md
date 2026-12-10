@@ -8,12 +8,17 @@
 | `Payments:Gateway` | `Sandbox` simulator | `SSLCOMMERZ` test store | `Disabled` or `SSLCOMMERZ` live store |
 | `Registration:Enabled` | true by default | false by default | false by default |
 | `Scanning:Host` | optional with demo signatures | internal clamd hostname | internal clamd hostname |
-| `Mfa:AllowDemoCodes` | true | optional | **false** |
+| `Mfa:AllowDemoCodes` | true | **false (enforced)** | **false (enforced)** |
+| `Ai:ContentSafetyProvider` | `Sandbox` | local testing only; do not expose demo checks publicly | `Disabled`; sandbox refused |
+| `DataProtection:KeyPath` | optional | private persistent directory required | private persistent directory required |
 
 Secrets (`ConnectionStrings:RiseUp`, `Payments:SslCommerz:StorePassword`, `Email:Smtp:Password`) come from environment variables or
 a secret vault — see `.env.example`. Never commit them.
 
 ## Release steps
+
+Use ASP.NET Core runtime **10.0.16 or later** and the patched .NET package versions in this repository. Rebuild/redeploy the container after security updates; updating package references alone does not patch an externally managed runtime.
+
 1. `dotnet test RiseUp.slnx` (CI: `.github/workflows/ci.yml` also checks vulnerable packages and pending migrations).
 2. `dotnet ef migrations script --idempotent` → review → apply with a migration-only account.
 3. Build the container (`Dockerfile`, non-root user, `/health` check) and deploy behind HTTPS.
@@ -51,3 +56,25 @@ Configure a Twilio Verify service with the SMS channel and the destination count
 Supply `Sms:AccountSid`, `Sms:AuthToken` and `Sms:VerifyServiceSid` through user secrets in development or the deployment secret store. Environment variables use the `Sms__` prefix. With these settings absent, the profile shows that SMS verification is unavailable. Enable delivery in the provider account before testing with a real number.
 
 A founder requests a code from **Edit profile → Verify or change number**. Successful confirmation updates the contact number. The verified number is visible only to the founder and accepted investor connections.
+
+## Audit hardening: host configuration and first administrator
+
+Run one application instance for now. Local files, rate limit counters, SignalR connections and scheduled jobs are not a distributed deployment. Before scaling, provide shared private storage, a SignalR backplane, shared rate limiting, job coordination and a realistic load test.
+
+Set `ForwardedHeaders__KnownProxies__0` (and subsequent array entries) to the immediate proxy's actual IP address. RiseUp trusts one forwarding hop, only from those addresses, for client IP and HTTPS scheme. Do not supply arbitrary networks or trust headers from public clients. The proxy must replace inbound forwarding headers, serve only your configured hosts, and be the only network path to Kestrel. With no configured proxy, forwarding is disabled. Set `AllowedHosts` to your deployed hostname(s).
+
+Mount `DataProtection__KeyPath` on persistent private storage owned by the application user. The Docker image provides `/var/riseup/keys`; compose mounts a named volume there. Keep it stable across restarts and back it up securely. Use separate key directories and databases for each environment. This implementation persists keys; it does not itself encrypt that volume. Use encrypted disks and restrictive permissions. Losing these keys invalidates sessions and form tokens. Session hardening in this release intentionally requires primary users with older cookies to sign in again.
+
+After applying migrations to an empty production database, use a private interactive terminal:
+
+```sh
+dotnet RiseUp.Web.UI.dll --bootstrap-admin
+# Container example (configured deployment, migrated database):
+docker compose run --rm web --bootstrap-admin
+```
+
+The command does not start the web listener. It asks for the operator-verified email, name and password, generates a fresh authenticator setup key and requires a current code before creating a Super Admin. Password and code input are hidden. Store the displayed setup key in the approved operator secret vault. Do not record/share the terminal session. Bootstrap refuses redirected input and refuses to create another administrator once any admin exists; it does not overwrite seeded or existing admins. Use a clean production database, never a copied demo database. Interactive QR enrollment, recovery codes, additional-admin management and audited MFA reset are still outstanding; this command is first-account provisioning, not a complete recovery system.
+
+Production defaults to `Ai:ContentSafetyProvider=Disabled`. Posts and pitch submissions remain pending/unsent through the existing unavailable path; the demo keyword filter cannot approve them. Setting `Sandbox` in Production fails startup. Do not launch public publishing until a real provider or a properly authorized manual review queue is implemented and tested. Matching is a deterministic profile comparison, not a production AI model. Private pitch videos/documents must not be sent to AI without changing the agreed privacy requirements.
+
+`docker-compose.yml` is a **local integration** file, not a production recipe. It requires a supplied SQL password, binds web and SQL ports to loopback and disables demo MFA. The local web container still uses `sa` to run migrations. A real staging/production deployment must apply migrations separately, use a restricted application SQL login, remove the SQL host-port mapping entirely and terminate HTTPS at the configured proxy. Never expose the local compose stack directly to the internet.

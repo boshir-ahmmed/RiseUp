@@ -22,6 +22,8 @@ public sealed class AccountFacade(
 {
     private const string VerifyPurpose = "verify-email";
     private const string ResetPurpose = "reset-password";
+    private const string MfaPurpose = "mfa-challenge";
+    private const string MfaReplayPurpose = "mfa-used-code";
 
     public async Task<Result<RegisteredAccount>> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
     {
@@ -118,7 +120,7 @@ public sealed class AccountFacade(
         if (account is null) return await SignInTeamMemberAsync(identifier, password, ct);
 
         var now = clock.UtcNow;
-        if (account.DeletedAtUtc is not null)
+        if (account.DeletedAtUtc is not null || account.IsSuspended)
             return Result.Failure<SignedInUser>(ErrorCodes.InvalidCredentials, "Email, username or password is incorrect.");
         if (account.LockoutEndUtc > now)
             return Result.Failure<SignedInUser>(ErrorCodes.AccountLocked, "Too many failed attempts. Try again in 15 minutes.");
@@ -136,15 +138,26 @@ public sealed class AccountFacade(
         }
 
         if (!account.EmailVerified) return Result.Failure<SignedInUser>(ErrorCodes.EmailNotVerified, "Please verify your email before signing in.");
-        account.FailedLoginCount = 0;
-        account.LockoutEndUtc = null;
-        await uow.SaveChangesAsync(ct);
-
         int? startupId = null, investorId = null;
         if (account.PrimaryRole == PrimaryRole.Founder) startupId = (await startups.GetByOwnerAsync(account.Id, ct))?.Id;
         if (account.PrimaryRole == PrimaryRole.Investor) investorId = (await investors.GetByAccountAsync(account.Id, ct))?.Id;
         var mfaRequired = account.PrimaryRole == PrimaryRole.Admin || account.MfaEnabled;
-        return Result.Success(new SignedInUser(account.Id, null, account.DisplayName, account.PrimaryRole, account.AdminRole, startupId, investorId, mfaRequired));
+        string? challenge = null;
+        if (mfaRequired)
+        {
+            // Bind the second factor to a short-lived, server-side password proof. Starting
+            // another sign-in must not reset the account-wide second-factor failure budget.
+            challenge = SecureTokens.NewUrlToken();
+            await accounts.AddTokenAsync(new AccountToken { UserAccountId = account.Id, Purpose = MfaPurpose,
+                TokenHash = SecureTokens.Hash(challenge + ":" + SessionStamp(account)), ExpiresAtUtc = now.AddMinutes(5) }, ct);
+        }
+        else
+        {
+            account.FailedLoginCount = 0;
+            account.LockoutEndUtc = null;
+        }
+        await uow.SaveChangesAsync(ct);
+        return Result.Success(new SignedInUser(account.Id, null, account.DisplayName, account.PrimaryRole, account.AdminRole, startupId, investorId, mfaRequired, MfaChallenge: challenge, SecurityStamp: SessionStamp(account)));
     }
 
     public async Task<Result<SignedInUser>> SignInTeamMemberAsync(string identifier, string password, CancellationToken ct = default)
@@ -158,11 +171,97 @@ public sealed class AccountFacade(
     public Task<bool> IsTeamSessionCurrentAsync(int memberId, int version, CancellationToken ct = default) =>
         team.HasActiveSessionAsync(memberId, version, ct);
 
-    public async Task<Result> VerifyMfaAsync(int accountId, string code, CancellationToken ct = default)
+    private static string SessionStamp(UserAccount account) => SecureTokens.Hash(
+        $"{account.Id}:{account.PasswordHash}:{account.MfaSecret}:{account.MfaEnabled}:{account.PrimaryRole}:{account.AdminRole}");
+
+    public async Task<bool> IsAccountSessionCurrentAsync(int accountId, string stamp, CancellationToken ct = default)
     {
         var account = await accounts.GetByIdAsync(accountId, ct);
-        if (account is null) return Result.Failure(Guard.NotFound("Account"));
-        return mfa.Verify(account.MfaSecret, code) ? Result.Success() : Result.Failure(ErrorCodes.InvalidCredentials, "The authentication code is not valid.");
+        return account is { DeletedAtUtc: null, IsSuspended: false } && SessionStamp(account) == stamp;
+    }
+
+    public async Task<Result> ChangePasswordAsync(Actor actor, string currentPassword, string newPassword, CancellationToken ct = default)
+    {
+        if (!PasswordPolicy.IsValid(newPassword)) return Result.Failure(ErrorCodes.Validation, PasswordPolicy.Requirements);
+        await using var transaction = await uow.BeginTransactionAsync(ct);
+        if (actor.IsTeamMember && actor.TeamAccountId is int memberId)
+        {
+            var member = await team.GetByIdAsync(memberId, ct);
+            if (member is null || member.Status != TeamAccountStatus.Active || member.StartupId != actor.StartupId)
+                return Result.Failure(Guard.Forbidden());
+            if (!hasher.Verify(member.PasswordHash, currentPassword ?? ""))
+                return Result.Failure(ErrorCodes.InvalidCredentials, "The current password is incorrect.");
+            member.PasswordHash = hasher.Hash(newPassword);
+            member.SessionVersion++;
+        }
+        else if (actor.AccountId is int accountId)
+        {
+            var account = await accounts.GetByIdAsync(accountId, ct);
+            if (account is null || account.DeletedAtUtc is not null || account.IsSuspended)
+                return Result.Failure(Guard.Forbidden());
+            if (!hasher.Verify(account.PasswordHash, currentPassword ?? ""))
+                return Result.Failure(ErrorCodes.InvalidCredentials, "The current password is incorrect.");
+            account.PasswordHash = hasher.Hash(newPassword);
+        }
+        else return Result.Failure(Guard.Forbidden());
+        await uow.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Result.Success("Password changed. Please sign in again on each device.");
+    }
+
+    public async Task<Result> VerifyMfaAsync(int accountId, string challenge, string code, CancellationToken ct = default)
+    {
+        await using var transaction = await uow.BeginTransactionAsync(ct);
+        var account = await accounts.GetByIdAsync(accountId, ct);
+        var proof = account is null ? null : await accounts.FindTokenAsync(MfaPurpose,
+            SecureTokens.Hash((challenge ?? "") + ":" + SessionStamp(account)), ct);
+        var now = clock.UtcNow;
+        if (account is null || account.DeletedAtUtc is not null || account.IsSuspended ||
+            proof is null || proof.UserAccountId != accountId || proof.UsedAtUtc is not null || proof.ExpiresAtUtc <= now)
+            return Result.Failure(ErrorCodes.TokenInvalid, "This sign-in has expired. Please sign in again.");
+        if (account.LockoutEndUtc > now)
+            return Result.Failure(ErrorCodes.AccountLocked, "Too many failed attempts. Try again in 15 minutes.");
+
+        // Persist consumed codes as well as challenges, so neither a copied TempData cookie
+        // nor a fresh password sign-in can replay the same real TOTP within its validity window.
+        var replayHash = SecureTokens.Hash($"{accountId}:{code}");
+        var replay = string.IsNullOrEmpty(account.MfaSecret) ? null : await accounts.FindTokenAsync(MfaReplayPurpose, replayHash, ct);
+        var valid = mfa.Verify(account.MfaSecret, code) && !(replay?.ExpiresAtUtc > now);
+        if (!valid)
+        {
+            account.FailedLoginCount++;
+            if (account.FailedLoginCount >= BusinessRules.MaxFailedLogins)
+            {
+                account.LockoutEndUtc = now.Add(BusinessRules.LockoutDuration);
+                account.FailedLoginCount = 0;
+                proof.UsedAtUtc = now;
+            }
+        }
+        else
+        {
+            proof.UsedAtUtc = now;
+            account.FailedLoginCount = 0;
+            account.LockoutEndUtc = null;
+            if (!string.IsNullOrEmpty(account.MfaSecret))
+            {
+                if (replay is null)
+                    await accounts.AddTokenAsync(new AccountToken { UserAccountId = accountId, Purpose = MfaReplayPurpose,
+                        TokenHash = replayHash, ExpiresAtUtc = now.AddSeconds(90), UsedAtUtc = now }, ct);
+                else { replay.ExpiresAtUtc = now.AddSeconds(90); replay.UsedAtUtc = now; }
+            }
+        }
+        try
+        {
+            await uow.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        catch (PersistenceConflictException)
+        {
+            await transaction.RollbackAsync(ct);
+            return Result.Failure(ErrorCodes.InvalidCredentials, "The sign-in was already processed. Please sign in again.");
+        }
+        return valid ? Result.Success() : Result.Failure(account.LockoutEndUtc > now ? ErrorCodes.AccountLocked : ErrorCodes.InvalidCredentials,
+            account.LockoutEndUtc > now ? "Too many failed attempts. Try again in 15 minutes." : "The authentication code is not valid or was already used.");
     }
 
     public async Task<Result<string>> RequestPasswordResetAsync(string email, CancellationToken ct = default)

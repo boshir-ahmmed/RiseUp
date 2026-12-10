@@ -22,7 +22,7 @@ public sealed class PitchRoomController(IPitchRoomFacade rooms, IConnectionReque
     public async Task<IActionResult> Index(int id, CancellationToken ct)
     {
         var r = await rooms.GetAsync(Actor, id, ct);
-        if (r.IsFailure) return r.Error.Code == ErrorCodes.NotFound ? NotFound() : Forbid();
+        if (r.IsFailure) return NotFound();
         return View(r.Value);
     }
 

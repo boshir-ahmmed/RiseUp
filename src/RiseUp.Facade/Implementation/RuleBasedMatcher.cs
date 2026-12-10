@@ -1,3 +1,4 @@
+using RiseUp.Entities.Common;
 using RiseUp.Framework;
 using RiseUp.Entities.Abstractions;
 
@@ -21,7 +22,7 @@ public static class RuleBasedMatcher
             else if (sectors.Count > 0) { score += 40; reasons.Add($"Sector match: {string.Join(", ", sectors)}"); }
         var stages = a.Stages.Intersect(b.Stages).ToList();
         if (a.AnyStage || b.AnyStage) { score += 30; reasons.Add("Open to any stage"); }
-            else if (stages.Count > 0) { score += 30; reasons.Add($"Stage fit: {string.Join(", ", stages)}"); }
+            else if (stages.Count > 0) { score += 30; reasons.Add($"Stage fit: {string.Join(", ", stages.Select(s => s.Label()))}"); }
         var investor = a.MinBdt.HasValue ? a : b;
         var (min, max) = (investor.MinBdt, investor.MaxBdt);
         var goal = a.MinBdt is null ? a.MaxBdt : b.MinBdt is null ? b.MaxBdt : null;

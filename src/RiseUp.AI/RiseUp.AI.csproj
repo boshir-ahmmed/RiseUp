@@ -7,6 +7,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\RiseUp.Entities\RiseUp.Entities.csproj" />
-    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.16" />
   </ItemGroup>
 </Project>

@@ -44,7 +44,7 @@
             <div class="ig-burst" data-burst="@Model.Id" aria-hidden="true">♥</div>
         </div>
     }
-    <div class="pc-stats"><span><span class="hb" aria-hidden="true">♥</span> Likes <span data-likes="@Model.Id">@Model.Likes</span></span><span><a href="/posts/@Model.Id#comments">@Model.Comments comment@(Model.Comments == 1 ? "" : "s")</a> · @Model.Shares shares · @Model.Views.ToString("N0") views</span></div>
+    <div class="pc-stats"><span><span class="hb" aria-hidden="true">♥</span> Likes <span data-likes="@Model.Id">@Model.Likes</span></span><span><a href="/posts/@Model.Id#comments">@Model.Comments comment@(Model.Comments == 1 ? "" : "s")</a> · @Model.Shares shares · @Model.Views.ToString("N0") post views</span></div>
     <div class="pc-acts">
         @if (!signedIn)
         {
