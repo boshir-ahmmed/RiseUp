@@ -44,3 +44,37 @@ document.addEventListener('click', e => {
   if (doc) send({ kind: 'doc', documentId: parseInt(doc.dataset.doc, 10) });
 });
 if (document.querySelector('[data-deck] .slide')) send({ kind: 'slide', slide: 0 });
+
+// Each request is authorized again; the original PDF is never sent to the reader.
+for (const viewer of document.querySelectorAll('[data-pdf-deck]')) {
+  const image = viewer.querySelector('[data-pdf-page]');
+  const status = viewer.querySelector('[data-pdf-status]');
+  const prev = viewer.querySelector('[data-pdf-prev]');
+  const next = viewer.querySelector('[data-pdf-next]');
+  let page = 1, total = 1, blobUrl;
+  async function show(target) {
+    prev.disabled = next.disabled = true;
+    image.hidden = true;
+    status.textContent = 'Loading deck…';
+    try {
+      const response = await fetch(viewer.dataset.pdfDeck + target, { cache: 'no-store', credentials: 'same-origin', redirect: 'error' });
+      if (!response.ok) throw new Error('The deck is unavailable. Access may have changed; reload or ask the founder to check the PDF.');
+      total = Number(response.headers.get('X-Page-Count'));
+      if (!Number.isInteger(total) || total < 1) throw new Error('The deck could not be previewed.');
+      const blob = await response.blob();
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      blobUrl = URL.createObjectURL(blob);
+      image.src = blobUrl;
+      page = target;
+      image.alt = `Pitch deck page ${page} of ${total}`;
+      image.hidden = false;
+      status.textContent = `Page ${page} of ${total}`;
+      prev.disabled = page <= 1; next.disabled = page >= total;
+      send({ kind: 'slide', slide: page - 1 });
+    } catch (error) { status.textContent = error.message; }
+  }
+  prev.addEventListener('click', () => show(page - 1));
+  next.addEventListener('click', () => show(page + 1));
+  window.addEventListener('pagehide', () => { if (blobUrl) URL.revokeObjectURL(blobUrl); });
+  show(1);
+}

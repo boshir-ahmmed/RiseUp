@@ -4,7 +4,7 @@
 {
     <partial name="_PageHeader" model='("Shared documents", (string?)"Files a startup owner has explicitly shared with you. Access can be revoked at any time.")' />
     <div class="card">@if (Model.Documents.Count == 0) {<div class="empty">No documents shared with you. Being connected does not grant document access automatically.</div>}
-        @foreach (var d in Model.Documents) { <div class="row between" style="padding:14px 20px;border-bottom:1px solid #EEF2F6"><div><strong>@d.FileName</strong><div class="tiny muted">@d.Kind · @((d.SizeBytes / 1048576.0).ToString("0.0")) MB</div></div><a class="btn btn-outline btn-sm" href="/library/@d.Id/preview">Preview</a><a class="btn btn-outline btn-sm" href="/library/@d.Id/download">Download</a></div> }
+        @foreach (var d in Model.Documents) { <div id="document-@d.Id" class="row between" style="padding:14px 20px;border-bottom:1px solid #EEF2F6"><div><strong>@d.FileName</strong><div class="tiny muted">@d.Kind · @((d.SizeBytes / 1048576.0).ToString("0.0")) MB</div></div><a class="btn btn-outline btn-sm" href="/library/@d.Id/preview">Preview</a><a class="btn btn-outline btn-sm" href="/library/@d.Id/download">Download</a></div> }
     </div>
 }
 else
@@ -20,7 +20,7 @@ else
         @if (Model.Documents.Count == 0) { <div class="empty">No documents yet</div> }
         @foreach (var d in Model.Documents)
         {
-            <div style="padding:14px 20px;border-bottom:1px solid #EEF2F6"><div class="row between"><div><strong>@d.FileName</strong><div class="tiny muted">@d.Kind · @((d.SizeBytes / 1048576.0).ToString("0.0")) MB</div></div><span class="badge @Ui.StatusClass(d.Scan.ToString())">Scan: @d.Scan</span></div>
+            <div id="document-@d.Id" data-scan-row="@d.Id" data-scan="@d.Scan" style="padding:14px 20px;border-bottom:1px solid #EEF2F6"><div class="row between"><div><strong>@d.FileName</strong><div class="tiny muted">@d.Kind · @((d.SizeBytes / 1048576.0).ToString("0.0")) MB</div></div><span class="badge @Ui.StatusClass(d.Scan.ToString())" data-scan-status role="status">@(d.Scan == ScanStatus.Pending ? "Scanning — sharing unlocks after a clean result" : "Scan: " + d.Scan)</span></div>
                 @if (d.Kind != DocumentKind.PitchDeck) {
                     <form class="row mt8" method="post" action="/library/@d.Id/category" asp-antiforgery="true">
                         <label class="field"><span>Document category</span><select class="input" name="kind">@foreach (var kind in new[] { DocumentKind.Supporting, DocumentKind.Financial, DocumentKind.Legal }) { <option value="@kind" selected="@(d.Kind == kind)">@kind</option> }</select></label><button class="btn btn-outline btn-sm">Save category</button>
@@ -30,10 +30,12 @@ else
                     @foreach (var inv in Model.ConnectedInvestors)
                     {
                         var granted = d.GrantedInvestorIds.Contains(inv.InvestorId);
-                        <form method="post" action="/library/@d.Id/grant" class="inline" asp-antiforgery="true"><input type="hidden" name="investorId" value="@inv.InvestorId" /><input type="hidden" name="grant" value="@((!granted).ToString().ToLowerInvariant())" /><button class="btn btn-sm @(granted ? "btn-primary" : "btn-outline")" disabled="@(d.Scan != ScanStatus.Clean)">@inv.Name: @(granted ? "Granted — revoke" : "Grant access")</button></form>
+                        <form method="post" action="/library/@d.Id/grant" class="inline" asp-antiforgery="true"><input type="hidden" name="investorId" value="@inv.InvestorId" /><input type="hidden" name="grant" value="@((!granted).ToString().ToLowerInvariant())" /><button data-grant class="btn btn-sm @(granted ? "btn-primary" : "btn-outline")" disabled="@(d.Scan != ScanStatus.Clean)">@inv.Name: @(granted ? "Granted — revoke" : "Grant access")</button></form>
                     }
                     @if (Model.ConnectedInvestors.Count == 0) {<span class="tiny muted">Grants can be given to investors you're connected with.</span>}
                 </div></div>
         }
     </div>
 }
+
+@section Scripts { <script src="~/js/pages/library.js" asp-append-version="true" type="module"></script> }

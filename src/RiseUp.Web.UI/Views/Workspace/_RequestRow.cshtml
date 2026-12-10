@@ -12,7 +12,7 @@
     <div class="small"><partial name="_ReadMore" model="(Model.Message, 90)" /></div>
     <div class="tiny muted">Sent @Ui.Dhaka(Model.SentAtUtc)</div>
     <div>
-        <span class="badge @Ui.StatusClass(Model.Status.ToString())">@Model.Status</span>
+        <span class="badge @Ui.StatusClass(Model.Status.ToString())">@(Model.Status == RequestStatus.Rejected ? "Declined" : Model.Status.ToString())</span>
         @if (Model.Status == RequestStatus.Pending) { <div class="tiny muted mt8">Expires in @Ui.Left(remaining)</div> }
         @if (Model.ResendAllowedAtUtc is DateTime r && r > DateTime.UtcNow) { <div class="tiny muted mt8">New request after @Ui.Dhaka(r)</div> }
     </div>

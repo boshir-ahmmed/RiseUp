@@ -145,7 +145,8 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
         if (await documents.GetActiveGrantAsync(documentId, investorId, ct) is null)
         {
             await documents.AddGrantAsync(new Entities.Startups.DocumentAccessGrant { DocumentId = documentId, InvestorId = investorId, GrantedAtUtc = clock.UtcNow }, ct);
-            await activity.NotifyAccountAsync(investor.AccountId, "A startup shared a confidential document with you.", "/library", ct);
+            var startup = await startups.GetByIdAsync(d.StartupId, ct);
+            await activity.NotifyAccountAsync(investor.AccountId, $"{startup?.Name ?? "A startup"} shared {d.FileName} with you.", $"/library#document-{d.Id}", ct);
         }
         await uow.SaveChangesAsync(ct);
         return Result.Success("Access granted to this investor only.");

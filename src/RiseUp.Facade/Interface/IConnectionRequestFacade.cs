@@ -20,6 +20,7 @@ public interface IConnectionRequestFacade
     Task<IReadOnlyList<DraftDto>> ListDraftsAsync(Actor actor, CancellationToken ct = default);
     Task<Result<int>> SendInvitationAsync(Actor actor, int startupId, string? note, string idempotencyKey, CancellationToken ct = default);
     Task<Result> RespondAsync(Actor actor, int requestId, bool accept, string? note, CancellationToken ct = default);
+    Task<int?> ConversationForRequestAsync(Actor actor, int requestId, CancellationToken ct = default);
     Task<IReadOnlyList<ConnectedProfileDto>> ListConnectedInvestorsAsync(Actor actor, CancellationToken ct = default);
     Task<IReadOnlyList<ConnectedProfileDto>> ListConnectedStartupsAsync(Actor actor, CancellationToken ct = default);
     Task<IReadOnlyList<RequestDto>> ListForActorAsync(Actor actor, CancellationToken ct = default);

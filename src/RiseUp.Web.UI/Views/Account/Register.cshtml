@@ -10,7 +10,7 @@
         @if (Model.Role == PrimaryRole.Founder)
         {
             <label class="field"><span>Public name (optional)</span><input class="input" asp-for="PublicName" autocomplete="nickname" maxlength="60" aria-describedby="public-name-help" />
-                <small id="public-name-help">Shown on your startup page and next to your activity. Leave blank to use your legal name for your activity.</small>
+                <small id="public-name-help">Shown on your startup page and next to your activity. Leave blank to appear as “Founder”. Your legal name stays private.</small>
                 <span asp-validation-for="PublicName" class="err"></span></label>
         }
         <label class="field"><span>Email</span><input class="input" asp-for="Email" autocomplete="email" type="email" aria-describedby="Email-error" /><span id="Email-error" asp-validation-for="Email" class="err"></span></label>

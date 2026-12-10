@@ -40,12 +40,12 @@ public sealed class VerificationController(IVerificationFacade verification) : A
 
     [HttpPost("/admin/verification/{id:int}/evidence/{documentId:int}")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public async Task<IActionResult> Evidence(int id, int documentId, CancellationToken ct)
+    public async Task<IActionResult> Evidence(int id, int documentId, int page = 1, CancellationToken ct = default)
     {
-        var result = await verification.OpenEvidenceAsync(Actor, id, documentId, ct);
+        var result = await verification.PreviewEvidenceAsync(Actor, id, documentId, page, ct);
         if (result.IsFailure) return Back(result, nameof(Index));
         Response.Headers.XContentTypeOptions = "nosniff";
-        return File(result.Value.Content, "application/octet-stream", result.Value.FileName);
+        return View("Evidence", (result.Value!, id, documentId, page));
     }
 
     [Authorize(Policy = Policies.SuperAdmin), HttpPost("/admin/verification/{id:int}/evidence/{documentId:int}/hold")]

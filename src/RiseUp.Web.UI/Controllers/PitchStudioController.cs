@@ -27,7 +27,7 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
         await Studio(tab, to, draft, ct);
 
     private async Task<IActionResult> Studio(string tab, int? to, int? draft, CancellationToken ct,
-        string? note = null, int[]? selectedDocuments = null, string? sendKey = null)
+        string? note = null, int[]? selectedDocuments = null, string? sendKey = null, bool preserveForm = false)
     {
         var p = await package.GetOwnAsync(Actor, ct);
         if (p.IsFailure) { Flash(p); return Redirect("/dashboard"); }
@@ -44,6 +44,9 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
         {
             Tab = tab is "send" or "sent" or "guide" ? tab : to is not null || draft is not null ? "send" : "package",
             Package = p.Value!, Investors = recipients, Drafts = drafts,
+            StartupPublished = detail?.PublicationStatus == PublicationStatus.Published,
+            SubmittedFields = preserveForm ? (await Request.ReadFormAsync(ct)).Where(x => x.Key != "__RequestVerificationToken")
+                .ToDictionary(x => x.Key, x => x.Value.Select(v => v ?? "").ToArray()) : new Dictionary<string, string[]>(),
             Sent = await rooms.ListSentAsync(Actor, ct), Wallet = (await wallets.GetAsync(Actor, ct)).Value, StartupVerified = detail?.Status == VerificationStatus.Verified,
             ToInvestorId = to, EditDraftId = draft, SubmittedNote = note, SelectedDocuments = selectedDocuments, IdempotencyKey = sendKey ?? Guid.NewGuid().ToString("N"),
         });
@@ -91,7 +94,7 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
     [HttpPost("/pitches/package/deck"), RequestSizeLimit(21 * 1024 * 1024)]
     public async Task<IActionResult> Deck(IFormFile? file, CancellationToken ct)
     {
-        var (saved, error) = await UploadSaver.SaveAsync(file, UploadSaver.DeckExtensions, storage, null, ct);
+        var (saved, error) = await UploadSaver.SaveAsync(file, [".pdf"], storage, null, ct);
         Flash(saved is null ? Result.Failure(ErrorCodes.InvalidMedia, error!) : await package.SetDeckAsync(Actor, saved, ct));
         return Redirect("/pitches#deck");
     }
@@ -104,8 +107,9 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
     {
         titles ??= []; bodies ??= [];
         var slides = titles.Select((t, i) => new SlideDto(t ?? "", i < bodies.Length ? bodies[i] ?? "" : "")).ToList();
-        Flash(await package.SaveSlidesAsync(Actor, slides, ct));
-        return Redirect("/pitches#deck");
+        var result = await package.SaveSlidesAsync(Actor, slides, ct);
+        Flash(result);
+        return result.IsSuccess ? Redirect("/pitches#deck") : await Studio("package", null, null, ct, preserveForm: true);
     }
 
     // ------------------------------------------------------------ documents
@@ -131,12 +135,13 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
         if (!ModelState.IsValid)
         {
             Flash(Result.Failure(ErrorCodes.Validation, "Check the pitch terms and enter amounts in BDT."));
-            return Redirect("/pitches#ask");
+            return await Studio("package", null, null, ct, preserveForm: true);
         }
         fundLabels ??= []; fundPercents ??= [];
         var funds = fundLabels.Select((l, i) => (l, p: i < fundPercents.Length ? fundPercents[i] ?? 0 : 0)).Where(x => !string.IsNullOrWhiteSpace(x.l)).Select(x => new FundsItem(x.l.Trim(), x.p)).ToList();
-        Flash(await package.SaveAskAsync(Actor, new AskInput(amountBdt, instrument, valuationBdt, discountPercent, runwayMonths, minTicketBdt, funds), ct));
-        return Redirect("/pitches#ask");
+        var result = await package.SaveAskAsync(Actor, new AskInput(amountBdt, instrument, valuationBdt, discountPercent, runwayMonths, minTicketBdt, funds), ct);
+        Flash(result);
+        return result.IsSuccess ? Redirect("/pitches#ask") : await Studio("package", null, null, ct, preserveForm: true);
     }
 
     /// <summary>One line per item. Team: "Name — Role". FAQ: "Question? Answer".</summary>
@@ -146,7 +151,8 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
         static IEnumerable<string> Lines(string? s) => (s ?? "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0);
         var t = Lines(team).Select(l => { var parts = l.Split(['—', '–'], 2); return parts.Length == 2 ? new TeamDto(parts[0].Trim(), parts[1].Trim()) : new TeamDto(l, "Team"); }).ToList();
         var f = Lines(faq).Select(l => { var i = l.IndexOf('?'); return i > 0 ? new FaqDto(l[..(i + 1)].Trim(), l[(i + 1)..].Trim()) : new FaqDto(l, ""); }).ToList();
-        Flash(await package.SaveStoryAsync(Actor, Lines(highlights).ToList(), t, f, ct));
-        return Redirect("/pitches#story");
+        var result = await package.SaveStoryAsync(Actor, Lines(highlights).ToList(), t, f, ct);
+        Flash(result);
+        return result.IsSuccess ? Redirect("/pitches#story") : await Studio("package", null, null, ct, preserveForm: true);
     }
 }

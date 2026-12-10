@@ -1,0 +1,8 @@
+@model (RiseUp.Entities.Abstractions.PdfPagePreview Preview, int ApplicationId, int DocumentId, int Page)
+@{ ViewData["Title"] = "Private evidence review"; }
+<div class="page-h"><div><h1>Private evidence review</h1><p>Page @Model.Page of @Model.Preview.PageCount. For authorized verification review only.</p></div><a class="btn btn-outline" href="/admin/verification">Back to review queue</a></div>
+<div class="card card-b"><img src="data:image/png;base64,@Convert.ToBase64String(Model.Preview.Png)" alt="Verification evidence, page @Model.Page" style="display:block;max-width:100%;height:auto;margin:auto" /></div>
+<form class="row mt16" method="post" action="/admin/verification/@Model.ApplicationId/evidence/@Model.DocumentId" asp-antiforgery="true">
+    <button class="btn btn-outline" name="page" value="@(Model.Page - 1)" disabled="@(Model.Page <= 1)">Previous page</button>
+    <button class="btn btn-outline" name="page" value="@(Model.Page + 1)" disabled="@(Model.Page >= Model.Preview.PageCount)">Next page</button>
+</form>

@@ -62,7 +62,7 @@ public sealed class PitchPackageFacade(IPitchRepository pitches, IStartupReposit
         {
             ("A 30-second hook", "Pitch video: open with the problem in one sentence and who has it.", p.PitchVideoId is not null),
             ("Show the product, don't describe it", "Product demo: a screen recording or real footage beats slides.", p.DemoVideoId is not null),
-            ("A deck investors can skim", "At least 5 slides: problem, solution, market, traction, ask.", slides.Count >= 5),
+            ("A deck investors can skim", "A scanned PDF deck, or at least 5 written slides.", deck is { Scan: ScanStatus.Clean } || slides.Count >= 5),
             ("Numbers investors can verify", "Two or more highlights with time periods.", p.HighlightLines.Count() >= 2),
             ("A clear ask", "Amount, instrument, valuation or cap, use of funds, runway.", p.AskAmountBdt > 0 && ask.UseOfFunds.Sum(u => u.Percent) == 100),
             ("Why you", "Team members with relevant experience.", p.Team.Count >= 1),
@@ -180,12 +180,9 @@ public sealed class PitchPackageFacade(IPitchRepository pitches, IStartupReposit
         await uow.SaveChangesAsync(ct);
         await intake.DiscardAsync(p!.DeckMediaId, clock.UtcNow, ct);
         p.DeckMediaId = accepted.Value!.Id;
-        if (p.Slides.Count == 0)
-            p.Slides.AddRange(new[] { ("{0}", s.Tagline), ("The problem", ""), ("Our solution", ""), ("Market", ""), ("Traction", ""), ("Business model", s.BusinessModel ?? ""), ("Team", ""), ("The ask", "") }
-                .Select((x, i) => new PitchSlide { Position = i, Title = string.Format(x.Item1, s.Name), Body = x.Item2 }));
         Touch(p);
         await uow.SaveChangesAsync(ct);
-        return Result.Success("Deck uploaded. Investors read the slides in the watermarked in-app viewer; download stays off.");
+        return Result.Success(accepted.Value!.ScanStatus == ScanStatus.Clean ? "PDF deck uploaded. Investors see your actual pages with a viewer watermark." : "PDF deck saved. Its pages become visible once the security scan finishes.");
     }
 
     public async Task<Result> RemoveDeckAsync(Actor actor, CancellationToken ct = default)

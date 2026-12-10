@@ -15,7 +15,7 @@ namespace RiseUp.Facade.Media;
 /// </summary>
 public sealed class MediaFacade(IMediaRepository media, IFileStorage storage, IMalwareScanner scanner, IPitchRepository pitches,
     ISavedPostRepository postsByMedia, IStartupRepository startups, IInvestorRepository investors, IUnitOfWork uow, IClock clock,
-    IProfileRepository profiles, IConversationRepository chats, Conversations.IConversationFacade chatAccess) : IMediaFacade
+    IProfileRepository profiles, IConversationRepository chats, Conversations.IConversationFacade chatAccess, IPdfPageRenderer pdfPages) : IMediaFacade
 {
     public async Task<Result<MediaStream>> OpenAsync(Actor actor, int mediaId, bool download, CancellationToken ct = default)
     {
@@ -29,10 +29,26 @@ public sealed class MediaFacade(IMediaRepository media, IFileStorage storage, IM
         if (asset.ScanStatus != ScanStatus.Clean && !(ownerView && asset.ScanStatus == ScanStatus.Pending)) return Guard.NotFound("File");
         var allowDownload = false;
         if (!await CanViewAsync(actor, asset, ownerView, d => allowDownload = d, ct)) return Guard.NotFound("File");
+        if (asset.Kind == MediaKind.PitchDeck && !ownerView) return Guard.NotFound("File"); // Readers use watermarked page previews, never the original.
         if (download && !allowDownload && !ownerView) return new Error(ErrorCodes.ForbiddenDocument, "The founder has not enabled download for this file.");
         var stream = await storage.OpenAsync(asset.StorageKey, ct);
         if (stream is null) return Guard.NotFound("File");
         return Result.Success(new MediaStream(stream, asset.ContentType, asset.FileName, download || asset.Kind == MediaKind.ChatAttachment));
+    }
+
+    public async Task<Result<PdfPagePreview>> DeckPageAsync(Actor actor, int mediaId, int page, CancellationToken ct = default)
+    {
+        var asset = await media.GetByIdAsync(mediaId, ct);
+        if (asset is not { Kind: MediaKind.PitchDeck, ScanStatus: ScanStatus.Clean, DeletedAtUtc: null, ContentType: "application/pdf" }) return Guard.NotFound("Deck");
+        var owner = actor.IsFounder && actor.StartupId == asset.OwnerStartupId;
+        if (!await CanViewAsync(actor, asset, owner, _ => { }, ct)) return Guard.NotFound("Deck");
+        await using var source = await storage.OpenAsync(asset.StorageKey, ct);
+        if (source is null) return Guard.NotFound("Deck");
+        try { return Result.Success(await pdfPages.RenderAsync(source, page, $"{actor.Name} · account {actor.AccountId}", clock.UtcNow, ct)); }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return new Error(ErrorCodes.InvalidMedia, "This PDF could not be previewed. Ask the founder to upload an unencrypted PDF of up to 20 pages, or try again later.");
+        }
     }
 
     private async Task<bool> CanViewAsync(Actor actor, MediaAsset asset, bool owner, Action<bool> setDownload, CancellationToken ct)

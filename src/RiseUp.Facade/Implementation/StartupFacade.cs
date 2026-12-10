@@ -107,7 +107,6 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
         s.Country = request.Country?.Trim() ?? s.Country;
         s.City = request.City?.Trim() ?? s.City;
         s.ProductStage = request.ProductStage ?? s.ProductStage;
-        s.PublicationStatus = publication;
         s.IsRaising = request.IsRaising;
         s.LegalStructure = request.LegalStructure;
         var normalized = request.Name.Trim().ToUpperInvariant();
@@ -120,6 +119,12 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
         s.Website = request.Website?.Trim(); s.Tags = request.Tags?.Trim() ?? ""; s.FundingGoalBdt = request.FundingGoalBdt;
 
         if (legalChange) { s.Name = request.Name.Trim(); s.NormalizedLegalName = normalized; }
+        if (s.PublicationStatus != publication)
+        {
+            if (publication != PublicationStatus.Published) await promotions.PauseForStartupAsync(s.Id, "startup page is private", ct);
+            s.PublicationStatus = publication;
+            if (publication == PublicationStatus.Published) await promotions.ResumeForStartupAsync(s.Id, ct);
+        }
         await uow.SaveChangesAsync(ct);
         return Result.Success("Profile saved. Ordinary edits don't affect verification.");
     }

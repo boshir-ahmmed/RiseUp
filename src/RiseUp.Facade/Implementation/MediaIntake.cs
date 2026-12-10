@@ -9,7 +9,7 @@ namespace RiseUp.Facade.Media;
 
 
 /// <summary>Validates, scans and registers uploads for every feature. Rejected or infected files are deleted immediately.</summary>
-public sealed class MediaIntake(IMediaRepository media, IFileStorage storage, IMalwareScanner scanner, ILogger<MediaIntake> logger)
+public sealed class MediaIntake(IMediaRepository media, IFileStorage storage, IMalwareScanner scanner, IPdfPageRenderer pdfPages, ILogger<MediaIntake> logger)
 {
     private sealed record Rule(string[] Types, long MaxBytes, int? MaxSeconds, string Label);
 
@@ -26,7 +26,7 @@ public sealed class MediaIntake(IMediaRepository media, IFileStorage storage, IM
         [MediaKind.TeaserVideo] = new(MediaTypes.Videos, BusinessRules.VideoMaxBytes, BusinessRules.TeaserMaxSeconds, "Teasers"),
         [MediaKind.PostImage] = new(MediaTypes.Images, 10 * 1024 * 1024, null, "Post images"),
         [MediaKind.PostVideo] = new(MediaTypes.Videos, BusinessRules.PostVideoMaxBytes, BusinessRules.PostVideoMaxSeconds, "Post videos"),
-        [MediaKind.PitchDeck] = new([MediaTypes.Pdf, MediaTypes.Pptx], BusinessRules.PitchDeckMaxBytes, null, "Pitch decks"),
+        [MediaKind.PitchDeck] = new([MediaTypes.Pdf], BusinessRules.PitchDeckMaxBytes, null, "Pitch decks"),
         [MediaKind.PitchInfoAttachment] = new([MediaTypes.Pdf, MediaTypes.Pptx, MediaTypes.Xlsx], BusinessRules.PitchDocumentMaxBytes, null, "Pitch reply attachments"),
         [MediaKind.ChatAttachment] = new([.. MediaTypes.Images, MediaTypes.Pdf, MediaTypes.Pptx, MediaTypes.Xlsx], BusinessRules.PitchDocumentMaxBytes, null, "Chat attachments"),
         [MediaKind.PitchDocument] = new([MediaTypes.Pdf, MediaTypes.Pptx, MediaTypes.Xlsx], BusinessRules.PitchDocumentMaxBytes, null, "Pitch documents"),
@@ -70,6 +70,20 @@ public sealed class MediaIntake(IMediaRepository media, IFileStorage storage, IM
         {
             await storage.DeleteAsync(file.StorageKey, ct);
             return new Error(ErrorCodes.InvalidMedia, "The file could not be scanned. Please try again.");
+        }
+        if (kind == MediaKind.PitchDeck && status == ScanStatus.Clean)
+        {
+            try
+            {
+                await using var pdf = await storage.OpenAsync(file.StorageKey, ct);
+                if (pdf is null) throw new InvalidDataException();
+                pdfPages.Validate(pdf);
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                await storage.DeleteAsync(file.StorageKey, ct);
+                return new Error(ErrorCodes.InvalidMedia, "Upload a readable, unencrypted PDF of 1 to 20 pages.");
+            }
         }
         var asset = new MediaAsset
         {
