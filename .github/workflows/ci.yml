@@ -27,7 +27,7 @@ jobs:
       - run: dotnet list package --vulnerable --include-transitive
       - name: Verify migrations are up to date
         run: |
-          dotnet tool install --global dotnet-ef
+          dotnet tool install --global dotnet-ef --version 10.0.16
           dotnet ef migrations has-pending-model-changes --project src/RiseUp.DataAccess --startup-project src/RiseUp.DataAccess
       - name: Install and repeat the SQL Server development demo
         env:
