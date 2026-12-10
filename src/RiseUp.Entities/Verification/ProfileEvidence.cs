@@ -13,6 +13,11 @@ public class ProfileEvidence : BaseEntity, IConcurrencyAware
     public string? StorageKey { get; set; }
     public string? FileName { get; set; }
     public LegalStructure LegalStructure { get; set; }
+    public BusinessDocumentType DocumentType { get; set; }
+    public string? ApprovedLegalName { get; set; }
+    public DateTime? ApprovedAtUtc { get; set; }
+    public DateTime? ReviewedAtUtc { get; set; }
+    public string? RegistrySource { get; set; }
     public bool Required { get; set; }
     public bool AwaitingReview { get; set; } = true;
     public string? ApprovedStorageKey { get; set; }

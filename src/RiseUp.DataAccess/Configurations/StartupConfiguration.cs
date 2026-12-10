@@ -14,6 +14,7 @@ public sealed class StartupConfiguration : IEntityTypeConfiguration<Startup>
         b.HasIndex(x => new { x.VerificationStatus, x.IsSuspended, x.IsDeleted });
         b.Property(x => x.Country).HasMaxLength(80);
         b.Property(x => x.City).HasMaxLength(80);
+        b.Property(x => x.BusinessChecklistFingerprint).HasMaxLength(64);
         b.Property(x => x.Name).HasMaxLength(100).IsRequired();
         b.Property(x => x.NormalizedLegalName).HasMaxLength(100).IsRequired();
         b.Property(x => x.Tagline).HasMaxLength(120).IsRequired();

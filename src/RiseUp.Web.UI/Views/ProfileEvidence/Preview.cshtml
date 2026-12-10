@@ -1,0 +1,9 @@
+@model (RiseUp.Entities.Abstractions.PdfPagePreview Preview, int Id, int Page)
+@{ ViewData["Title"] = "Private business evidence review"; }
+<section class="section profile-page"><div class="container">
+<div class="page-h"><div><h1>Private business evidence review</h1><p>Page @Model.Page of @Model.Preview.PageCount. Authorized reviewers only.</p></div><a class="btn btn-outline" href="/profile-evidence#evidence-@Model.Id">Back to document review</a></div>
+<div class="card card-b"><img src="data:image/png;base64,@Convert.ToBase64String(Model.Preview.Png)" alt="Business evidence page @Model.Page" style="display:block;max-width:100%;height:auto;margin:auto" /></div>
+<form class="row mt16" method="post" action="/profile-evidence/@Model.Id/preview" asp-antiforgery="true">
+<button class="btn btn-outline" name="page" value="@(Model.Page - 1)" disabled="@(Model.Page <= 1)">Previous page</button><button class="btn btn-outline" name="page" value="@(Model.Page + 1)" disabled="@(Model.Page >= Model.Preview.PageCount)">Next page</button>
+</form>
+</div></section>

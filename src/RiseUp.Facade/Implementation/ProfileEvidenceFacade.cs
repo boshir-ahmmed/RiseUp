@@ -8,23 +8,24 @@ using RiseUp.Framework.Time;
 
 namespace RiseUp.Facade.Verification;
 
-public sealed class ProfileEvidenceFacade(IProfileEvidenceRepository evidence, IStartupRepository startups, IInvestorRepository investors, ITeamAccountRepository team,
-    IUnitOfWork uow, IClock clock, IFileStorage storage, IMalwareScanner scanner, ActivityRecorder activity) : IProfileEvidenceFacade
+public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evidence, IStartupRepository startups, IInvestorRepository investors, ITeamAccountRepository team,
+    IUnitOfWork uow, IClock clock, IFileStorage storage, IMalwareScanner scanner, ActivityRecorder activity, IPdfPageRenderer pdfPages) : IProfileEvidenceFacade
 {
     private static bool Reviewer(Actor actor) => actor.AccountId.HasValue &&
         (actor.IsAdmin(AdminRole.VerificationAdmin) || actor.IsAdmin(AdminRole.SuperAdmin));
 
-    public Task<IReadOnlyList<ProfileEvidence>> ListAsync(Actor actor, CancellationToken ct) =>
-        actor.IsTeamMember ? evidence.ListForTeamAsync(actor.TeamAccountId!.Value, ct) : Reviewer(actor) ? evidence.ListAsync(null, null, ct) : actor.AccountId.HasValue
-            ? evidence.ListAsync(actor.AccountId, null, ct) : Task.FromResult<IReadOnlyList<ProfileEvidence>>([]);
-
-    public async Task<BusinessVerification?> BusinessStatusAsync(int startupId, CancellationToken ct)
+    public async Task<IReadOnlyList<ProfileEvidence>> ListAsync(Actor actor, CancellationToken ct)
     {
-        var startup = await startups.GetByIdAsync(startupId, ct);
-        if (startup is null || startup.LegalStructure == LegalStructure.Unregistered) return null;
-        var required = (await evidence.ListAsync(null, startupId, ct)).Where(e => e.Required && e.LegalStructure == startup.LegalStructure).ToList();
-        var counted = required.Where(e => e.Approved && (e.ExpiresAtUtc == null || e.ExpiresAtUtc.Value.AddDays(14) > clock.UtcNow)).ToList();
-        return new(required.Count, counted.Count, counted.Count(e => e.ExpiresAtUtc <= clock.UtcNow));
+        if (Reviewer(actor)) return await evidence.ListAsync(null, null, ct);
+        if (actor.IsFounder && actor.StartupId is int startupId)
+        {
+            var startup = await startups.GetByIdAsync(startupId, ct);
+            if (startup is null || startup.IsDeleted || startup.OwnerAccountId != actor.AccountId) return [];
+            await EnsureChecklistAsync(actor, startupId, ct);
+            return await evidence.ListAsync(null, startupId, ct);
+        }
+        if (actor.IsTeamMember) return await evidence.ListForTeamAsync(actor.TeamAccountId!.Value, ct);
+        return actor.AccountId.HasValue ? (await evidence.ListAsync(actor.AccountId, null, ct)).Where(e => e.StartupId is null).ToList() : [];
     }
 
     public async Task<Result> SubmitAsync(Actor actor, int? id, string label, string? referenceUrl, UploadedFile? file, CancellationToken ct)
@@ -35,7 +36,9 @@ public sealed class ProfileEvidenceFacade(IProfileEvidenceRepository evidence, I
             return Result.Failure(ErrorCodes.Validation, "Enter a label up to 150 characters and a valid public reference URL.");
         if (file is null && string.IsNullOrWhiteSpace(referenceUrl)) return Result.Failure(ErrorCodes.Validation, "Upload evidence or provide an official reference link.");
         var item = id.HasValue ? await evidence.GetByIdAsync(id.Value, ct) : null;
-        if (id.HasValue && (item is null || item.AccountId != account || item.TeamAccountId != actor.TeamAccountId)) return Result.Failure(Guard.Forbidden());
+        if (id.HasValue && (item is null || (item.StartupId.HasValue
+            ? !actor.IsFounder || item.StartupId != actor.StartupId || (await startups.GetByIdAsync(item.StartupId.Value, ct))?.OwnerAccountId != account
+            : item.AccountId != account || item.TeamAccountId != actor.TeamAccountId))) return Result.Failure(Guard.Forbidden());
         if (file is not null)
         {
             if (file.SizeBytes is <= 0 or > 10485760) return Result.Failure(ErrorCodes.Validation, "Evidence is limited to 10 MB.");
@@ -47,8 +50,10 @@ public sealed class ProfileEvidenceFacade(IProfileEvidenceRepository evidence, I
         {
             var startup = await startups.GetByIdAsync(actor.StartupId!.Value, ct);
             if (startup is null || startup.OwnerAccountId != account) return Result.Failure(Guard.Forbidden());
-            if (item.Required && item.LegalStructure != startup.LegalStructure)
-                return Result.Failure(ErrorCodes.Validation, "Ask RiseUp to create the checklist for your current legal structure.");
+            if (item.LegalStructure != startup.LegalStructure && id.HasValue)
+                return Result.Failure(ErrorCodes.Validation, "Use the checklist for your current legal structure. Historical evidence cannot be reassigned.");
+            if (item.AccountId != account) item.Approved = false;
+            item.AccountId = account;
             item.LegalStructure = startup.LegalStructure;
         }
         else if (actor.IsTeamMember)
@@ -83,7 +88,7 @@ public sealed class ProfileEvidenceFacade(IProfileEvidenceRepository evidence, I
     {
         if (!Reviewer(actor)) return Result.Failure(Guard.Forbidden());
         var startup = await startups.GetByIdAsync(startupId, ct);
-        if (startup is null || startup.LegalStructure == LegalStructure.Unregistered || string.IsNullOrWhiteSpace(label) || label.Length > 150)
+        if (startup is null || startup.IsDeleted || startup.IsSuspended || startup.OwnerAccountId == actor.AccountId || startup.LegalStructure == LegalStructure.Unregistered || string.IsNullOrWhiteSpace(label) || label.Length > 150)
             return Result.Failure(ErrorCodes.Validation, "Choose a registered startup and a required document label.");
         if ((await evidence.ListAsync(null, startupId, ct)).Any(e => e.Required && e.LegalStructure == startup.LegalStructure && e.Label.Equals(label.Trim(), StringComparison.OrdinalIgnoreCase)))
             return Result.Failure(ErrorCodes.Conflict, "This requirement already exists.");
@@ -96,35 +101,60 @@ public sealed class ProfileEvidenceFacade(IProfileEvidenceRepository evidence, I
     {
         if (!Reviewer(actor)) return Guard.Forbidden();
         var item = await evidence.GetByIdAsync(id, ct);
-        if (item?.StorageKey is null) return Guard.NotFound("Evidence");
+        if (item?.StorageKey is null || item.AccountId == actor.AccountId) return Guard.NotFound("Evidence");
+        if (item.StartupId is int sid && await startups.GetByIdAsync(sid, ct) is not { IsDeleted: false, IsSuspended: false }) return Guard.NotFound("Evidence");
+        if (item.InvestorId is int iid && await investors.GetByIdAsync(iid, ct) is not { IsDeleted: false, IsSuspended: false }) return Guard.NotFound("Evidence");
         var input = await storage.OpenAsync(item.StorageKey, ct);
         if (input is null) return Guard.NotFound("Evidence file");
+        if (await scanner.ScanAsync(input, ct) != ScanVerdict.Clean)
+        { await input.DisposeAsync(); return new Error(ErrorCodes.UploadPendingScan, "This evidence must pass a clean scan before review."); }
+        input.Position = 0;
         item.OpenedByAccountId = actor.AccountId;
-        await activity.AuditAsync(actor, "Profile evidence opened", $"evidence:{id}", "manual review", ct: ct);
+        await activity.AuditAsync(actor, "Profile evidence opened", $"evidence:{id}", "manual review", true, ct);
         try { await uow.SaveChangesAsync(ct); }
         catch { await input.DisposeAsync(); throw; }
         return Result.Success(input);
     }
 
-    public async Task<Result> ReviewAsync(Actor actor, int id, bool approve, bool required, DateOnly? expires, string note, CancellationToken ct)
+    public async Task<Result> ReviewAsync(Actor actor, int id, bool approve, bool required, DateOnly? expires, string note, CancellationToken ct, BusinessReviewInput? business = null)
     {
         if (!Reviewer(actor)) return Result.Failure(Guard.Forbidden());
         var item = await evidence.GetByIdAsync(id, ct);
         if (item is null) return Result.Failure(Guard.NotFound("Evidence"));
+        if (item.AccountId == actor.AccountId) return Result.Failure(Guard.Forbidden("You cannot review your own evidence."));
+        var startup = item.StartupId is int sid ? await startups.GetByIdAsync(sid, ct) : null;
+        if (startup is not null)
+        {
+            if (startup.IsDeleted || startup.IsSuspended || startup.OwnerAccountId == actor.AccountId || item.AccountId != startup.OwnerAccountId || item.LegalStructure != startup.LegalStructure)
+                return Result.Failure(ErrorCodes.Conflict, "Review the current, active startup's checklist.");
+            if (required != item.Required) return Result.Failure(ErrorCodes.Validation, "Document review cannot change checklist requirements. Add requirements separately and confirm the complete checklist.");
+            if (approve && (business?.NameMatches != true || string.IsNullOrWhiteSpace(business.SourceChecked) || business.SourceChecked.Trim().Length is < 5 or > 500))
+                return Result.Failure(ErrorCodes.Validation, "Confirm that the evidence matches the startup's current legal name and record the official source or visual check (5–500 characters).");
+        }
         if (string.IsNullOrWhiteSpace(note) || note.Trim().Length is < 5 or > 1000) return Result.Failure(ErrorCodes.Validation, "Record the source checked and review outcome (5–1000 characters).");
         if (approve && ((item.StorageKey is null && item.ReferenceUrl is null) || (item.StorageKey != null && item.OpenedByAccountId != actor.AccountId)))
             return Result.Failure(ErrorCodes.Validation, "Open the evidence and verify the official reference before approval.");
+        if (approve && item.DocumentType == BusinessDocumentType.TradeLicence && expires is null)
+            return Result.Failure(ErrorCodes.Validation, "Record the trade licence's printed valid-until date.");
+        if (expires?.Year > 2100) return Result.Failure(ErrorCodes.Validation, "Enter a valid expiry year up to 2100, or leave it blank for a non-expiring document.");
         if (approve && expires.HasValue && expires < DhakaTime.ToDhakaDate(clock.UtcNow)) return Result.Failure(ErrorCodes.Validation, "Approve a current document.");
         item.AwaitingReview = false;
+        item.ReviewedAtUtc = clock.UtcNow;
         if (approve)
         {
             item.Approved = true;
+            item.ApprovedAtUtc = clock.UtcNow;
+            if (startup is not null)
+            {
+                item.ApprovedLegalName = BusinessChecklist.LegalName(startup.Name);
+                item.RegistrySource = business!.SourceChecked.Trim();
+            }
             item.ApprovedStorageKey = item.StorageKey;
             item.ApprovedReferenceUrl = item.ReferenceUrl;
             item.ExpiresAtUtc = expires.HasValue ? DhakaTime.FromDhaka(expires.Value.AddDays(1).ToDateTime(TimeOnly.MinValue)) : null;
         }
         else if (item.StartupId is null) item.Approved = false;
-        item.Required = item.StartupId.HasValue && required;
+        if (item.StartupId is null) item.Required = false;
         item.ReviewerAccountId = actor.AccountId;
         item.ReviewNote = note.Trim();
 
@@ -141,7 +171,7 @@ public sealed class ProfileEvidenceFacade(IProfileEvidenceRepository evidence, I
             if (member is not null) member.IdentityVerifiedUntilUtc = records.Count == 2 && records.All(e => e.Approved && (e.ExpiresAtUtc == null || e.ExpiresAtUtc > clock.UtcNow))
                 ? records.Select(e => e.ExpiresAtUtc ?? clock.UtcNow.AddYears(1)).Append(clock.UtcNow.AddYears(1)).Min() : null;
         }
-        await activity.AuditAsync(actor, "Profile evidence reviewed", $"evidence:{id}", note, ct: ct);
+        await AuditEvidenceAsync(actor, "Profile evidence reviewed", $"evidence:{id}", $"{(approve ? "Approved" : "Changes requested")}: {note}; source: {business?.SourceChecked}; legal name: {startup?.Name}", ct);
         return await SaveAsync("Review saved.", ct);
     }
 

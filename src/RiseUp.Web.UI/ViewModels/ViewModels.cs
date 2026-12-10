@@ -126,3 +126,7 @@ public sealed record AdminOverviewViewModel(AdminRole Role, int PendingVerificat
 public sealed record VerificationQueueViewModel(IReadOnlyList<ApplicationDto> Applications, IReadOnlyList<TransferDto> Transfers, IReadOnlyList<RiseUp.Entities.Abstractions.PortraitReview> Portraits);
 
 public sealed record NameChangesViewModel(IReadOnlyList<NameChangeDto> Requests);
+
+public sealed record EvidencePageViewModel(IReadOnlyList<RiseUp.Entities.Verification.ProfileEvidence> Items,
+    IReadOnlyDictionary<int, string> StartupNames, RiseUp.Facade.Verification.BusinessVerification? Business,
+    RiseUp.Entities.Common.LegalStructure? OwnerStructure);

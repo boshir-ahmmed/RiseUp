@@ -15,7 +15,8 @@ public sealed class UpdateStartupRequestValidator : AbstractValidator<UpdateStar
         RuleFor(x => x.Location).MaximumLength(80);
         RuleFor(x => x.FoundingYear).InclusiveBetween(1950, 2100).When(x => x.FoundingYear.HasValue && x.FoundingYear != 0);
         RuleFor(x => x.FundingGoalBdt).PrecisionScale(18, 2, true).GreaterThanOrEqualTo(0);
-        RuleFor(x => x.Website).MaximumLength(200).Must(url => string.IsNullOrWhiteSpace(url) || Profiles.ProfessionalProfile.SafeLink(url));
+        RuleFor(x => x.Website).MaximumLength(200).Must(url => string.IsNullOrWhiteSpace(url) || Profiles.ProfessionalProfile.SafeLink(url))
+            .WithMessage("Enter a website address starting with https:// or http://, or leave it blank.");
         RuleFor(x => x.Country).MaximumLength(38);
         RuleFor(x => x.City).MaximumLength(40);
         RuleFor(x => x.ProductStage).IsInEnum().When(x => x.ProductStage.HasValue);

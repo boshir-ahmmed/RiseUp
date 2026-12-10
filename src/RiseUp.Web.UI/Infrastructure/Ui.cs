@@ -26,6 +26,11 @@ public static class Ui
         var s = string.Concat(letters);
         return s.Length == 0 ? "?" : s;
     }
+    public static string Structure(LegalStructure s) => s switch {
+        LegalStructure.Unregistered => "Unregistered", LegalStructure.SoleProprietorship => "Sole proprietorship",
+        LegalStructure.Partnership => "Partnership", LegalStructure.PrivateLimited => "Private limited",
+        LegalStructure.ForeignEntity => "Foreign entity", LegalStructure.OnePersonCompany => "One person company",
+        LegalStructure.PublicLimited => "Public limited", _ => "Not specified" };
     public static string Stage(FundingStage s) => s.Label();
     public static string Bdt(decimal? amount) => amount.HasValue ? Taka.Format(amount.Value) : "—";
     public static string Ago(DateTime utc)

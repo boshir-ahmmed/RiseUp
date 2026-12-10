@@ -10,4 +10,4 @@ public sealed record PitchRoomDto(int? RequestId, bool IsPreview, bool ViewerIsI
     string Industry, FundingStage Stage, string Location, int ColorIndex, string? LogoUrl, bool StartupVerified, bool StartupSuspended,
     string? InvestorName, DateTime? SentAtUtc, DateTime? ExpiresAtUtc, RequestStatus? Status, int? SentVersion, string? Note,
     DateTime? InfoRequestedAtUtc, string? InfoRequest, PitchPackageDto? Package, IReadOnlyList<RoomQuestionDto> Questions, bool CanAsk, int QuestionsLeft,
-    bool CanDecide, bool CanAnswer, RoomStatsDto? Stats, bool Shortlisted, int? ConversationId, IReadOnlyList<PitchInfoItemDto> InfoItems, string? DecisionNote = null);
+    bool CanDecide, bool CanAnswer, RoomStatsDto? Stats, bool Shortlisted, int? ConversationId, IReadOnlyList<PitchInfoItemDto> InfoItems, string? DecisionNote = null, RiseUp.Facade.Verification.BusinessVerification? BusinessVerification = null);

@@ -9,10 +9,16 @@ namespace RiseUp.Web.UI.Controllers;
 
 [Authorize]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class ProfileEvidenceController(IProfileEvidenceFacade evidence, IFileStorage storage) : AppController
+public sealed class ProfileEvidenceController(IProfileEvidenceFacade evidence, IFileStorage storage, RiseUp.Facade.Startups.IStartupFacade startups) : AppController
 {
     [HttpGet("/profile-evidence")]
-    public async Task<IActionResult> Index(CancellationToken ct) => View(await evidence.ListAsync(Actor, ct));
+    public async Task<IActionResult> Index(CancellationToken ct)
+    {
+        var items = await evidence.ListAsync(Actor, ct);
+        var owner = Actor.IsFounder ? (await startups.GetDetailAsync(Actor, Actor.StartupId!.Value, Actor.ViewerKey, ct)).Value : null;
+        return View(new RiseUp.Web.UI.ViewModels.EvidencePageViewModel(items, await evidence.StartupNamesAsync(Actor, ct),
+            owner is null ? null : await evidence.BusinessStatusAsync(owner.Id, ct), owner?.LegalStructure));
+    }
 
     [Authorize(Policy = Policies.ChatParticipant), HttpPost("/profile-evidence"), RequestSizeLimit(11 * 1024 * 1024)]
     public async Task<IActionResult> Submit(int? id, string label, string? referenceUrl, IFormFile? file, CancellationToken ct)
@@ -41,18 +47,33 @@ public sealed class ProfileEvidenceController(IProfileEvidenceFacade evidence, I
         return RedirectToAction(nameof(Index));
     }
 
-    [Authorize(Policy = Policies.VerificationAdmin), HttpGet("/profile-evidence/{id:int}/file")]
-    public async Task<IActionResult> File(int id, CancellationToken ct)
+    [Authorize(Policy = Policies.VerificationAdmin), HttpPost("/profile-evidence/{id:int}/retire")]
+    public async Task<IActionResult> Retire(int id, string reason, CancellationToken ct)
     {
-        var result = await evidence.OpenAsync(Actor, id, ct);
-        return result.IsSuccess ? base.File(result.Value!, "application/octet-stream", "review-evidence") : NotFound();
+        Flash(await evidence.RetireRequirementAsync(Actor, id, reason ?? "", ct));
+        return RedirectToAction(nameof(Index));
+    }
+
+    [Authorize(Policy = Policies.VerificationAdmin), HttpPost("/profile-evidence/checklist")]
+    public async Task<IActionResult> Checklist(int startupId, string? note, bool confirm, CancellationToken ct)
+    {
+        Flash(confirm ? await evidence.ConfirmChecklistAsync(Actor, startupId, note ?? "", ct) : await evidence.EnsureChecklistAsync(Actor, startupId, ct));
+        return RedirectToAction(nameof(Index));
+    }
+
+    [Authorize(Policy = Policies.VerificationAdmin), HttpPost("/profile-evidence/{id:int}/preview")]
+    public async Task<IActionResult> Preview(int id, int page = 1, CancellationToken ct = default)
+    {
+        var result = await evidence.PreviewAsync(Actor, id, page, ct);
+        if (result.IsFailure) { Flash(result); return RedirectToAction(nameof(Index)); }
+        return View("Preview", (result.Value!, id, page));
     }
 
     [Authorize(Policy = Policies.VerificationAdmin), HttpPost("/profile-evidence/{id:int}/review")]
-    public async Task<IActionResult> Review(int id, bool approve, bool required, DateOnly? expires, string note, CancellationToken ct)
+    public async Task<IActionResult> Review(int id, bool approve, bool required, DateOnly? expires, string note, bool nameMatches, string? sourceChecked, CancellationToken ct)
     {
         if (!ModelState.IsValid) return BadRequest();
-        Flash(await evidence.ReviewAsync(Actor, id, approve, required, expires, note, ct));
+        Flash(await evidence.ReviewAsync(Actor, id, approve, required, expires, note, ct, new BusinessReviewInput(nameMatches, sourceChecked ?? "")));
         return RedirectToAction(nameof(Index));
     }
 }

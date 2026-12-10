@@ -20,12 +20,13 @@ Implemented from the profile discussion on 9 December 2026. This file records th
 - The public percentage is approved required documents divided by all required documents, displayed to two decimal places with the underlying counts. Optional documents do not count. 100% means all current requirements are approved.
 - Unregistered businesses show “Not registered.” Registered businesses without a checklist show “Checklist awaiting review.”
 - Expiry is the end of the entered date in Asia/Dhaka. Approved business documents count for 14 more days and show “Renewal due.” At the cutoff they stop counting. Pending or rejected replacements retain the previous approval only within its original validity and grace period.
-- Checklists are admin-maintained. No jurisdiction-specific required-document list has been invented or automatically applied.
+- A versioned RiseUp baseline prepares typed requirements for each registered structure. A reviewer must assess jurisdiction, tax/VAT, representation and sector applicability, add any additional requirements, and confirm the complete scope before a percentage appears. This is a platform evidence policy, not a statutory-compliance guarantee.
+- Business approvals are tied to the current legal entity. Legal name, country, structure and owner changes require fresh business review; founder identity is separate. Requirement changes require fresh scope confirmation. See [the legal verification audit review](legal-verification-audit-review.md) for the baseline, limitations and upgrade instructions.
 - Investor organization and role claims remain private until manual review of submitted files or official references. The approved organization-and-role label is public. General editable headlines are not used to bypass that review.
 
 ## Investor preferences and investment records
 
-- Accepting pitches requires identity approval, investor type, industries, stages, and the no-fee pledge. Any industry and Any stage are valid choices.
+- Accepting pitches requires identity and affiliation approval, investor type, industries, stages, and the no-fee pledge. Any industry and Any stage are valid choices.
 - The pledge is also required before sending invitations.
 - Ticket ranges are optional and visible to identity-verified founders before pitching, regardless of business registration.
 - Public response statistics and ratings are not shown.
@@ -66,3 +67,8 @@ Implemented from the profile discussion on 9 December 2026. This file records th
 - Hidden listings also have private individual profile pages. Members and their startup’s owner retain preview access.
 - Changing visibility alone preserves member approval. Changing name, designation, co-founder status or the founder-provided LinkedIn link requires fresh approval.
 - SQL Server migration: `20261209180609_FounderTeamVisibility`. SQLite’s repeatable local upgrade adds the same setting without resetting later choices.
+
+## Legal verification audit update
+
+- SQL Server migration: `20261210102734_BusinessChecklistReview`; SQLite upgrades automatically. Existing business evidence is retained but needs a one-time review under the new legal-name and scope checks before counting.
+- Validation for this update: 237 passing automated tests with live SQL Server, focused browser workflows and mobile layouts, repeatable SQL Server/SQLite upgrades, and no pending EF model changes. See the linked audit review for deferred proposals.

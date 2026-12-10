@@ -11,6 +11,10 @@ public sealed class ProfileEvidenceConfiguration : IEntityTypeConfiguration<Prof
     public void Configure(EntityTypeBuilder<ProfileEvidence> b)
     {
         b.ToTable("ProfileEvidence");
+        b.Property(e => e.ApprovedLegalName).HasMaxLength(100);
+        b.Property(e => e.RegistrySource).HasMaxLength(500);
+        b.HasIndex(e => e.StartupId);
+        b.HasIndex(e => new { e.StartupId, e.LegalStructure, e.DocumentType }).IsUnique().HasFilter("[StartupId] IS NOT NULL AND [DocumentType] <> 0");
         b.Property(e => e.Label).HasMaxLength(150);
         b.Property(e => e.ReferenceUrl).HasMaxLength(200);
         b.Property(e => e.FileName).HasMaxLength(200);

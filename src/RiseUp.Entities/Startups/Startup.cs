@@ -12,6 +12,9 @@ public class Startup : BaseEntity, IConcurrencyAware
     public string City { get; set; } = string.Empty;
     public LegalStructure LegalStructure { get; set; }
     public bool IsRaising { get; set; }
+    public string? BusinessChecklistFingerprint { get; set; }
+    public DateTime? BusinessChecklistConfirmedAtUtc { get; set; }
+    public int? BusinessChecklistConfirmedByAccountId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string NormalizedLegalName { get; set; } = string.Empty;
     public string Tagline { get; set; } = string.Empty;
