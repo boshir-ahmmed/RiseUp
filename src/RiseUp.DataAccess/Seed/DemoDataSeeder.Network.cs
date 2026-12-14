@@ -90,7 +90,7 @@ public sealed partial class DemoDataSeeder
             return new Startup { PublicationStatus = PublicationStatus.Published, ProductStage = ProductStage.Mvp, Country = "Bangladesh", City = city, OwnerAccountId = founder.Id, Name = name, NormalizedLegalName = name.ToUpperInvariant(), Location = city,
                 Tagline = $"Tools to {v.Work}.", Description = $"{name} works with {v.Unit} in {city} to {v.Work}. Our pilot team tracks repeat use every month.",
                 FoundingYear = now.Year - 2 - n % 5, Industry = v.Sector, Stage = (FundingStage)(1 + n / Ventures.Length % 4),
-                FundingGoalBdt = 2_000_000m + 250_000m * (n % 60), Website = $"venture{n + 1:D3}.riseup.example", Tags = v.Sector,
+                FundingGoalBdt = 2_000_000m + 250_000m * (n % 60), Website = $"https://venture{n + 1:D3}.riseup.example", Tags = v.Sector,
                 VerificationStatus = VerificationStatus.Verified, VerifiedUntilUtc = now.AddDays(300), WelcomeTokensGranted = true,
                 ColorIndex = n, CreatedAtUtc = now.AddDays(-119), Metrics = [new() { Name = $"Active {v.Unit}", Value = (17 + n * 3).ToString() }] };
         }).ToArray();

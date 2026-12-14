@@ -111,7 +111,7 @@ public sealed partial class VerificationFacade
                 foreach (var key in new[] { evidence.StorageKey, evidence.ApprovedStorageKey }.OfType<string>().Distinct())
                     await storage.DeleteAsync(key, ct);
                 evidence.StorageKey = evidence.ApprovedStorageKey = evidence.ReferenceUrl = evidence.ApprovedReferenceUrl = null;
-                evidence.FileName = evidence.ReviewNote = null;
+                evidence.FileName = evidence.ReviewNote = evidence.ApprovedLegalName = evidence.RegistrySource = null;
                 evidence.Label = "Erased evidence";
                 evidence.Approved = evidence.AwaitingReview = false;
                 await uow.SaveChangesAsync(ct);

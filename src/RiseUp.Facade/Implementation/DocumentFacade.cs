@@ -11,6 +11,19 @@ namespace RiseUp.Facade.ConfidentialDocuments;
 public sealed class DocumentFacade(IDocumentRepository documents, IStartupRepository startups, IInvestorRepository investors, IUnitOfWork uow, IClock clock, ActivityRecorder activity,
     IFileStorage storage, IMalwareScanner scanner, IPdfWatermarker watermarker) : IDocumentFacade
 {
+    private async Task<bool> IsOwnerAsync(Actor actor, int startupId, CancellationToken ct) =>
+        actor.IsFounder && actor.StartupId == startupId &&
+        await startups.GetByIdAsync(startupId, ct) is { IsDeleted: false } startup && startup.OwnerAccountId == actor.AccountId;
+
+    private async Task<bool> IsVerifiedInvestorAsync(Actor actor, CancellationToken ct) =>
+        actor.IsInvestor && actor.InvestorId is int id && await investors.GetByIdAsync(id, ct) is { } investor &&
+        investor.AccountId == actor.AccountId && investor.IsActiveVerifiedAt(clock.UtcNow);
+
+    private async Task<bool> CanReceiveAsync(Actor actor, PrivateDocument document, CancellationToken ct) =>
+        document.ScanStatus == ScanStatus.Clean && await IsVerifiedInvestorAsync(actor, ct) &&
+        await startups.GetByIdAsync(document.StartupId, ct) is { IsDeleted: false, IsSuspended: false } &&
+        await documents.GetActiveGrantAsync(document.Id, actor.InvestorId!.Value, ct) is not null;
+
     public async Task<Result<NdaDocumentDto>> NdaPromptAsync(Actor actor, int documentId, CancellationToken ct)
     {
         var permission = await AuthorizeDownloadAsync(actor, documentId, ct);
@@ -23,7 +36,7 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
     public async Task<Result> SetKindAsync(Actor actor, int documentId, DocumentKind kind, CancellationToken ct)
     {
         var document = await documents.GetByIdAsync(documentId, ct);
-        if (!actor.IsFounder || document is null || document.StartupId != actor.StartupId) return Result.Failure(Guard.Forbidden());
+        if (document is null || !await IsOwnerAsync(actor, document.StartupId, ct)) return Result.Failure(Guard.Forbidden());
         if (document.Kind == DocumentKind.PitchDeck || kind is not (DocumentKind.Supporting or DocumentKind.Financial or DocumentKind.Legal))
             return Result.Failure(ErrorCodes.Validation, "Choose a supporting, financial or legal category for this PDF.");
         document.Kind = kind;
@@ -37,8 +50,7 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
         var document = await documents.GetByIdAsync(documentId, ct);
         if (!actor.IsInvestor || version != NdaAgreement.Version || document is null ||
             document.Kind is not (DocumentKind.Financial or DocumentKind.Legal) ||
-            await documents.GetActiveGrantAsync(documentId, actor.InvestorId!.Value, ct) is null ||
-            (await investors.GetByIdAsync(actor.InvestorId.Value, ct))?.IsActiveVerifiedAt(clock.UtcNow) != true)
+            actor.InvestorId is null || !await CanReceiveAsync(actor, document, ct))
             return Result.Failure(Guard.Forbidden());
         if (!await documents.HasNdaAsync(document.StartupId, actor.InvestorId.Value, version, ct))
         {
@@ -88,32 +100,23 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
 
     public async Task<IReadOnlyList<DocumentDto>> ListOwnAsync(Actor owner, CancellationToken ct = default)
     {
-        if (!owner.IsFounder || owner.StartupId is null) return [];
-        var result = new List<DocumentDto>();
-        foreach (var d in await documents.ListForStartupAsync(owner.StartupId.Value, ct))
-        {
-            var grants = new List<int>();
-            foreach (var i in await investors.ListActiveVerifiedAsync(500, ct))
-                if (await documents.GetActiveGrantAsync(d.Id, i.Id, ct) is not null) grants.Add(i.Id);
-            result.Add(new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.ScanStatus, grants));
-        }
-        return result;
+        if (owner.StartupId is not int id || !await IsOwnerAsync(owner, id, ct)) return [];
+        var grants = (await documents.ListActiveGrantsForStartupAsync(id, ct)).ToLookup(g => g.DocumentId, g => g.InvestorId);
+        return (await documents.ListForStartupAsync(id, ct))
+            .Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.ScanStatus, grants[d.Id].ToList())).ToList();
     }
 
     public async Task<IReadOnlyList<DocumentDto>> ListSharedWithMeAsync(Actor investor, CancellationToken ct = default)
     {
-        if (!investor.IsInvestor) return [];
-        var result = new List<DocumentDto>();
-        foreach (var g in await documents.ListActiveGrantsForInvestorAsync(investor.InvestorId!.Value, ct))
-            if (await documents.GetByIdAsync(g.DocumentId, ct) is { ScanStatus: ScanStatus.Clean } d)
-                result.Add(new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.ScanStatus, [investor.InvestorId.Value]));
-        return result;
+        if (investor.InvestorId is not int id || !await IsVerifiedInvestorAsync(investor, ct)) return [];
+        return (await documents.ListSharedAsync(id, ct))
+            .Select(d => new DocumentDto(d.Id, d.FileName, d.Kind, d.SizeBytes, d.ScanStatus, [id])).ToList();
     }
 
     /// <summary>FR-030: one pitch deck (PDF/PPTX ≤ 20 MB) and up to 10 supporting PDFs (≤ 10 MB). Files start quarantined.</summary>
     public async Task<Result<int>> RegisterUploadAsync(Actor owner, string fileName, DocumentKind kind, long sizeBytes, string storageKey, CancellationToken ct = default)
     {
-        if (!owner.IsFounder || owner.StartupId is null) return Guard.Forbidden();
+        if (owner.StartupId is null || !await IsOwnerAsync(owner, owner.StartupId.Value, ct)) return Guard.Forbidden();
         if (!Enum.IsDefined(kind)) return new Error(ErrorCodes.Validation, "Choose a supported document type.");
         var ext = Path.GetExtension(fileName).ToLowerInvariant();
         var existing = await documents.ListForStartupAsync(owner.StartupId.Value, ct);
@@ -138,14 +141,15 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
     public async Task<Result> GrantAsync(Actor owner, int documentId, int investorId, CancellationToken ct = default)
     {
         var d = await documents.GetByIdAsync(documentId, ct);
-        if (d is null || !owner.IsFounder || owner.StartupId != d.StartupId) return Result.Failure(Guard.Forbidden());
+        if (d is null || !await IsOwnerAsync(owner, d.StartupId, ct)) return Result.Failure(Guard.Forbidden());
         if (d.ScanStatus != ScanStatus.Clean) return Result.Failure(ErrorCodes.UploadPendingScan, "This file is still being scanned.");
+        var startup = await startups.GetByIdAsync(d.StartupId, ct);
+        if (startup is null || startup.IsSuspended) return Result.Failure(Guard.Forbidden());
         var investor = await investors.GetByIdAsync(investorId, ct);
         if (investor is null || !investor.IsActiveVerifiedAt(clock.UtcNow)) return Result.Failure(ErrorCodes.InvestorNotVerified, "Documents can only be shared with verified investors.");
         if (await documents.GetActiveGrantAsync(documentId, investorId, ct) is null)
         {
             await documents.AddGrantAsync(new Entities.Startups.DocumentAccessGrant { DocumentId = documentId, InvestorId = investorId, GrantedAtUtc = clock.UtcNow }, ct);
-            var startup = await startups.GetByIdAsync(d.StartupId, ct);
             await activity.NotifyAccountAsync(investor.AccountId, $"{startup?.Name ?? "A startup"} shared {d.FileName} with you.", $"/library#document-{d.Id}", ct);
         }
         await uow.SaveChangesAsync(ct);
@@ -155,7 +159,7 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
     public async Task<Result> RevokeAsync(Actor owner, int documentId, int investorId, CancellationToken ct = default)
     {
         var d = await documents.GetByIdAsync(documentId, ct);
-        if (d is null || !owner.IsFounder || owner.StartupId != d.StartupId) return Result.Failure(Guard.Forbidden());
+        if (d is null || !await IsOwnerAsync(owner, d.StartupId, ct)) return Result.Failure(Guard.Forbidden());
         if (await documents.GetActiveGrantAsync(documentId, investorId, ct) is { } grant) grant.RevokedAtUtc = clock.UtcNow;
         await uow.SaveChangesAsync(ct);
         return Result.Success("Access revoked immediately.");
@@ -166,9 +170,7 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
         var d = await documents.GetByIdAsync(documentId, ct);
         if (d is null) return Guard.NotFound("Document");
         if (d.ScanStatus != ScanStatus.Clean) return new Error(ErrorCodes.UploadPendingScan, "This file is still being scanned.");
-        var allowed = (actor.IsFounder && actor.StartupId == d.StartupId) ||
-                      (actor.IsInvestor && await documents.GetActiveGrantAsync(d.Id, actor.InvestorId!.Value, ct) is not null &&
-                       (await investors.GetByIdAsync(actor.InvestorId!.Value, ct))?.IsActiveVerifiedAt(clock.UtcNow) == true);
+        var allowed = await IsOwnerAsync(actor, d.StartupId, ct) || await CanReceiveAsync(actor, d, ct);
         if (!allowed) return new Error(ErrorCodes.ForbiddenDocument, "You do not have access to this document.");
         if (actor.IsInvestor && d.Kind is DocumentKind.Financial or DocumentKind.Legal &&
             !await documents.HasNdaAsync(d.StartupId, actor.InvestorId!.Value, NdaAgreement.Version, ct))

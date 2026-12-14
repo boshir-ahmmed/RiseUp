@@ -14,9 +14,9 @@
                 <div class="row mt8">
                     @if (r.Kind == ReportKind.GroupMessage)
                     {
-                        <form method="post" action="/admin/reports/@r.Id/inspect" class="row" style="flex-wrap:nowrap" asp-antiforgery="true"><input class="input" name="reason" required minlength="5" placeholder="Investigation reason (audited)" /><button class="btn btn-outline btn-sm">Inspect reported message</button></form>
+                        <form method="post" action="/admin/reports/@r.Id/inspect" class="row" asp-antiforgery="true"><input class="input" name="reason" aria-label="Investigation reason for report @r.Id" maxlength="500" required minlength="5" placeholder="Investigation reason (audited)" /><button class="btn btn-outline btn-sm">Inspect reported message</button></form>
                     }
-                    <form method="post" action="/admin/reports/@r.Id/resolve" class="row" style="flex-wrap:nowrap" asp-antiforgery="true"><input class="input" name="note" required placeholder="Resolution note" /><button class="btn btn-outline btn-sm" name="actioned" value="false">Dismiss</button><button class="btn btn-primary btn-sm" name="actioned" value="true">Mark actioned</button></form>
+                    <form method="post" action="/admin/reports/@r.Id/resolve" class="row" asp-antiforgery="true"><input class="input" name="note" aria-label="Resolution note for report @r.Id" maxlength="500" required placeholder="Resolution note" /><button class="btn btn-outline btn-sm" name="actioned" value="false">Dismiss</button><button class="btn btn-primary btn-sm" name="actioned" value="true">Mark actioned</button></form>
                 </div>
             }
         </div>

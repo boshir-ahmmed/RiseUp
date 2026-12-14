@@ -6,13 +6,24 @@ using RiseUp.Framework.Results;
 
 namespace RiseUp.Facade.Moderation;
 
-public sealed class ModerationFacade(IGovernanceRepository governance, IConversationRepository conversations, IUnitOfWork uow, ActivityRecorder activity) : IModerationFacade
+public sealed class ModerationFacade(IGovernanceRepository governance, IConversationRepository conversations, Conversations.IConversationFacade chat, IUnitOfWork uow, ActivityRecorder activity) : IModerationFacade
 {
     public async Task<Result<int>> ReportAsync(Actor actor, ReportKind kind, string target, string reason, int? conversationId = null, int? messageId = null, CancellationToken ct = default)
     {
         if (actor.AccountId is null && actor.TeamAccountId is null) return new Error(ErrorCodes.Unauthenticated, "Sign in to report content.");
         if (string.IsNullOrWhiteSpace(reason) || reason.Length > 500) return new Error(ErrorCodes.Validation, "Describe the problem (max 500 characters).");
-        if (kind == ReportKind.GroupMessage && (conversationId is null || messageId is null)) return new Error(ErrorCodes.Validation, "Missing message reference.");
+        if (!Enum.IsDefined(kind) || string.IsNullOrWhiteSpace(target) || target.Length > 100)
+            return new Error(ErrorCodes.Validation, "Choose an item to report.");
+        if (kind == ReportKind.GroupMessage)
+        {
+            if (conversationId is not int cid || messageId is not int mid || !await chat.CanAccessAsync(actor, cid, ct))
+                return Guard.Forbidden();
+            var message = await conversations.GetMessageAsync(mid, ct);
+            if (message is null || message.ConversationId != cid || message.IsSystem || message.DeletedAtUtc != null)
+                return Guard.NotFound("Message");
+            target = $"message:{mid}";
+        }
+        else { conversationId = messageId = null; }
         var report = new UserReport { Kind = kind, TargetReference = target, Reason = reason.Trim(), ReporterAccountId = actor.AccountId ?? 0, ConversationId = conversationId, MessageId = messageId, Status = ReportStatus.Open };
         await governance.AddReportAsync(report, ct);
         await uow.SaveChangesAsync(ct);
@@ -26,9 +37,9 @@ public sealed class ModerationFacade(IGovernanceRepository governance, IConversa
     public async Task<Result<string>> InspectReportedMessageAsync(Actor moderator, int reportId, string reason, CancellationToken ct = default)
     {
         if (!moderator.IsAdmin(AdminRole.Moderator)) return Guard.Forbidden();
-        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 5) return new Error(ErrorCodes.Validation, "An investigation reason is required.");
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length is < 5 or > 500) return new Error(ErrorCodes.Validation, "An investigation reason is required.");
         var report = await governance.GetReportAsync(reportId, ct);
-        if (report is null || report.Kind != ReportKind.GroupMessage || report.MessageId is null) return Guard.NotFound("Reported message");
+        if (report is null || report.Status != ReportStatus.Open || report.Kind != ReportKind.GroupMessage || report.MessageId is null) return Guard.NotFound("Reported message");
         var message = await conversations.GetMessageAsync(report.MessageId.Value, ct);
         if (message is null || message.ConversationId != report.ConversationId) return Guard.NotFound("Reported message");
         await activity.AuditAsync(moderator, "Restricted content access · reported message only", $"conversation:{message.ConversationId}/message:{message.Id}", reason.Trim(), restrictedContent: true, ct: ct);
@@ -41,6 +52,9 @@ public sealed class ModerationFacade(IGovernanceRepository governance, IConversa
         if (!moderator.IsAdmin(AdminRole.Moderator)) return Result.Failure(Guard.Forbidden());
         var report = await governance.GetReportAsync(reportId, ct);
         if (report is null) return Result.Failure(Guard.NotFound("Report"));
+        if (report.Status != ReportStatus.Open) return Result.Failure(ErrorCodes.Conflict, "This report has already been resolved.");
+        if (string.IsNullOrWhiteSpace(note) || note.Trim().Length > 500) return Result.Failure(ErrorCodes.Validation, "Enter a resolution note of up to 500 characters.");
+        note = note.Trim();
         report.Status = actioned ? ReportStatus.Actioned : ReportStatus.Dismissed; report.ResolutionNote = note;
         await activity.AuditAsync(moderator, actioned ? "Actioned report" : "Dismissed report", $"report:{report.Id}", note, ct: ct);
         await uow.SaveChangesAsync(ct);

@@ -34,9 +34,9 @@ public sealed class MatchingFacade(IStartupRepository startups, IInvestorReposit
         if (!actor.IsInvestor) return new MatchList("none", false, []);
         var me = await investors.GetByIdAsync(actor.InvestorId!.Value, ct);
         if (me is null || !me.IsActiveVerifiedAt(clock.UtcNow)) return new MatchList("none", false, []);
-        var pool = new List<Startup>();
-        foreach (var s in await startups.ListActiveVerifiedAsync(500, ct))
-            if (await connections.GetConnectionAsync(s.Id, me.Id, ct) is null && await connections.GetBlockAsync(s.Id, me.Id, ct) is null) pool.Add(s);
+        var excluded = (await connections.ListInvestorConnectionsAsync(me.Id, ct)).Select(c => c.StartupId).ToHashSet();
+        excluded.UnionWith(await connections.BlockedStartupsAsync(me.Id, ct));
+        var pool = (await startups.ListActiveVerifiedAsync(500, ct)).Where(s => !excluded.Contains(s.Id)).ToList();
         var (scores, engine, fallback) = await ranker.RankAsync(ToProfile(me, includeRange: true), pool.Select(ToProfile).ToList(), ct);
         var byId = pool.ToDictionary(s => s.Id);
         return new MatchList(engine, fallback, scores.Where(s => byId.ContainsKey(s.CandidateId)).Take(take)
@@ -50,9 +50,8 @@ public sealed class MatchingFacade(IStartupRepository startups, IInvestorReposit
         if (me is null) return new MatchList("none", false, []);
         var includeRange = me.IsActiveVerifiedAt(clock.UtcNow);   // FR-039: ranges visible to verified startups only
         var connected = (await connections.ListStartupConnectionsAsync(me.Id, ct)).Select(c => c.InvestorId).ToHashSet();
-        var pool = new List<InvestorProfile>();
-        foreach (var i in await investors.ListActiveVerifiedAsync(500, ct))
-            if (!connected.Contains(i.Id) && await connections.GetBlockAsync(me.Id, i.Id, ct) is null) pool.Add(i);
+        connected.UnionWith(await connections.BlockedInvestorsAsync(me.Id, ct));
+        var pool = (await investors.ListActiveVerifiedAsync(500, ct)).Where(i => !connected.Contains(i.Id)).ToList();
         var (scores, engine, fallback) = await ranker.RankAsync(ToProfile(me), pool.Select(i => ToProfile(i, includeRange)).ToList(), ct);
         var byId = pool.ToDictionary(i => i.Id);
         var ranked = scores.Where(s => byId.ContainsKey(s.CandidateId)).Take(take).ToList();

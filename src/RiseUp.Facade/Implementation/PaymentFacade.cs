@@ -112,7 +112,7 @@ public sealed class PaymentFacade(IPaymentRepository payments, IWalletRepository
     public async Task<Result> ReconcileAsync(Actor admin, string orderNumber, string providerTransactionId, string reason, CancellationToken ct = default)
     {
         if (!admin.IsAdmin(AdminRole.FinanceAdmin)) return Result.Failure(Guard.Forbidden());
-        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 5) return Result.Failure(ErrorCodes.Validation, "A settlement reason is required.");
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length is < 5 or > 500) return Result.Failure(ErrorCodes.Validation, "Enter settlement evidence of 5–500 characters.");
         var order = await payments.GetByOrderNumberAsync(orderNumber, ct);
         if (order is null || !order.OrderNumber.StartsWith(OrderPrefix, StringComparison.Ordinal)) return Result.Failure(Guard.NotFound("Order"));
         if (Mode == PaymentMode.Disabled) return Result.Failure(ErrorCodes.PaymentUnavailable, "Configure the original gateway to reconcile this order.");
@@ -204,11 +204,14 @@ public sealed class PaymentFacade(IPaymentRepository payments, IWalletRepository
     private static OrderDto ToOrderDto(PaymentOrder o) => new(o.OrderNumber, o.StartupId, o.TokensSnapshot, o.PriceBdtSnapshot,
         o.Status, o.ProviderTransactionId, o.CreditedAtUtc != null, o.CreatedAtUtc, o.Method);
 
-    public async Task<IReadOnlyList<OrderDto>> ListOrdersAsync(Actor actor, CancellationToken ct = default)
+    public Task<int> CountReviewOrdersAsync(Actor actor, CancellationToken ct) =>
+        actor.IsAdmin(AdminRole.FinanceAdmin) ? payments.CountReviewOrdersAsync(ct) : Task.FromResult(0);
+
+    public async Task<IReadOnlyList<OrderDto>> ListOrdersAsync(Actor actor, string? query = null, PaymentStatus? status = null, CancellationToken ct = default)
     {
         int? scope = actor.IsAdmin(AdminRole.FinanceAdmin) ? null : actor.IsFounder ? actor.StartupId : -1;
         if (scope == -1 || (actor.IsFounder && scope is null)) return [];
-        return (await payments.ListOrdersAsync(scope, 100, ct))
+        return (await payments.ListOrdersAsync(scope, 100, query, status, ct))
             .Select(ToOrderDto).ToList();
     }
 }

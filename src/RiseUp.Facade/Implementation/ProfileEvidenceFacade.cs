@@ -97,6 +97,13 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
         return await SaveAsync("Required document added to the checklist.", ct);
     }
 
+    private async Task<bool> CanReviewTeamAsync(int id, CancellationToken ct)
+    {
+        var member = await team.GetByIdAsync(id, ct);
+        return member is { Status: TeamAccountStatus.Active } &&
+            await startups.GetByIdAsync(member.StartupId, ct) is { IsDeleted: false, IsSuspended: false };
+    }
+
     public async Task<Result<Stream>> OpenAsync(Actor actor, int id, CancellationToken ct)
     {
         if (!Reviewer(actor)) return Guard.Forbidden();
@@ -104,6 +111,7 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
         if (item?.StorageKey is null || item.AccountId == actor.AccountId) return Guard.NotFound("Evidence");
         if (item.StartupId is int sid && await startups.GetByIdAsync(sid, ct) is not { IsDeleted: false, IsSuspended: false }) return Guard.NotFound("Evidence");
         if (item.InvestorId is int iid && await investors.GetByIdAsync(iid, ct) is not { IsDeleted: false, IsSuspended: false }) return Guard.NotFound("Evidence");
+        if (item.TeamAccountId is int tid && !await CanReviewTeamAsync(tid, ct)) return Guard.NotFound("Evidence");
         var input = await storage.OpenAsync(item.StorageKey, ct);
         if (input is null) return Guard.NotFound("Evidence file");
         if (await scanner.ScanAsync(input, ct) != ScanVerdict.Clean)
@@ -122,6 +130,8 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
         var item = await evidence.GetByIdAsync(id, ct);
         if (item is null) return Result.Failure(Guard.NotFound("Evidence"));
         if (item.AccountId == actor.AccountId) return Result.Failure(Guard.Forbidden("You cannot review your own evidence."));
+        if (item.TeamAccountId is int tid && !await CanReviewTeamAsync(tid, ct)) return Result.Failure(Guard.NotFound("Evidence"));
+        if (item.InvestorId is int iid && await investors.GetByIdAsync(iid, ct) is not { IsDeleted: false, IsSuspended: false }) return Result.Failure(Guard.NotFound("Evidence"));
         var startup = item.StartupId is int sid ? await startups.GetByIdAsync(sid, ct) : null;
         if (startup is not null)
         {

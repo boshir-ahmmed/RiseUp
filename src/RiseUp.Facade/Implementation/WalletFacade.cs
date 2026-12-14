@@ -33,16 +33,18 @@ public sealed class WalletFacade(IWalletRepository wallets, IUnitOfWork uow, Act
     public async Task<Result> AdjustAsync(Actor admin, int startupId, TokenBucket bucket, int amount, string reason, CancellationToken ct = default)
     {
         if (!admin.IsAdmin(AdminRole.FinanceAdmin)) return Result.Failure(Guard.Forbidden());
-        if (amount == 0 || string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 5)
-            return Result.Failure(ErrorCodes.Validation, "Amount and a reason (at least 5 characters) are required.");
+        if (!Enum.IsDefined(bucket) || amount == 0 || string.IsNullOrWhiteSpace(reason) || reason.Trim().Length is < 5 or > 180)
+            return Result.Failure(ErrorCodes.Validation, "Choose a credit type, a nonzero amount and a reason of 5–180 characters.");
         var wallet = await wallets.GetByStartupAsync(startupId, ct);
         if (wallet is null) return Result.Failure(Guard.NotFound("Wallet"));
         var current = bucket == TokenBucket.Welcome ? wallet.WelcomeBalance : wallet.PurchasedBalance;
-        if (current + amount < 0) return Result.Failure(ErrorCodes.NegativeBalance, "Adjustment would make the balance negative.");
+        if ((long)current + amount > int.MaxValue) return Result.Failure(ErrorCodes.Validation, "The resulting balance is too large.");
+        if ((long)current + amount < 0) return Result.Failure(ErrorCodes.NegativeBalance, "Adjustment would make the balance negative.");
         if (bucket == TokenBucket.Welcome) wallet.WelcomeBalance += amount; else wallet.PurchasedBalance += amount;
         await wallets.AddLedgerAsync(new TokenLedgerEntry { StartupId = startupId, Description = $"Finance adjustment: {reason.Trim()}", Bucket = bucket, Amount = amount, Reference = "finance", IdempotencyKey = $"adj:{Guid.NewGuid():N}", ActorAccountId = admin.AccountId }, ct);
         await activity.AuditAsync(admin, "Ledger adjustment", $"startup:{startupId} {amount:+#;-#} {bucket}", reason.Trim(), ct: ct);
-        await uow.SaveChangesAsync(ct);
+        try { await uow.SaveChangesAsync(ct); }
+        catch (PersistenceConflictException) { return Result.Failure(ErrorCodes.Conflict, "The wallet changed. Check the latest balance before retrying."); }
         return Result.Success("Compensating entry posted and audited.");
     }
 }

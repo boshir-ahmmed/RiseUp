@@ -59,6 +59,10 @@ public sealed class ConnectionRepository(RiseUpDbContext db) : Repository<Connec
     public Task<StartupInvestorConnection?> GetConnectionAsync(int startupId, int investorId, CancellationToken ct = default) =>
         Db.Connections.FirstOrDefaultAsync(c => c.StartupId == startupId && c.InvestorId == investorId, ct);
     public async Task AddConnectionAsync(StartupInvestorConnection connection, CancellationToken ct = default) => await Db.Connections.AddAsync(connection, ct);
+    public async Task<IReadOnlyList<int>> BlockedInvestorsAsync(int startupId, CancellationToken ct) =>
+        await Db.Blocks.Where(b => b.StartupId == startupId).Select(b => b.InvestorId).ToListAsync(ct);
+    public async Task<IReadOnlyList<int>> BlockedStartupsAsync(int investorId, CancellationToken ct) =>
+        await Db.Blocks.Where(b => b.InvestorId == investorId).Select(b => b.StartupId).ToListAsync(ct);
     public Task<BlockRelationship?> GetBlockAsync(int startupId, int investorId, CancellationToken ct = default) =>
         Db.Blocks.FirstOrDefaultAsync(b => b.StartupId == startupId && b.InvestorId == investorId, ct);
     public async Task AddBlockAsync(BlockRelationship block, CancellationToken ct = default) => await Db.Blocks.AddAsync(block, ct);

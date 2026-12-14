@@ -442,7 +442,7 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     public async Task<IActionResult> Wallet(CancellationToken ct)
     {
         var w = await wallets.GetAsync(Actor, ct);
-        return View(new WalletViewModel(w.Value!, await payments.ListPackagesAsync(ct), await payments.ListOrdersAsync(Actor, ct), payments.Mode));
+        return View(new WalletViewModel(w.Value!, await payments.ListPackagesAsync(ct), await payments.ListOrdersAsync(Actor, ct: ct), payments.Mode));
     }
 
     [Authorize(Policy = Policies.Founder), HttpPost("/wallet/buy")]

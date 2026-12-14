@@ -109,6 +109,14 @@ public sealed class DirectoryController(IStartupFacade startups, IInvestorFacade
         Back(await requests.SendInvitationAsync(Actor, id, note, idempotencyKey, ct), nameof(Startup), new { id });
 
     [Authorize, HttpPost("/reports")]
-    public async Task<IActionResult> Report(ReportKind kind, string target, string reason, int? conversationId, int? messageId, CancellationToken ct) =>
-        Back(await moderation.ReportAsync(Actor, kind, target, reason, conversationId, messageId, ct), nameof(Startups));
+    public async Task<IActionResult> Report(ReportKind kind, string target, string reason, int? conversationId, int? messageId, CancellationToken ct)
+    {
+        var result = await moderation.ReportAsync(Actor, kind, target, reason, conversationId, messageId, ct);
+        if (kind == ReportKind.GroupMessage && conversationId is int id && result.IsSuccess)
+        {
+            Flash(result);
+            return Redirect($"/conversations/{id}");
+        }
+        return Back(result, nameof(Startups));
+    }
 }

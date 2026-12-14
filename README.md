@@ -9,8 +9,9 @@ ASP.NET Core 10 MVC + Razor + C# + EF Core 10 + SQL Server, organised in the sam
 `CRM` solution (`Framework / Entities / DataAccess / Facade / Web.UI`) but with the architecture corrections required
 by the RiseUp master prompt (see `ARCHITECTURE.md`).
 
-> All organisations and people in the demo data are fictional. Content screening and matching run locally in the
-> `RiseUp.AI` sandbox. The demo payment gateway also runs in sandbox mode.
+> The demo uses fictional people and organisations, local content screening and simulated payments.
+> Production needs an approved text moderation service to publish posts and deliver pitches.
+> See the [release audit and moderation setup](docs/release-audit-2026-12-14.md).
 
 ## Quick start (no SQL Server needed)
 

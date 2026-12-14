@@ -13,6 +13,13 @@ public static class DependencyInjection
         var provider = configuration["Ai:ContentSafetyProvider"] ?? (isProduction ? "Disabled" : "Sandbox");
         if (provider == "Sandbox" && !isProduction)
             services.AddSingleton<IContentSafetyModel, SandboxContentSafetyModel>();
+        else if (provider == "Http")
+        {
+            var endpoint = configuration["Ai:ModerationEndpoint"];
+            var token = configuration["Ai:ModerationToken"];
+            HttpContentSafetyModel.ValidateConfiguration(endpoint, token);
+            services.AddSingleton<IContentSafetyModel>(_ => new HttpContentSafetyModel(endpoint, token));
+        }
         else if (provider == "Disabled")
             services.AddSingleton<IContentSafetyModel, UnavailableContentSafetyModel>();
         else
