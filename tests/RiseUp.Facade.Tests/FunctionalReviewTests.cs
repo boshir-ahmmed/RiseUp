@@ -87,4 +87,20 @@ public class FunctionalReviewTests
         }
         Assert.Equal(ScanStatus.Clean,await h.Db(db=>db.PrivateDocuments.Where(d=>d.StorageKey==upload.StorageKey).Select(d=>d.ScanStatus).SingleAsync()));
     }
+
+    [Fact]
+    public async Task QuestionClosesWhenPitchExpires()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var founder = await h.SignIn("hello@takaledger.example");
+        var investor = await h.Investor();
+        var pitch = await h.Db(db=>db.ConnectionRequests.SingleAsync(p=>p.IdempotencyKey=="seed:r4"));
+        Assert.True((await h.Run<IPitchRoomFacade,Result>(r=>r.AskAsync(investor,pitch.Id,"What changed?"))).IsSuccess);
+        var q = await h.Db(db=>db.PitchQuestions.SingleAsync(x=>x.RequestId==pitch.Id && x.Text=="What changed?"));
+        h.Clock.UtcNow=pitch.ExpiresAtUtc;
+        await h.Run<IConnectionRequestFacade,int>(r=>r.ExpireDueAsync());
+        Assert.Equal(RequestStatus.Expired,await h.Db(db=>db.ConnectionRequests.Where(p=>p.Id==pitch.Id).Select(p=>p.Status).SingleAsync()));
+        var reply=await h.Run<IPitchRoomFacade,Result>(r=>r.AnswerAsync(founder,q.Id,"Late reply"));
+        Assert.Equal(ErrorCodes.NotPending,reply.Error.Code);
+    }
 }
