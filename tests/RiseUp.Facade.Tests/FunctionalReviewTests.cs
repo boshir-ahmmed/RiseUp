@@ -147,4 +147,18 @@ public class FunctionalReviewTests
         });
         Assert.False((await Detail()).Value!.ViewerCanPitch);
     }
+
+    [Fact]
+    public async Task PermanentStartupClosureReleasesTeamEmailReservation()
+    {
+        await using var h=await TestHost.CreateAsync();
+        var founder=await h.Founder();
+        var team=await h.Team();
+        var member=await h.Db(db=>db.TeamAccounts.SingleAsync(t=>t.Id==team.TeamAccountId));
+        Assert.Equal(founder.StartupId,member.StartupId);
+        var closed=await h.Run<IAccountFacade,Result>(a=>a.DeleteAccountAsync(founder,"DELETE"));
+        Assert.True(closed.IsSuccess,closed.Error.Message);
+        var count=await h.Db(db=>db.Database.SqlQuery<int>($"SELECT COUNT(*) AS Value FROM AccountContacts WHERE OwnerKind=2 AND OwnerId={member.Id}").SingleAsync());
+        Assert.Equal(0,count);
+    }
 }
