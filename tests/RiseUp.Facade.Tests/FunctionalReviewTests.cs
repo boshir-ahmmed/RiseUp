@@ -325,4 +325,19 @@ public class FunctionalReviewTests
         Assert.Equal(ErrorCodes.Validation, result.Error.Code);
         Assert.Equal(before, await Used());
     }
+
+    [Fact]
+    public async Task UpdatingProfileGoalFromAskIsExplicit()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var owner = await h.Founder();
+        Task<decimal> Goal() => h.Db(db => db.Startups.Where(s => s.Id == owner.StartupId).Select(s => s.FundingGoalBdt).SingleAsync());
+        var before = await Goal();
+        var ask = new AskInput(712345.75m, FundingInstrument.Equity, 5000000, 0, 12, 25000, [new("Product", 100)]);
+        Task<Result> Save(bool update) => h.Run<IPitchPackageFacade, Result>(p => p.SaveAskAsync(owner, ask with { UpdateStartupGoal = update }));
+        Assert.True((await Save(false)).IsSuccess);
+        Assert.Equal(before, await Goal());
+        Assert.True((await Save(true)).IsSuccess);
+        Assert.Equal(ask.AmountBdt, await Goal());
+    }
 }

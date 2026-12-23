@@ -83,6 +83,7 @@ public sealed record DiscoverViewModel(string Query, bool UsedFallback, IReadOnl
 public sealed class PitchStudioViewModel
 {
     public IReadOnlyDictionary<string, string[]> SubmittedFields { get; set; } = new Dictionary<string, string[]>();
+    public decimal StartupGoalBdt { get; set; }
     public bool StartupPublished { get; set; }
     public string Tab { get; set; } = "package";
     public PitchPackageDto Package { get; set; } = null!;

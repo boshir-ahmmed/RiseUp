@@ -255,15 +255,18 @@ public sealed class PitchPackageFacade(IPitchRepository pitches, IStartupReposit
     public async Task<Result> SaveAskAsync(Actor actor, AskInput ask, CancellationToken ct = default)
     {
         if (await Guard.ValidateAsync(askValidator, ask, ct) is { } invalid) return Result.Failure(invalid);
-        var (p, _, e) = await OwnAsync(actor, true, ct);
+        var (p, startup, e) = await OwnAsync(actor, true, ct);
         if (e is not null) return Result.Failure(e);
+        if (ask.UpdateStartupGoal) startup!.FundingGoalBdt = ask.AmountBdt;
         p!.AskAmountBdt = ask.AmountBdt; p.Instrument = ask.Instrument; p.ValuationBdt = ask.ValuationBdt; p.DiscountPercent = ask.DiscountPercent;
         p.RunwayMonths = ask.RunwayMonths; p.MinTicketBdt = ask.MinTicketBdt;
         p.UseOfFunds.Clear();
         p.UseOfFunds.AddRange(ask.UseOfFunds.Select(u => new UseOfFundsItem { Label = u.Label.Trim(), Percent = u.Percent }));
         Touch(p);
         await uow.SaveChangesAsync(ct);
-        return Result.Success("Ask saved. Pitches already sent show that the package was updated.");
+        return Result.Success(ask.UpdateStartupGoal
+            ? "Pitch ask and startup funding goal saved. Existing pitch rooms show the updated package."
+            : "Pitch ask saved. The startup funding goal is unchanged. Existing pitch rooms show the updated package.");
     }
 
     public async Task<Result> SaveStoryAsync(Actor actor, IReadOnlyList<string> highlights, IReadOnlyList<TeamDto> team, IReadOnlyList<FaqDto> faq, CancellationToken ct = default)
