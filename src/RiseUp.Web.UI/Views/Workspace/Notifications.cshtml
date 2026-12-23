@@ -12,3 +12,9 @@
         </div>
     }
 </div>
+
+@{ var current = (int)ViewData["Page"]!; }
+<nav class="row" aria-label="Notification history">
+    @if (current > 1) { <a href="?page=@(current - 1)">Newer alerts</a> }
+    @if (Model.Count == 100) { <a href="?page=@(current + 1)">Older alerts</a> }
+</nav>

@@ -7,8 +7,8 @@ namespace RiseUp.Facade.Notifications;
 
 public sealed class NotificationFacade(IGovernanceRepository governance) : INotificationFacade
 {
-    public async Task<IReadOnlyList<NotificationDto>> ListAsync(Actor actor, CancellationToken ct = default) =>
-        (await governance.ListNotificationsAsync(actor.AccountId, actor.TeamAccountId, 100, ct)).Select(n => new NotificationDto(n.Id, DisplayText(n.Text, n.Link), n.Link, n.IsRead, n.CreatedAtUtc)).ToList();
+    public async Task<IReadOnlyList<NotificationDto>> ListAsync(Actor actor, int page = 1, CancellationToken ct = default) =>
+        (await governance.ListNotificationsAsync(actor.AccountId, actor.TeamAccountId, (Math.Clamp(page, 1, int.MaxValue / 100) - 1) * 100, 100, ct)).Select(n => new NotificationDto(n.Id, DisplayText(n.Text, n.Link), n.Link, n.IsRead, n.CreatedAtUtc)).ToList();
 
     // Match only the old system templates. Profile names and message content may also contain "tokens".
     private static string DisplayText(string text, string? link) => link switch
@@ -29,6 +29,6 @@ public sealed class NotificationFacade(IGovernanceRepository governance) : INoti
     public Task MarkMessagesReadAsync(Actor actor, int conversationId, int throughId, CancellationToken ct = default) =>
         governance.MarkMessagesReadAsync(actor.AccountId, actor.TeamAccountId, conversationId, throughId, ct);
 
-    public Task MarkAlertsReadAsync(Actor actor, int throughId, CancellationToken ct = default) =>
-        governance.MarkAlertsReadAsync(actor.AccountId, actor.TeamAccountId, throughId, ct);
+    public Task MarkAlertsReadAsync(Actor actor, IReadOnlyList<int> ids, CancellationToken ct = default) =>
+        governance.MarkAlertsReadAsync(actor.AccountId, actor.TeamAccountId, ids, ct);
 }

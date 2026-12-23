@@ -41,9 +41,9 @@ public sealed class GovernanceRepository(RiseUpDbContext db) : IGovernanceReposi
             .Where(n => (n.Link != null && n.Link.StartsWith("/conversations/") &&
                 (n.Link.EndsWith("#msgs") || EF.Functions.Like(n.Text, "New message from %."))) == messages);
 
-    public async Task<IReadOnlyList<Notification>> ListNotificationsAsync(int? accountId, int? teamAccountId, int take, CancellationToken ct = default) =>
+    public async Task<IReadOnlyList<Notification>> ListNotificationsAsync(int? accountId, int? teamAccountId, int skip, int take, CancellationToken ct = default) =>
         await Channel(accountId, teamAccountId, false).AsNoTracking()
-            .OrderByDescending(n => n.CreatedAtUtc).ThenByDescending(n => n.Id).Take(take).ToListAsync(ct);
+            .OrderByDescending(n => n.CreatedAtUtc).ThenByDescending(n => n.Id).Skip(skip).Take(take).ToListAsync(ct);
 
     public async Task<InboxState> GetInboxAsync(int? accountId, int? teamAccountId, CancellationToken ct = default)
     {
@@ -73,8 +73,8 @@ public sealed class GovernanceRepository(RiseUpDbContext db) : IGovernanceReposi
         UnreadInRoom(accountId, teamAccountId, conversationId).Where(n => n.Id <= throughId)
             .ExecuteUpdateAsync(change => change.SetProperty(n => n.IsRead, true), ct);
 
-    public Task MarkAlertsReadAsync(int? accountId, int? teamAccountId, int throughId, CancellationToken ct) =>
-        Channel(accountId, teamAccountId, false).Where(n => !n.IsRead && n.Id <= throughId)
+    public Task MarkAlertsReadAsync(int? accountId, int? teamAccountId, IReadOnlyList<int> ids, CancellationToken ct) =>
+        Channel(accountId, teamAccountId, false).Where(n => !n.IsRead && ids.Contains(n.Id))
             .ExecuteUpdateAsync(change => change.SetProperty(n => n.IsRead, true), ct);
 
     private IQueryable<OutboxEvent> DueEmails(DateTime now)

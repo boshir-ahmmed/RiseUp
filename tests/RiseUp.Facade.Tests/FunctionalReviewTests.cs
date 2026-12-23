@@ -161,4 +161,20 @@ public class FunctionalReviewTests
         var count=await h.Db(db=>db.Database.SqlQuery<int>($"SELECT COUNT(*) AS Value FROM AccountContacts WHERE OwnerKind=2 AND OwnerId={member.Id}").SingleAsync());
         Assert.Equal(0,count);
     }
+
+    [Fact]
+    public async Task OpeningAlertsDoesNotMarkAnUnlistedAlertRead()
+    {
+        await using var h=await TestHost.CreateAsync();
+        var recipient=await h.Investor();
+        var oldest=await h.Db(async db=>{
+            for(var i=0;i<101;i++) db.Notifications.Add(new(){RecipientAccountId=recipient.AccountId,Text=$"Test alert {i}",Link="/dashboard",CreatedAtUtc=h.Clock.UtcNow.AddMinutes(i-110)});
+            await db.SaveChangesAsync();
+            return await db.Notifications.Where(n=>n.Text=="Test alert 0").Select(n=>n.Id).SingleAsync();
+        });
+        var visible=await h.Run<INotificationFacade,IReadOnlyList<NotificationDto>>(n=>n.ListAsync(recipient));
+        Assert.DoesNotContain(visible,n=>n.Id==oldest);
+        await h.Run<INotificationFacade,bool>(async n=>{await n.MarkAlertsReadAsync(recipient,visible.Select(x=>x.Id).ToArray()); return true;});
+        Assert.False(await h.Db(db=>db.Notifications.Where(n=>n.Id==oldest).Select(n=>n.IsRead).SingleAsync()));
+    }
 }

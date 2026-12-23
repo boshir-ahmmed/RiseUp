@@ -553,10 +553,13 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     }
 
     [HttpGet("/notifications")]
-    public async Task<IActionResult> Notifications(CancellationToken ct)
+    public async Task<IActionResult> Notifications(CancellationToken ct, int page = 1)
     {
-        var list = await notifications.ListAsync(Actor, ct);
-        if (list.Count > 0) await notifications.MarkAlertsReadAsync(Actor, list.Max(n => n.Id), ct);
+        page = Math.Clamp(page, 1, int.MaxValue / 100);
+        ViewData["Page"] = page;
+        var list = await notifications.ListAsync(Actor, page, ct);
+        var unread = list.Where(n => !n.IsRead).Select(n => n.Id).ToArray();
+        if (unread.Length > 0) await notifications.MarkAlertsReadAsync(Actor, unread, ct);
         return View(list);
     }
 }

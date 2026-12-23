@@ -84,7 +84,7 @@ public class BusinessRuleTests
             var alerts = await f.ListAsync(investor);
             Assert.Contains(alerts, n => n.Text == "Group membership changed.");
             Assert.DoesNotContain(alerts, n => n.Text.StartsWith("New message from "));
-            await f.MarkAlertsReadAsync(investor, inbox.LatestAlertId);
+            await f.MarkAlertsReadAsync(investor, alerts.Select(n => n.Id).ToArray());
             var afterAlerts = await f.GetInboxAsync(investor);
             Assert.Equal(0, afterAlerts.UnreadAlerts);
             Assert.Equal(inbox.UnreadMessages, afterAlerts.UnreadMessages);
