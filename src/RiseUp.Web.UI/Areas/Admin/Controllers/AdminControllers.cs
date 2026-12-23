@@ -87,7 +87,7 @@ public sealed class ReportsController(IModerationFacade moderation, IStartupFaca
         page = Math.Clamp(page, 1, int.MaxValue / 50);
         ViewData["Page"] = page;
         ViewData["History"] = history;
-        return View(await moderation.ListReportsAsync(Actor, ct, page, history));
+        return View(await moderation.ListReportsAsync(Actor, page, history, ct));
     }
 
     [HttpPost("/admin/reports/{id:int}/inspect")]

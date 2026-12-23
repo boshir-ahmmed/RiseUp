@@ -19,7 +19,7 @@ public sealed class GovernanceRepository(RiseUpDbContext db) : IGovernanceReposi
 {
     public async Task AddReportAsync(UserReport report, CancellationToken ct = default) => await db.Reports.AddAsync(report, ct);
     public Task<UserReport?> GetReportAsync(int id, CancellationToken ct = default) => db.Reports.FirstOrDefaultAsync(r => r.Id == id, ct);
-    public async Task<IReadOnlyList<UserReport>> ListReportsAsync(ReportStatus? status, CancellationToken ct = default, int skip = 0)
+    public async Task<IReadOnlyList<UserReport>> ListReportsAsync(ReportStatus? status, int skip, CancellationToken ct)
     {
         var reports = db.Reports.AsNoTracking().Where(r => status == null || r.Status == status);
         var ordered = status == ReportStatus.Open
