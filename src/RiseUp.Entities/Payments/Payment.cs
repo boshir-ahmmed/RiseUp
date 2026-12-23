@@ -27,6 +27,7 @@ public class PaymentOrder : BaseEntity, IConcurrencyAware
 
 public class PaymentProviderEvent : BaseEntity
 {
+    public const string LookupUnavailable = "Order lookup unavailable";
     public int? OrderId { get; set; }
     public string ProviderTransactionId { get; set; } = string.Empty;
     public bool SignatureValid { get; set; }

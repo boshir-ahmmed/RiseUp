@@ -1,0 +1,54 @@
+using RiseUp.Facade.Discovery;
+using RiseUp.Facade.Notifications;
+using RiseUp.Facade.Moderation;
+using RiseUp.Facade.ConfidentialDocuments;
+using Microsoft.Extensions.DependencyInjection;
+using RiseUp.Entities.Abstractions;
+using RiseUp.Facade.Payments;
+using RiseUp.Facade.Identity;
+using Microsoft.EntityFrameworkCore;
+using RiseUp.Entities.Common;
+using RiseUp.Facade.ConnectionRequests;
+using RiseUp.Facade.Investors;
+using RiseUp.Facade.Pitching;
+using RiseUp.Facade.Posts;
+using RiseUp.Framework.Results;
+
+namespace RiseUp.Facade.Tests;
+
+// Expected behavior. Run only in TestHost's isolated SQLite database.
+public class FunctionalReviewTests
+{
+    private sealed class OfflineGateway : IHostedPaymentGateway
+    {
+        public string Name=>"Offline test";
+        public PaymentMode Mode=>PaymentMode.HostedTest;
+        public Task<CheckoutSession> CreateCheckoutAsync(string orderNumber, decimal amountBdt, CheckoutCustomer customer, CancellationToken ct=default)
+            => throw new NotSupportedException();
+        public Task<ProviderPayment> CheckAsync(string orderNumber, string? validationId, CancellationToken ct)
+            => throw new HttpRequestException("Simulated connection failure");
+    }
+
+    [Fact]
+    public async Task ProviderRetriesAllowNextWaitingOrderToProgress()
+    {
+        await using var h=await TestHost.CreateAsync(configure:s=>s.AddSingleton<IPaymentGateway>(new OfflineGateway()));
+        var founder=await h.Founder();
+        await h.Db(async db=>{
+            var pack=await db.TokenPackages.FirstAsync();
+            for(var i=1;i<=21;i++) db.PaymentOrders.Add(new(){StartupId=founder.StartupId!.Value,PackageId=pack.Id,OrderNumber=$"RT-{i:000}",Status=PaymentStatus.Pending,TokensSnapshot=pack.Tokens,PriceBdtSnapshot=pack.PriceBdt});
+            return await db.SaveChangesAsync();
+        });
+        h.Clock.Advance(TimeSpan.FromDays(2));
+        Task<IReadOnlyList<string>> Due()=>h.Run<IPaymentFacade,IReadOnlyList<string>>(p=>p.DueForReconciliationAsync());
+        var first=await Due();
+        Assert.Equal(20,first.Count);
+        foreach(var n in first)
+        {
+            var result=await h.Run<IPaymentFacade,Result>(p=>p.ConfirmHostedAsync(n,null));
+            Assert.Equal(ErrorCodes.PaymentUnavailable,result.Error.Code);
+        }
+        h.Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.NotEmpty((await Due()).Except(first));
+    }
+}

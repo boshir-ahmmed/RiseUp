@@ -27,9 +27,12 @@ public sealed class PaymentRepository(RiseUpDbContext db) : Repository<PaymentOr
     {
         var cutoff = now.AddDays(-1);
         var recent = now.AddDays(-30);
+        var retryBefore = now.AddMinutes(-15);
         return await Set.AsNoTracking().Where(o => o.OrderNumber.StartsWith(prefix) &&
                 (o.Status == PaymentStatus.Pending || o.CreatedAtUtc >= recent) &&
-                (o.UpdatedAtUtc == null || o.UpdatedAtUtc < cutoff))
+                (o.UpdatedAtUtc == null || o.UpdatedAtUtc < cutoff) &&
+                !Db.PaymentProviderEvents.Any(e => e.OrderId == o.Id && e.Result == PaymentProviderEvent.LookupUnavailable &&
+                    e.CreatedAtUtc > retryBefore))
             .OrderBy(o => o.UpdatedAtUtc ?? o.CreatedAtUtc).ThenBy(o => o.Id).Take(20).Select(o => o.OrderNumber).ToListAsync(ct);
     }
     public async Task AddEventAsync(PaymentProviderEvent evt, CancellationToken ct = default) => await Db.PaymentProviderEvents.AddAsync(evt, ct);
