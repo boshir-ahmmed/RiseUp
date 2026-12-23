@@ -13,4 +13,4 @@ using RiseUp.Framework.Time;
 
 namespace RiseUp.Facade.ConnectionRequests;
 
-public sealed record DraftDto(int Id, int? InvestorId, string Text, ModerationState State, string? ReasonCode);
+public sealed record DraftDto(int Id, int? InvestorId, string Text, ModerationState State, string? ReasonCode, string? SendKey = null);

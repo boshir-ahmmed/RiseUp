@@ -117,4 +117,18 @@ public class FunctionalReviewTests
         var retry=await Send();
         Assert.True(retry.IsSuccess,retry.Error.Message);
     }
+
+    [Fact]
+    public async Task RetryingSameFailedPitchKeepsOneDraft()
+    {
+        await using var h=await TestHost.CreateAsync();
+        var founder=await h.Founder();
+        var paused=await h.Nusrat();
+        var input=new SendPitchRequest(paused.InvestorId!.Value,"Nodi Freight pilot discussion request",Guid.NewGuid().ToString("N"));
+        for(var i=0;i<2;i++){
+            var result=await h.Run<IConnectionRequestFacade,Result<int>>(s=>s.SendPitchAsync(founder,input));
+            Assert.True(result.IsFailure);
+        }
+        Assert.Equal(1,await h.Db(db=>db.PitchDrafts.CountAsync(d=>d.StartupId==founder.StartupId && d.Text==input.Text)));
+    }
 }

@@ -33,6 +33,8 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
         if (p.IsFailure) { Flash(p); return Redirect("/dashboard"); }
         var detail = (await startups.GetDetailAsync(Actor, Actor.StartupId!.Value, Actor.ViewerKey, ct)).Value;
         var drafts = await requests.ListDraftsAsync(Actor, ct);
+        if (preserveForm && !string.IsNullOrEmpty(sendKey))
+            draft ??= drafts.FirstOrDefault(d => d.SendKey == sendKey)?.Id;
         var recipients = await investors.ListAsync(Actor, ct);
         var selected = to ?? drafts.FirstOrDefault(d => d.Id == draft)?.InvestorId;
         if (selected is int id && !recipients.Any(i => i.Id == id))

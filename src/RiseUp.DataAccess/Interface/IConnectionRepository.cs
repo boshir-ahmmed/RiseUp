@@ -36,6 +36,7 @@ public interface IConnectionRepository : IRepository<ConnectionRequest>
     void RemoveBlock(BlockRelationship block);
     Task<InvitationDailyCounter?> GetCounterAsync(int investorId, DateOnly dhakaDate, CancellationToken ct = default);
     Task AddCounterAsync(InvitationDailyCounter counter, CancellationToken ct = default);
+    Task<PitchDraft?> GetDraftByKeyAsync(int startupId, string key, CancellationToken ct);
     Task<PitchDraft?> GetDraftAsync(int draftId, CancellationToken ct = default);
     Task<IReadOnlyList<PitchDraft>> ListDraftsAsync(int startupId, CancellationToken ct = default);
     Task AddDraftAsync(PitchDraft draft, CancellationToken ct = default);

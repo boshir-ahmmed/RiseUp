@@ -79,6 +79,8 @@ public sealed class ConnectionRepository(RiseUpDbContext db, RiseUp.Framework.Ti
     public Task<InvitationDailyCounter?> GetCounterAsync(int investorId, DateOnly dhakaDate, CancellationToken ct = default) =>
         Db.InvitationDailyCounters.FirstOrDefaultAsync(c => c.InvestorId == investorId && c.DhakaDate == dhakaDate, ct);
     public async Task AddCounterAsync(InvitationDailyCounter counter, CancellationToken ct = default) => await Db.InvitationDailyCounters.AddAsync(counter, ct);
+    public Task<PitchDraft?> GetDraftByKeyAsync(int startupId, string key, CancellationToken ct) =>
+        Db.PitchDrafts.FirstOrDefaultAsync(d => d.StartupId == startupId && d.SendKey == key, ct);
     public Task<PitchDraft?> GetDraftAsync(int draftId, CancellationToken ct = default) => Db.PitchDrafts.FirstOrDefaultAsync(d => d.Id == draftId, ct);
     public async Task<IReadOnlyList<PitchDraft>> ListDraftsAsync(int startupId, CancellationToken ct = default) =>
         await Db.PitchDrafts.AsNoTracking().Where(d => d.StartupId == startupId).OrderByDescending(d => d.Id).ToListAsync(ct);

@@ -45,21 +45,31 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
     }
 
     // ---------------------------------------------------------------- founder pitch
-    public async Task<Result<int>> SaveDraftAsync(Actor actor, int? investorId, string text, int? draftId, CancellationToken ct = default)
+    public Task<Result<int>> SaveDraftAsync(Actor actor, int? investorId, string text, int? draftId, CancellationToken ct = default) =>
+        SaveDraftCoreAsync(actor, investorId, text, draftId, null, ct);
+
+    private async Task<Result<int>> SaveDraftCoreAsync(Actor actor, int? investorId, string text, int? draftId, string? sendKey, CancellationToken ct)
     {
         if (!actor.IsFounder || actor.StartupId is null) return Guard.Forbidden("Only the Main Startup Owner can write pitches.");
         if (string.IsNullOrWhiteSpace(text) || text.Length > BusinessRules.PitchMax) return new Error(ErrorCodes.Validation, $"Pitch text is required (max {BusinessRules.PitchMax:N0} characters).");
-        var draft = draftId is int id ? await requests.GetDraftAsync(id, ct) : null;
+        var draft = draftId is int id ? await requests.GetDraftAsync(id, ct)
+            : sendKey is not null ? await requests.GetDraftByKeyAsync(actor.StartupId.Value, sendKey, ct) : null;
+        if (draftId.HasValue && draft is null) return Guard.NotFound("Pitch draft");
         if (draft is not null && draft.StartupId != actor.StartupId) return Guard.Forbidden();
         if (draft is null) { draft = new PitchDraft { StartupId = actor.StartupId.Value }; await requests.AddDraftAsync(draft, ct); }
+        if (sendKey is not null) draft.SendKey = sendKey;
         draft.InvestorId = investorId; draft.Text = text; draft.State = ModerationState.None; draft.ReasonCode = null;
-        await uow.SaveChangesAsync(ct);
+        try { await uow.SaveChangesAsync(ct); }
+        catch (PersistenceConflictException)
+        {
+            return new Error(ErrorCodes.Conflict, "This draft changed during submission. Reopen it before trying again.");
+        }
         return Result.Success(draft.Id, "Draft saved.");
     }
 
     public async Task<IReadOnlyList<DraftDto>> ListDraftsAsync(Actor actor, CancellationToken ct = default) =>
         !actor.IsFounder || actor.StartupId is null ? [] :
-        (await requests.ListDraftsAsync(actor.StartupId.Value, ct)).Select(d => new DraftDto(d.Id, d.InvestorId, d.Text, d.State, d.ReasonCode)).ToList();
+        (await requests.ListDraftsAsync(actor.StartupId.Value, ct)).Select(d => new DraftDto(d.Id, d.InvestorId, d.Text, d.State, d.ReasonCode, d.SendKey)).ToList();
 
     /// <summary>
     /// Founder pitch (master prompt §9): manual text → preflight → AI Model 1 (fail-closed) → recheck inside a
@@ -72,9 +82,10 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         if (string.IsNullOrWhiteSpace(request.IdempotencyKey)) return new Error(ErrorCodes.Validation, "Missing idempotency key.");
         // Idempotent replay (double click / retried POST): return the original request, never debit twice.
         var replayKey = $"pitch:{actor.StartupId}:{request.IdempotencyKey}";
+        if (replayKey.Length > 100) return new Error(ErrorCodes.Validation, "Invalid pitch reference.");
         if (await wallets.LedgerKeyExistsAsync(replayKey, ct)) return new Error(ErrorCodes.PendingRequestExists, "This pitch was already delivered.");
 
-        var draftResult = await SaveDraftAsync(actor, request.InvestorId, request.Text, request.DraftId, ct);
+        var draftResult = await SaveDraftCoreAsync(actor, request.InvestorId, request.Text, request.DraftId, request.IdempotencyKey, ct);
         if (draftResult.IsFailure) return draftResult;
         var draft = (await requests.GetDraftAsync(draftResult.Value, ct))!;
 

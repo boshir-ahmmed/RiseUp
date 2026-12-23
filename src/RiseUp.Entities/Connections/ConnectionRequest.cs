@@ -57,6 +57,7 @@ public class InvitationDailyCounter : BaseEntity, IConcurrencyAware
 
 public class PitchDraft : BaseEntity
 {
+    public string? SendKey { get; set; }
     public int StartupId { get; set; }
     public int? InvestorId { get; set; }
     public string Text { get; set; } = string.Empty;
