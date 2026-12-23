@@ -174,13 +174,15 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         var investor = await investors.GetByIdAsync(actor.InvestorId!.Value, ct);
         if (investor is null || !investor.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.NotVerified, "Only verified investors can send invitations.");
         if (investor.NoFeePledgeAcceptedAtUtc is null) return new Error(ErrorCodes.Validation, "Accept the investor no-fee pledge in settings before inviting founders.");
-        var startup = await startups.GetByIdAsync(startupId, ct);
+        await using var tx = await uow.BeginTransactionAsync(ct);
+        var startup = (await startups.GetManyAsync([startupId], ct)).SingleOrDefault();
         if (startup is null || !startup.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.StartupNotVerified, "Invitations can only be sent to verified startups.");
+        if (startup.PublicationStatus != PublicationStatus.Published)
+            return new Error(ErrorCodes.Validation, "The startup page is no longer published. No invitation was used.");
         if (note?.Length > 500) return new Error(ErrorCodes.Validation, "Notes are limited to 500 characters.");
         // FR-081: Receive Pitches has no effect on invitations. FR-087: blocked/duplicate attempts never consume allowance.
         if (await PairBlockersAsync(startup.Id, investor.Id, RequestType.Invitation, ct) is { } blocked) return blocked;
 
-        await using var tx = await uow.BeginTransactionAsync(ct);
         var now = clock.UtcNow;
         await requests.ExpirePairAsync(startup.Id, investor.Id, now, ct);
         var today = DhakaTime.ToDhakaDate(now);   // FR-082/083: Asia/Dhaka civil day, resets at 00:00, no carry-over

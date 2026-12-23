@@ -306,4 +306,23 @@ public class FunctionalReviewTests
         var matches = await h.Run<IMatchingFacade, MatchList>(x => x.RecommendInvestorsForStartupAsync(owner, 1));
         Assert.Equal(last, Assert.Single(matches.Items).Id);
     }
+
+    [Fact]
+    public async Task InvitationToHiddenStartupLeavesAllowanceUntouched()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var owner = await h.Founder();
+        var investor = await h.Imran();
+        await h.Db(async db =>
+        {
+            var startup = await db.Startups.SingleAsync(s => s.Id == owner.StartupId);
+            startup.PublicationStatus = PublicationStatus.Hidden;
+            return await db.SaveChangesAsync();
+        });
+        Task<int> Used() => h.Run<IConnectionRequestFacade, int>(f => f.InvitationsUsedTodayAsync(investor.InvestorId!.Value));
+        var before = await Used();
+        var result = await h.Run<IConnectionRequestFacade, Result<int>>(f => f.SendInvitationAsync(investor, owner.StartupId!.Value, null, "hidden"));
+        Assert.Equal(ErrorCodes.Validation, result.Error.Code);
+        Assert.Equal(before, await Used());
+    }
 }
