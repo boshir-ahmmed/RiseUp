@@ -265,4 +265,12 @@ public class FunctionalReviewTests
         h.Clock.Advance(TimeSpan.FromSeconds(10));
         Assert.DoesNotContain(await Feed(),p=>p.Id==id && p.IsPromoted);
     }
+
+    [Fact]
+    public void MissingTicketAndGoalDoNotEarnFundingPoints()
+    {
+        var startup=new MatchProfile(1,[],[],null,0,"","");
+        var investor=new MatchProfile(2,[],[],0,0,"","");
+        Assert.Equal(0,RuleBasedMatcher.Score(startup,investor).Score);
+    }
 }

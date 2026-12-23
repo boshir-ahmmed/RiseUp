@@ -26,7 +26,7 @@ public static class RuleBasedMatcher
         var investor = a.MinBdt.HasValue ? a : b;
         var (min, max) = (investor.MinBdt, investor.MaxBdt);
         var goal = a.MinBdt is null ? a.MaxBdt : b.MinBdt is null ? b.MaxBdt : null;
-        if (min is not null && max is not null && goal is not null && max >= goal * 0.1m && min <= goal)
+        if (min is >= 0 && max is > 0 && max >= min && goal is > 0 && max >= goal * 0.1m && min <= goal)
         { score += 20; reasons.Add($"Ticket range {Taka.Format(min.Value)}–{Taka.Format(max.Value)} fits a {Taka.Format(goal.Value)} raise"); }
         if (!string.IsNullOrEmpty(a.Location) && !string.IsNullOrEmpty(b.Location) &&
             (a.Location.Contains(b.Location, StringComparison.OrdinalIgnoreCase) || b.Location.Contains(a.Location, StringComparison.OrdinalIgnoreCase)))
