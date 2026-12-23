@@ -53,6 +53,13 @@ public sealed class StartupRepository(RiseUpDbContext db, RiseUp.Framework.Time.
         return (await query.Skip(q.Skip).Take(q.Take).ToListAsync(ct), total);
     }
 
+    public async Task<IReadOnlyList<Startup>> MatchCandidatesAsync(int viewerId, int afterId, int take, CancellationToken ct) =>
+        await Visible.AsNoTracking().Where(x => x.Id > afterId && !x.IsDeleted && !x.IsSuspended &&
+            x.VerificationStatus == VerificationStatus.Verified && x.VerifiedUntilUtc > clock.UtcNow &&
+            !Db.Connections.Any(c => c.InvestorId == viewerId && c.StartupId == x.Id) &&
+            !Db.Blocks.Any(b => b.InvestorId == viewerId && b.StartupId == x.Id))
+            .OrderBy(x => x.Id).Take(take).ToListAsync(ct);
+
     public async Task<IReadOnlyList<Startup>> ListActiveVerifiedAsync(int take, CancellationToken ct = default) =>
         await Visible.AsNoTracking().Where(s => (s.VerificationStatus == VerificationStatus.Verified && s.VerifiedUntilUtc > clock.UtcNow)).OrderBy(s => s.Id).Take(take).ToListAsync(ct);
     public async Task<IReadOnlyList<(Startup Startup, int RecentViews)>> ListTrendingAsync(DateTime sinceUtc, int take, CancellationToken ct)

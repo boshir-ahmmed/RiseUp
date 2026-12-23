@@ -11,7 +11,7 @@ namespace RiseUp.Facade.Discovery;
 /// may see are sent; IDs are internal, and no emails, phones, documents or chats are ever included (FR-059, NFR-23).
 /// AI output is validated against the permission-filtered candidate set and cannot authorise anything (FR-060).
 /// </summary>
-public sealed class MatchingFacade(IStartupRepository startups, IInvestorRepository investors, IConnectionRepository connections,
+public sealed class MatchingFacade(IStartupRepository startups, IInvestorRepository investors,
     IProfileRepository profiles, MatchRanker ranker, RiseUp.Framework.Time.IClock clock) : IMatchingFacade
 {
     private static string StageLabel(Entities.Common.FundingStage s) => s switch
@@ -34,11 +34,8 @@ public sealed class MatchingFacade(IStartupRepository startups, IInvestorReposit
         if (!actor.IsInvestor) return new MatchList("none", false, []);
         var me = await investors.GetByIdAsync(actor.InvestorId!.Value, ct);
         if (me is null || !me.IsActiveVerifiedAt(clock.UtcNow)) return new MatchList("none", false, []);
-        var excluded = (await connections.ListInvestorConnectionsAsync(me.Id, ct)).Select(c => c.StartupId).ToHashSet();
-        excluded.UnionWith(await connections.BlockedStartupsAsync(me.Id, ct));
-        var pool = (await startups.ListActiveVerifiedAsync(500, ct)).Where(s => !excluded.Contains(s.Id)).ToList();
-        var (scores, engine, fallback) = await ranker.RankAsync(ToProfile(me, includeRange: true), pool.Select(ToProfile).ToList(), ct);
-        var byId = pool.ToDictionary(s => s.Id);
+        var (scores, byId, engine, fallback) = await RankPagesAsync(ToProfile(me, includeRange: true), take,
+            (after, size) => startups.MatchCandidatesAsync(me.Id, after, size, ct), s => ToProfile(s), ct);
         return new MatchList(engine, fallback, scores.Where(s => byId.ContainsKey(s.CandidateId)).Take(take)
             .Select(s => { var x = byId[s.CandidateId]; return new MatchItem(x.Id, x.Name, $"{x.Industry} · {StageLabel(x.Stage)}", s.Score, s.Reasons, x.ColorIndex, x.LogoMediaId is int logo ? RiseUp.Framework.Constants.UrlRewrite.Media(logo) : null); }).ToList());
     }
@@ -49,12 +46,8 @@ public sealed class MatchingFacade(IStartupRepository startups, IInvestorReposit
         var me = await startups.GetByIdAsync(actor.StartupId.Value, ct);
         if (me is null) return new MatchList("none", false, []);
         var includeRange = me.IsActiveVerifiedAt(clock.UtcNow);   // FR-039: ranges visible to verified startups only
-        var connected = (await connections.ListStartupConnectionsAsync(me.Id, ct)).Select(c => c.InvestorId).ToHashSet();
-        connected.UnionWith(await connections.BlockedInvestorsAsync(me.Id, ct));
-        var pool = (await investors.ListActiveVerifiedAsync(500, ct)).Where(i => !connected.Contains(i.Id)).ToList();
-        var (scores, engine, fallback) = await ranker.RankAsync(ToProfile(me), pool.Select(i => ToProfile(i, includeRange)).ToList(), ct);
-        var byId = pool.ToDictionary(i => i.Id);
-        var ranked = scores.Where(s => byId.ContainsKey(s.CandidateId)).Take(take).ToList();
+        var (ranked, byId, engine, fallback) = await RankPagesAsync(ToProfile(me), take,
+            (after, size) => investors.MatchCandidatesAsync(me.Id, after, size, ct), i => ToProfile(i, includeRange), ct);
         var photos = await profiles.PhotoIdsForAccountsAsync(ranked.Select(s => byId[s.CandidateId].AccountId).ToList(), ct);
         return new MatchList(engine, fallback, ranked.Select(s =>
         {
@@ -62,5 +55,45 @@ public sealed class MatchingFacade(IStartupRepository startups, IInvestorReposit
             return new MatchItem(i.Id, i.DisplayName, i.PublicAffiliation, s.Score, s.Reasons, i.ColorIndex,
                 photos.TryGetValue(i.AccountId, out var photo) ? RiseUp.Framework.Constants.UrlRewrite.Media(photo) : null);
         }).ToList());
+    }
+
+    // Evaluate all eligible profiles in ID order, keeping only one page and the best matches.
+    private async Task<(List<MatchScore> Scores, Dictionary<int, T> Profiles, string Engine, bool Fallback)>
+        RankPagesAsync<T>(MatchProfile subject, int take, Func<int, int, Task<IReadOnlyList<T>>> fetch,
+            Func<T, MatchProfile> project, CancellationToken ct) where T : Entities.Common.BaseEntity
+    {
+        const int size = 500;
+        var best = new List<(T Profile, MatchScore Score, int Tie)>();
+        var after = 0;
+        var engine = "none";
+        var fallback = false;
+        // Stable within a day, so ties do not permanently favor the earliest accounts.
+        var tieBreaker = new Random(DateOnly.FromDateTime(clock.UtcNow).DayNumber ^ subject.Id);
+        while (take > 0)
+        {
+            var page = await fetch(after, size);
+            if (page.Count == 0) break;
+            var pool = page.Select(project).ToList();
+            IReadOnlyList<MatchScore> scores;
+            if (fallback) scores = RuleBasedMatcher.Rank(subject, pool);
+            else
+            {
+                (scores, engine, fallback) = await ranker.RankAsync(subject, pool, ct);
+                if (fallback && after > 0)
+                {
+                    // Re-score earlier pages too. Never mix the two scoring scales.
+                    best.Clear();
+                    after = 0;
+                    continue;
+                }
+            }
+            var byId = page.ToDictionary(x => x.Id);
+            foreach (var score in scores)
+                best.Add((byId[score.CandidateId], score, tieBreaker.Next()));
+            best = best.OrderByDescending(x => x.Score.Score).ThenBy(x => x.Tie).Take(take).ToList();
+            if (page.Count < size) break;
+            after = page[^1].Id;
+        }
+        return (best.Select(x => x.Score).ToList(), best.ToDictionary(x => x.Profile.Id, x => x.Profile), engine, fallback);
     }
 }

@@ -273,4 +273,37 @@ public class FunctionalReviewTests
         var investor=new MatchProfile(2,[],[],0,0,"","");
         Assert.Equal(0,RuleBasedMatcher.Score(startup,investor).Score);
     }
+
+    [Fact]
+    public async Task StrongInvestorAfterFirstFiveHundredIsRanked()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var owner = await h.Founder();
+        var last = await h.Db(async db =>
+        {
+            var startup = await db.Startups.SingleAsync(s => s.Id == owner.StartupId);
+            startup.Tagline = "Multimodal warehouse fulfillment";
+            var users = Enumerable.Range(0, 501).Select(i => new RiseUp.Entities.Identity.UserAccount
+            {
+                Email = $"match{i}@example.test", NormalizedEmail = $"MATCH{i}@EXAMPLE.TEST",
+                FullName = $"Investor {i}", PrimaryRole = PrimaryRole.Investor
+            }).ToList();
+            db.UserAccounts.AddRange(users);
+            await db.SaveChangesAsync();
+            var profiles = users.Select(u => new RiseUp.Entities.Investors.InvestorProfile
+            {
+                AccountId = u.Id, DisplayName = u.FullName,
+                VerificationStatus = VerificationStatus.Verified, VerifiedUntilUtc = h.Clock.UtcNow.AddDays(1)
+            }).ToList();
+            db.InvestorProfiles.AddRange(profiles);
+            await db.SaveChangesAsync();
+            var target = profiles.MaxBy(i => i.Id)!;
+            target.AnyIndustry = target.AnyStage = true;
+            target.Bio = startup.Tagline;
+            await db.SaveChangesAsync();
+            return target.Id;
+        });
+        var matches = await h.Run<IMatchingFacade, MatchList>(x => x.RecommendInvestorsForStartupAsync(owner, 1));
+        Assert.Equal(last, Assert.Single(matches.Items).Id);
+    }
 }
