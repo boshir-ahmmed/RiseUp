@@ -17,6 +17,8 @@ public class Promotion : BaseEntity, IConcurrencyAware
     public DateTime StartedAtUtc { get; set; }
     public DateTime LastTickUtc { get; set; }
     public string? PauseReason { get; set; }
+    public bool IsRunningAt(DateTime now) => Status == PromotionStatus.Active && LastTickUtc.AddSeconds(RemainingSeconds) > now;
+
     public long Impressions { get; set; }
     public long Clicks { get; set; }
     public long Engagements { get; set; }

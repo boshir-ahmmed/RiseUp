@@ -195,7 +195,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         var p = await posts.GetLiveAsync(postId, ct);
         if (p is null) return Guard.NotFound("Post");
         var promo = await promotions.GetOpenForPostAsync(p.Id, ct);
-        var item = (await MapAsync(actor, [p], promo?.Status == PromotionStatus.Active ? [p.Id] : [], ct)).SingleOrDefault();
+        var item = (await MapAsync(actor, [p], promo?.IsRunningAt(clock.UtcNow) == true ? [p.Id] : [], ct)).SingleOrDefault();
         if (item is null) return Guard.NotFound("Post");
         p.ViewCount++;
         await uow.SaveChangesAsync(ct);
@@ -238,7 +238,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         if (existing is null)
         {
             await posts.AddReactionAsync(new PostReaction { PostId = postId, ActorAccountId = actor.AccountId.Value }, ct);
-            if (await promotions.GetOpenForPostAsync(postId, ct) is { Status: PromotionStatus.Active } promo) promo.Engagements++;
+            if (await promotions.GetOpenForPostAsync(postId, ct) is { } promo && promo.IsRunningAt(clock.UtcNow)) promo.Engagements++;
         }
         else posts.RemoveReaction(existing);
         try { await uow.SaveChangesAsync(ct); }
@@ -263,7 +263,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         // Deliberately NO call to the content-safety model here (FR-107, acceptance test 25).
         var comment = new PostComment { PostId = postId, ParentCommentId = parentCommentId, Depth = depth, AuthorAccountId = actor.AccountId!.Value, AuthorName = await names.CurrentNameAsync(actor, ct), Body = body.Trim() };
         await posts.AddCommentAsync(comment, ct);
-        if (await promotions.GetOpenForPostAsync(postId, ct) is { Status: PromotionStatus.Active } promo) promo.Engagements++;
+        if (await promotions.GetOpenForPostAsync(postId, ct) is { } promo && promo.IsRunningAt(clock.UtcNow)) promo.Engagements++;
         await uow.SaveChangesAsync(ct);
         return Result.Success(comment.Id);
     }
@@ -284,7 +284,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         var p = await posts.GetLiveAsync(postId, ct);
         if (p is null) return Guard.NotFound("Post");
         p.ShareCount++;
-        if (await promotions.GetOpenForPostAsync(postId, ct) is { Status: PromotionStatus.Active } promo) promo.Clicks++;
+        if (await promotions.GetOpenForPostAsync(postId, ct) is { } promo && promo.IsRunningAt(clock.UtcNow)) promo.Clicks++;
         await uow.SaveChangesAsync(ct);
         return Result.Success<string>($"/posts/{p.Id}");
     }

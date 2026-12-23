@@ -247,4 +247,22 @@ public class FunctionalReviewTests
         var reply=comments.Single(c=>c.Id==child.Value);
         Assert.True(reply.ParentId==null || comments.Any(c=>c.Id==reply.ParentId),"Reply references a missing parent");
     }
+
+    [Fact]
+    public async Task ElapsedPromotionIsNotServedWhileWaitingForClockJob()
+    {
+        await using var h=await TestHost.CreateAsync();
+        var reader=await h.Investor();
+        var id=await h.Db(async db=>{
+            var promo=await db.Promotions.SingleAsync(p=>p.Status==PromotionStatus.Active);
+            promo.LastTickUtc=h.Clock.UtcNow;
+            promo.RemainingSeconds=5;
+            await db.SaveChangesAsync();
+            return promo.PostId;
+        });
+        Task<IReadOnlyList<FeedItemDto>> Feed()=>h.Run<IPostFacade,IReadOnlyList<FeedItemDto>>(f=>f.GetFeedAsync(reader,"foryou",null,10));
+        Assert.Contains(await Feed(),p=>p.Id==id && p.IsPromoted);
+        h.Clock.Advance(TimeSpan.FromSeconds(10));
+        Assert.DoesNotContain(await Feed(),p=>p.Id==id && p.IsPromoted);
+    }
 }

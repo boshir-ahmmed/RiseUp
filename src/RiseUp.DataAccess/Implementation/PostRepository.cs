@@ -35,7 +35,7 @@ public sealed class PostRepository(RiseUpDbContext db, RiseUp.Framework.Time.ICl
     {
         var live = Live.AsNoTracking().Where(p => category == null || p.Category == category);
         var ordered = prioritizePromotions
-            ? live.OrderByDescending(p => Db.Promotions.Any(c => c.PostId == p.Id && c.Status == PromotionStatus.Active)).ThenByDescending(p => p.PublishedAtUtc)
+            ? live.OrderByDescending(p => Db.Promotions.Any(c => c.PostId == p.Id && c.Status == PromotionStatus.Active && c.LastTickUtc.AddSeconds(c.RemainingSeconds) > clock.UtcNow)).ThenByDescending(p => p.PublishedAtUtc)
             : live.OrderByDescending(p => p.PublishedAtUtc);
         return await ordered.ThenBy(p => p.Id).Take(take).ToListAsync(ct);
     }
