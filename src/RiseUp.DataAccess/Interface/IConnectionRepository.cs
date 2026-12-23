@@ -17,6 +17,7 @@ public interface IConnectionRepository : IRepository<ConnectionRequest>
 {
     Task<PitchActivity> GetPitchActivityAsync(int investorId, DateTime since, DateTime now, CancellationToken ct);
     Task<ConnectionRequest?> GetLatestForPairAsync(int startupId, int investorId, CancellationToken ct);
+    Task ExpirePairAsync(int startupId, int investorId, DateTime now, CancellationToken ct);
     Task<ConnectionRequest?> GetPendingForPairAsync(int startupId, int investorId, CancellationToken ct = default);
     Task<ConnectionRequest?> GetActiveCooldownAsync(int startupId, int investorId, RequestType type, DateTime nowUtc, CancellationToken ct = default);
     Task<IReadOnlyList<ConnectionRequest>> ListForStartupAsync(int startupId, CancellationToken ct = default);

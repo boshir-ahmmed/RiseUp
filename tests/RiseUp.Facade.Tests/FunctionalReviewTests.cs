@@ -103,4 +103,18 @@ public class FunctionalReviewTests
         var reply=await h.Run<IPitchRoomFacade,Result>(r=>r.AnswerAsync(founder,q.Id,"Late reply"));
         Assert.Equal(ErrorCodes.NotPending,reply.Error.Code);
     }
+
+    [Fact]
+    public async Task ExpiredPitchDoesNotBlockResendBetweenJobRuns()
+    {
+        await using var h=await TestHost.CreateAsync();
+        var founder=await h.Founder();
+        var investor=await h.Imran();
+        Task<Result<int>> Send()=>h.Run<IConnectionRequestFacade,Result<int>>(s=>s.SendPitchAsync(founder,new(investor.InvestorId!.Value,"Nodi Freight connects SME shippers with vetted carriers across 38 districts.",Guid.NewGuid().ToString("N"))));
+        var first=await Send();
+        Assert.True(first.IsSuccess,first.Error.Message);
+        h.Clock.UtcNow=await h.Db(db=>db.ConnectionRequests.Where(p=>p.Id==first.Value).Select(p=>p.ExpiresAtUtc).SingleAsync());
+        var retry=await Send();
+        Assert.True(retry.IsSuccess,retry.Error.Message);
+    }
 }

@@ -118,6 +118,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         investor = (await investors.GetManyAsync([request.InvestorId], ct)).SingleOrDefault();
         if (await PitchEligibilityAsync(startup, investor, ct) is { } recheck) { draft.State = ModerationState.None; await uow.SaveChangesAsync(ct); await tx.CommitAsync(ct); return recheck; }
 
+        await requests.ExpirePairAsync(startup.Id, request.InvestorId, clock.UtcNow, ct);
         var wallet = (await wallets.GetByStartupAsync(startup.Id, ct))!;
         var bucket = wallet.WelcomeBalance > 0 ? TokenBucket.Welcome : TokenBucket.Purchased;   // FR-125
         if (bucket == TokenBucket.Welcome) wallet.WelcomeBalance--; else wallet.PurchasedBalance--;
@@ -170,6 +171,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
 
         await using var tx = await uow.BeginTransactionAsync(ct);
         var now = clock.UtcNow;
+        await requests.ExpirePairAsync(startup.Id, investor.Id, now, ct);
         var today = DhakaTime.ToDhakaDate(now);   // FR-082/083: Asia/Dhaka civil day, resets at 00:00, no carry-over
         var counter = await requests.GetCounterAsync(investor.Id, today, ct);
         if (counter is null) { counter = new InvitationDailyCounter { InvestorId = investor.Id, DhakaDate = today }; await requests.AddCounterAsync(counter, ct); }
