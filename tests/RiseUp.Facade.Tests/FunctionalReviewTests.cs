@@ -51,4 +51,21 @@ public class FunctionalReviewTests
         h.Clock.Advance(TimeSpan.FromMinutes(1));
         Assert.NotEmpty((await Due()).Except(first));
     }
+
+    [Fact]
+    public async Task OpenReportStaysInModeratorQueueAfterNewerResolvedCases()
+    {
+        await using var h=await TestHost.CreateAsync();
+        var mod=await h.Admin("moderator");
+        var author=await h.Investor();
+        var first=await h.Run<IModerationFacade,Result<int>>(m=>m.ReportAsync(author,ReportKind.Post,"post:1","Please review this post"));
+        Assert.True(first.IsSuccess);
+        h.Clock.Advance(TimeSpan.FromMinutes(2));
+        await h.Db(async db=>{
+            for(var i=0;i<200;i++) db.Reports.Add(new(){ReporterAccountId=author.AccountId!.Value,Kind=ReportKind.Post,TargetReference=$"post:{i+2}",Reason="Sample",Status=ReportStatus.Dismissed,ResolutionNote="Done"});
+            return await db.SaveChangesAsync();
+        });
+        var list=await h.Run<IModerationFacade,IReadOnlyList<ReportDto>>(m=>m.ListReportsAsync(mod));
+        Assert.True(list.Any(r=>r.Id==first.Value && r.Status==ReportStatus.Open),"An unresolved case is missing from the moderation queue");
+    }
 }

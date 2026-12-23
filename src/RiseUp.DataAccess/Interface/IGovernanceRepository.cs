@@ -17,7 +17,8 @@ public interface IGovernanceRepository
 {
     Task AddReportAsync(UserReport report, CancellationToken ct = default);
     Task<UserReport?> GetReportAsync(int id, CancellationToken ct = default);
-    Task<IReadOnlyList<UserReport>> ListReportsAsync(ReportStatus? status, CancellationToken ct = default);
+    Task<IReadOnlyList<UserReport>> ListReportsAsync(ReportStatus? status, CancellationToken ct = default, int skip = 0);
+    Task<int> CountOpenReportsAsync(CancellationToken ct);
     Task AddAuditAsync(AdminActionAudit audit, CancellationToken ct = default);
     Task<IReadOnlyList<AdminActionAudit>> ListAuditAsync(int take, CancellationToken ct = default);
     Task AddNotificationAsync(Notification notification, CancellationToken ct = default);

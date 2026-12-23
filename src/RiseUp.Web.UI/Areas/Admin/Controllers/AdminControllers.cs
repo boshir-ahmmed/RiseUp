@@ -22,7 +22,7 @@ public sealed class OverviewController(IVerificationFacade verification, IModera
         Actor.AdminRole,
         (await verification.ListQueueAsync(Actor, ct)).Count(a => a.Status == VerificationStatus.Pending),
         (await verification.ListTransfersAsync(Actor, ct)).Count(t => t.Status is TransferStatus.AwaitingIncomingConsent or TransferStatus.AwaitingReview),
-        (await moderation.ListReportsAsync(Actor, ct)).Count(r => r.Status == ReportStatus.Open),
+        await moderation.CountOpenReportsAsync(Actor, ct),
         await payments.CountReviewOrdersAsync(Actor, ct),
         (await moderation.ListAuditAsync(Actor, ct)).Count));
 }
@@ -82,7 +82,13 @@ public sealed class ProfileChangesController(IProfileFacade profiles) : AppContr
 public sealed class ReportsController(IModerationFacade moderation, IStartupFacade startups) : AppController
 {
     [HttpGet("/admin/reports")]
-    public async Task<IActionResult> Index(CancellationToken ct) => View(await moderation.ListReportsAsync(Actor, ct));
+    public async Task<IActionResult> Index(CancellationToken ct, int page = 1, bool history = false)
+    {
+        page = Math.Clamp(page, 1, int.MaxValue / 50);
+        ViewData["Page"] = page;
+        ViewData["History"] = history;
+        return View(await moderation.ListReportsAsync(Actor, ct, page, history));
+    }
 
     [HttpPost("/admin/reports/{id:int}/inspect")]
     public async Task<IActionResult> Inspect(int id, string reason, CancellationToken ct)
