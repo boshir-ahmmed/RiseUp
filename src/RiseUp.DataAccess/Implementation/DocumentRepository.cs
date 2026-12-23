@@ -15,12 +15,14 @@ using RiseUp.Entities.Wallets;
 
 namespace RiseUp.DataAccess.Repositories;
 
-public sealed class DocumentRepository(RiseUpDbContext db) : Repository<PrivateDocument>(db), IDocumentRepository
+public sealed class DocumentRepository(RiseUpDbContext db, RiseUp.Framework.Time.IClock clock) : Repository<PrivateDocument>(db), IDocumentRepository
 {
     public async Task<IReadOnlyList<PrivateDocument>> ListForStartupAsync(int startupId, CancellationToken ct = default) =>
         await Set.Where(d => d.StartupId == startupId).OrderBy(d => d.Id).ToListAsync(ct);
     public async Task<IReadOnlyList<PrivateDocument>> ListPendingScanAsync(int take, CancellationToken ct = default) =>
-        await Set.Where(d => d.ScanStatus == ScanStatus.Pending).OrderBy(d => d.Id).Take(take).ToListAsync(ct);
+        await Set.Where(d => d.ScanStatus == ScanStatus.Pending &&
+            (d.UpdatedAtUtc == null || d.UpdatedAtUtc <= clock.UtcNow.AddMinutes(-5)))
+            .OrderBy(d => d.UpdatedAtUtc ?? d.CreatedAtUtc).ThenBy(d => d.Id).Take(take).ToListAsync(ct);
     public Task<DocumentAccessGrant?> GetActiveGrantAsync(int documentId, int investorId, CancellationToken ct = default) =>
         Db.DocumentAccessGrants.FirstOrDefaultAsync(g => g.DocumentId == documentId && g.InvestorId == investorId && g.RevokedAtUtc == null, ct);
     public async Task<IReadOnlyList<DocumentAccessGrant>> ListActiveGrantsForStartupAsync(int startupId, CancellationToken ct) =>

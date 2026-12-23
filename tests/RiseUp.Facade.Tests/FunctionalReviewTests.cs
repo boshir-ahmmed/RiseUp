@@ -68,4 +68,23 @@ public class FunctionalReviewTests
         var list=await h.Run<IModerationFacade,IReadOnlyList<ReportDto>>(m=>m.ListReportsAsync(mod));
         Assert.True(list.Any(r=>r.Id==first.Value && r.Status==ReportStatus.Open),"An unresolved case is missing from the moderation queue");
     }
+
+    [Fact]
+    public async Task MissingFilesDoNotStallScanningOfAvailableDocuments()
+    {
+        await using var h=await TestHost.CreateAsync();
+        var founder=await h.Founder();
+        var upload=await h.UploadAsync("%PDF-1.4\n%%EOF"u8.ToArray(),"available.pdf","application/pdf");
+        await h.Db(async db=>{
+            for(var i=0;i<50;i++) db.PrivateDocuments.Add(new(){StartupId=founder.StartupId!.Value,Kind=DocumentKind.Supporting,FileName=$"missing-{i}.pdf",SizeBytes=20,StorageKey=Guid.NewGuid().ToString("N"),ScanStatus=ScanStatus.Pending});
+            await db.SaveChangesAsync();
+            db.PrivateDocuments.Add(new(){StartupId=founder.StartupId!.Value,Kind=DocumentKind.Supporting,FileName=upload.FileName,SizeBytes=upload.SizeBytes,StorageKey=upload.StorageKey,ScanStatus=ScanStatus.Pending});
+            return await db.SaveChangesAsync();
+        });
+        for(var n=0;n<3;n++){
+            await h.Run<IDocumentFacade,int>(d=>d.ProcessScanQueueAsync());
+            h.Clock.Advance(TimeSpan.FromMinutes(1));
+        }
+        Assert.Equal(ScanStatus.Clean,await h.Db(db=>db.PrivateDocuments.Where(d=>d.StorageKey==upload.StorageKey).Select(d=>d.ScanStatus).SingleAsync()));
+    }
 }

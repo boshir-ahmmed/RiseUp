@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using RiseUp.Entities.Abstractions;
 using RiseUp.Entities.Common;
 using RiseUp.Entities.Startups;
@@ -9,7 +10,7 @@ using RiseUp.Framework.Time;
 namespace RiseUp.Facade.ConfidentialDocuments;
 
 public sealed class DocumentFacade(IDocumentRepository documents, IStartupRepository startups, IInvestorRepository investors, IUnitOfWork uow, IClock clock, ActivityRecorder activity,
-    IFileStorage storage, IMalwareScanner scanner, IPdfWatermarker watermarker) : IDocumentFacade
+    IFileStorage storage, IMalwareScanner scanner, IPdfWatermarker watermarker, ILogger<DocumentFacade> logger) : IDocumentFacade
 {
     private async Task<bool> IsOwnerAsync(Actor actor, int startupId, CancellationToken ct) =>
         actor.IsFounder && actor.StartupId == startupId &&
@@ -84,17 +85,24 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
     public async Task<int> ProcessScanQueueAsync(CancellationToken ct = default)
     {
         var processed = 0;
+        var deferred = 0;
         foreach (var d in await documents.ListPendingScanAsync(50, ct))
         {
             await using var stream = await storage.OpenAsync(d.StorageKey, ct);
-            if (stream is null) continue;
-            var verdict = await scanner.ScanAsync(stream, ct);
-            if (verdict == ScanVerdict.Unavailable) continue;   // stay quarantined
+            var verdict = stream is null ? ScanVerdict.Unavailable : await scanner.ScanAsync(stream, ct);
+            if (verdict == ScanVerdict.Unavailable)
+            {
+                // Retry later without releasing quarantine or monopolizing the next batch.
+                d.UpdatedAtUtc = clock.UtcNow;
+                deferred++;
+                logger.LogWarning("Document {Id} scan deferred. Missing file: {Missing}", d.Id, stream is null);
+                continue;
+            }
             d.ScanStatus = verdict == ScanVerdict.Clean ? ScanStatus.Clean : ScanStatus.Infected;
             if (verdict == ScanVerdict.Infected) await storage.DeleteAsync(d.StorageKey, ct);
             processed++;
         }
-        if (processed > 0) await uow.SaveChangesAsync(ct);
+        if (processed + deferred > 0) await uow.SaveChangesAsync(ct);
         return processed;
     }
 
