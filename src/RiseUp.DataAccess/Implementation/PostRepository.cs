@@ -55,7 +55,11 @@ public sealed class PostRepository(RiseUpDbContext db, RiseUp.Framework.Time.ICl
         (await Db.PostReactions.Where(r => r.ActorAccountId == accountId && postIds.Contains(r.PostId)).Select(r => r.PostId).ToListAsync(ct)).ToHashSet();
     public async Task<IReadOnlyList<PostComment>> ListCommentsAsync(int postId, int? before, bool preview, CancellationToken ct)
     {
-        var all = Db.PostComments.AsNoTracking().Where(c => c.PostId == postId && c.DeletedAtUtc == null);
+        var thread = Db.PostComments.AsNoTracking().Where(c => c.PostId == postId);
+        // Three levels. Keep deleted ancestors only while a live descendant needs them.
+        var all = preview ? thread.Where(c => c.DeletedAtUtc == null) :
+            thread.Where(c => c.DeletedAtUtc == null || thread.Any(child => child.ParentCommentId == c.Id &&
+                (child.DeletedAtUtc == null || thread.Any(reply => reply.ParentCommentId == child.Id && reply.DeletedAtUtc == null))));
         var roots = all.Where(c => c.ParentCommentId == null && (before == null || c.Id < before))
             .OrderByDescending(c => c.Id);
         if (preview) return await roots.Take(2).OrderBy(c => c.Id).ToListAsync(ct);

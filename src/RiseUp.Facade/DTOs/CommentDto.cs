@@ -13,4 +13,4 @@ using RiseUp.Framework.Time;
 
 namespace RiseUp.Facade.Posts;
 
-public sealed record CommentDto(int Id, int? ParentId, int Depth, string AuthorName, string Body, DateTime AtUtc, bool IsMine, string? AuthorPhotoUrl = null);
+public sealed record CommentDto(int Id, int? ParentId, int Depth, string AuthorName, string Body, DateTime AtUtc, bool IsMine, string? AuthorPhotoUrl = null, bool Deleted = false);

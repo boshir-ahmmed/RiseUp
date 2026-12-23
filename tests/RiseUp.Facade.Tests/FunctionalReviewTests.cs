@@ -229,4 +229,22 @@ public class FunctionalReviewTests
         var detail=await h.Run<IPostFacade,Result<PostDetailDto>>(p=>p.GetDetailAsync(reader,id));
         Assert.True(detail.Value!.Comments.Any(c=>c.Id==added.Value),"New comment is missing from post");
     }
+
+    [Fact]
+    public async Task RemovingParentKeepsReplyReachableFromThreadRoot()
+    {
+        await using var h=await TestHost.CreateAsync();
+        var a=await h.Investor();
+        var b=await h.Imran();
+        var id=await h.Db(db=>db.Posts.Select(p=>p.Id).FirstAsync());
+        var parent=await h.Run<IPostFacade,Result<int>>(p=>p.CommentAsync(a,id,null,"Parent"));
+        Assert.True(parent.IsSuccess);
+        var child=await h.Run<IPostFacade,Result<int>>(p=>p.CommentAsync(b,id,parent.Value,"Reply"));
+        Assert.True(child.IsSuccess);
+        Assert.True((await h.Run<IPostFacade,Result>(p=>p.DeleteCommentAsync(a,parent.Value))).IsSuccess);
+        var detail=await h.Run<IPostFacade,Result<PostDetailDto>>(p=>p.GetDetailAsync(b,id));
+        var comments=detail.Value!.Comments;
+        var reply=comments.Single(c=>c.Id==child.Value);
+        Assert.True(reply.ParentId==null || comments.Any(c=>c.Id==reply.ParentId),"Reply references a missing parent");
+    }
 }

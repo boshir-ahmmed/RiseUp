@@ -205,8 +205,10 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
     private async Task<IReadOnlyList<CommentDto>> CommentsAsync(Actor actor, int postId, int? before, bool preview, CancellationToken ct)
     {
         var list = await posts.ListCommentsAsync(postId, before, preview, ct);
-        var photos = await profiles.PhotoIdsForAccountsAsync(list.Select(c => c.AuthorAccountId).Distinct().ToList(), ct);
-        return list.Select(c => new CommentDto(c.Id, c.ParentCommentId, c.Depth, c.AuthorName, c.Body, c.CreatedAtUtc, c.AuthorAccountId == actor.AccountId,
+        var photos = await profiles.PhotoIdsForAccountsAsync(list.Where(c => c.DeletedAtUtc == null).Select(c => c.AuthorAccountId).Distinct().ToList(), ct);
+        return list.Select(c => c.DeletedAtUtc.HasValue
+            ? new CommentDto(c.Id, c.ParentCommentId, c.Depth, "", "", c.CreatedAtUtc, false, Deleted: true)
+            : new CommentDto(c.Id, c.ParentCommentId, c.Depth, c.AuthorName, c.Body, c.CreatedAtUtc, c.AuthorAccountId == actor.AccountId,
             photos.TryGetValue(c.AuthorAccountId, out var ph) ? UrlRewrite.Media(ph) : null)).ToList();
     }
 
@@ -254,7 +256,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         if (parentCommentId is int pid)
         {
             var parent = await posts.GetCommentAsync(pid, ct);
-            if (parent is null || parent.PostId != postId) return Guard.NotFound("Comment");
+            if (parent is null || parent.DeletedAtUtc != null || parent.PostId != postId) return Guard.NotFound("Comment");
             if (parent.Depth >= BusinessRules.MaxCommentDepth) return new Error(ErrorCodes.Validation, "Replies are limited to three levels.");
             depth = parent.Depth + 1;
         }

@@ -12,6 +12,9 @@
         foreach (var c in byParent[parent])
         {
             <div class="cmt">
+                @if (c.Deleted) { <span class="small muted">Comment removed</span> }
+                else
+                {
                 <div class="small row" style="gap:8px;flex-wrap:nowrap"><partial name="_Avatar" model="(c.AuthorName, c.AuthorPhotoUrl, c.AuthorName.Length, 28)" /><span><strong>@c.AuthorName</strong> <span class="muted">· @Ui.Ago(c.AtUtc)</span></span></div>
                 <div class="small"><partial name="_ReadMore" model="(c.Body, 180)" /></div>
                 <div class="row small" style="gap:6px">
@@ -22,6 +25,7 @@
                     @if (c.IsMine) { <form method="post" action="/comments/@c.Id/delete" class="inline" asp-antiforgery="true"><button class="linkbtn tiny">Delete</button></form> }
                     @if (User.Identity!.IsAuthenticated && !c.IsMine) { <form method="post" action="/reports" class="inline" asp-antiforgery="true"><input type="hidden" name="kind" value="@ReportKind.Comment" /><input type="hidden" name="target" value="comment:@c.Id" /><input type="hidden" name="reason" value="Reported from post page" /><button class="linkbtn tiny">Report</button></form> }
                 </div>
+                }
                 @{ await RenderComments(byParent, c.Id, canInteract); }
             </div>
         }
