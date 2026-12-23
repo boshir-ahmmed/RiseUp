@@ -177,4 +177,23 @@ public class FunctionalReviewTests
         await h.Run<INotificationFacade,bool>(async n=>{await n.MarkAlertsReadAsync(recipient,visible.Select(x=>x.Id).ToArray()); return true;});
         Assert.False(await h.Db(db=>db.Notifications.Where(n=>n.Id==oldest).Select(n=>n.IsRead).SingleAsync()));
     }
+
+    [Fact]
+    public async Task ExpiredMeetingIsClosedAndConfirmedMeetingCancellationNotifies()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var owner = await h.Founder();
+        var investor = await h.Investor();
+        var room = await h.Db(db => db.Conversations.SingleAsync(c => c.StartupId == owner.StartupId && c.InvestorId == investor.InvestorId));
+        var start = h.Clock.UtcNow.AddDays(1);
+        Task<Result<int>> Propose() => h.Run<IMeetingFacade, Result<int>>(x => x.ProposeAsync(owner, room.Id, [start], null));
+        var confirmed = await Propose();
+        Assert.True((await h.Run<IMeetingFacade, Result>(x => x.AcceptAsync(investor, confirmed.Value, start))).IsSuccess);
+        Assert.True((await h.Run<IMeetingFacade, Result>(x => x.CancelAsync(owner, confirmed.Value))).IsSuccess);
+        Assert.True(await h.Db(db => db.Notifications.AnyAsync(n => n.RecipientAccountId == investor.AccountId && n.Text.Contains("cancelled the confirmed meeting"))));
+        var other = await Propose();
+        h.Clock.UtcNow = start;
+        var list = await h.Run<IMeetingFacade, IReadOnlyList<MeetingDto>>(x => x.ListAsync(owner, room.Id));
+        Assert.Contains(list, m => m.Id == other.Value && m.Expired && !m.CanCancel && !m.CanAccept);
+    }
 }
