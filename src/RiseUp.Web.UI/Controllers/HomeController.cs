@@ -16,7 +16,7 @@ public sealed class HomeController(IPostFacade posts, IStartupFacade startups, I
 {
     /// <summary>Instagram-style feed homepage.</summary>
     [HttpGet("/")]
-    public async Task<IActionResult> Index(string tab = "foryou", PostCategory? category = null, int take = 10, CancellationToken ct = default)
+    public async Task<IActionResult> Index(string tab = "foryou", PostCategory? category = null, int take = 10, int page = 1, CancellationToken ct = default)
     {
         var actor = Actor;
         if (tab == "reels") return Redirect("/reels");
@@ -24,7 +24,13 @@ public sealed class HomeController(IPostFacade posts, IStartupFacade startups, I
         if (tab is not ("foryou" or "latest" or "saved" or "pitches")) tab = "foryou";
         take = Math.Clamp(take, 1, 50);
         var mixed = tab == "foryou" && category is null;
-        var feed = tab == "pitches" ? [] : await posts.GetFeedAsync(actor, tab, category, take, ct);
+        page = Math.Clamp(page, 1, int.MaxValue / 50);
+        var feed = tab == "pitches" ? [] : tab == "saved"
+            ? await posts.SavedPageAsync(actor, category, page, 51, ct)
+            : await posts.GetFeedAsync(actor, tab, category, take, ct);
+        ViewData["SavedPage"] = page;
+        ViewData["MoreSaved"] = feed.Count > 50;
+        if (feed.Count > 50) feed = feed.Take(50).ToList();
         MatchList? matches = null;
         if (mixed && actor.IsFounder) matches = await matching.RecommendInvestorsForStartupAsync(actor, 3, ct);
         if (mixed && actor.IsInvestor) matches = await matching.RecommendStartupsForInvestorAsync(actor, 3, ct);

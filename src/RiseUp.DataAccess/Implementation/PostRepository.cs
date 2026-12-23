@@ -22,6 +22,13 @@ public sealed class PostRepository(RiseUpDbContext db, RiseUp.Framework.Time.ICl
          Db.InvestorProfiles.Any(i => i.Id == p.InvestorId && !i.IsDeleted && !i.IsSuspended &&
              i.VerificationStatus == VerificationStatus.Verified && i.VerifiedUntilUtc > clock.UtcNow)));
 
+    public async Task<IReadOnlyList<StartupPost>> ListSavedAsync(int accountId, PostCategory? category, int skip, int take, CancellationToken ct) =>
+        await (from bookmark in Db.SavedPosts
+               join post in Live.AsNoTracking() on bookmark.PostId equals post.Id
+               where bookmark.AccountId == accountId && (category == null || post.Category == category)
+               orderby bookmark.Id descending
+               select post).Skip(skip).Take(take).ToListAsync(ct);
+
     public Task<StartupPost?> GetLiveAsync(int id, CancellationToken ct) => Live.FirstOrDefaultAsync(p => p.Id == id, ct);
 
     public async Task<IReadOnlyList<StartupPost>> ListLiveAsync(PostCategory? category, int take, bool prioritizePromotions, CancellationToken ct = default)

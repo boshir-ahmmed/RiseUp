@@ -196,4 +196,20 @@ public class FunctionalReviewTests
         var list = await h.Run<IMeetingFacade, IReadOnlyList<MeetingDto>>(x => x.ListAsync(owner, room.Id));
         Assert.Contains(list, m => m.Id == other.Value && m.Expired && !m.CanCancel && !m.CanAccept);
     }
+
+    [Fact]
+    public async Task SavedPostRemainsAvailableAfterMorePosts()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var reader = await h.Investor();
+        var post = await h.Db(db => db.Posts.FirstAsync(p => p.LiveTitle != null && !p.IsHidden && p.StartupId != null));
+        Assert.True((await h.Run<IPostFacade, Result<bool>>(p => p.ToggleSaveAsync(reader, post.Id))).Value);
+        Task<IReadOnlyList<FeedItemDto>> Saved() => h.Run<IPostFacade, IReadOnlyList<FeedItemDto>>(p => p.GetFeedAsync(reader,"saved",null,20));
+        Assert.Contains(await Saved(), p => p.Id == post.Id);
+        await h.Db(async db => {
+            for (var i=0; i<201; i++) db.Posts.Add(new() { StartupId=post.StartupId, LiveTitle=$"Update {i}", LiveBody="New post", Category=post.Category, PublishedAtUtc=h.Clock.UtcNow.AddMinutes(1) });
+            return await db.SaveChangesAsync();
+        });
+        Assert.Contains(await Saved(), p => p.Id == post.Id);
+    }
 }

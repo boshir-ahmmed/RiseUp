@@ -69,7 +69,13 @@
                 @if (Model.Spotlight.FirstOrDefault() is { } pitch) { <partial name="_Spotlight" model="pitch" /> }
                 <partial name="_FeedMatches" model="Model" />
             }
-            @if (Model.Posts.Count >= Model.Take && Model.Take < 50)
+            @if (Model.Tab == "saved")
+            {
+                var current = (int)ViewData["SavedPage"]!;
+                if (current > 1) { <a href="/?tab=saved&amp;page=@(current - 1)@catQ">Newer bookmarks</a> }
+                if (ViewData["MoreSaved"] is true) { <a href="/?tab=saved&amp;page=@(current + 1)@catQ">Older bookmarks</a> }
+            }
+            else if (Model.Posts.Count >= Model.Take && Model.Take < 50)
             {
                 <a class="btn btn-outline feed-more" href="/?tab=@Model.Tab&amp;take=@(Math.Min(50, Model.Take + 10))@catQ">Load more posts</a>
             }

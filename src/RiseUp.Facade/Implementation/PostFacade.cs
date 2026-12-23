@@ -150,17 +150,19 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         return result;
     }
 
+    public async Task<IReadOnlyList<FeedItemDto>> SavedPageAsync(Actor actor, PostCategory? category, int page, int take, CancellationToken ct)
+    {
+        if (actor.AccountId is not int id || !(actor.IsFounder || actor.IsInvestor)) return [];
+        var rows = await posts.ListSavedAsync(id, category, (Math.Clamp(page, 1, int.MaxValue / 50) - 1) * 50, Math.Clamp(take, 1, 51), ct);
+        return await MapAsync(actor, rows, [], ct);
+    }
+
     /// <summary>"For you": promoted first (always labelled), then engagement with recency decay, plus investor relevance.</summary>
     public async Task<IReadOnlyList<FeedItemDto>> GetFeedAsync(Actor actor, string tab, PostCategory? category, int take, CancellationToken ct = default)
     {
         take = Math.Clamp(take, 1, 50);
-        var live = await posts.ListLiveAsync(category, 200, tab is not ("latest" or "saved"), ct);
-        if (tab == "saved")
-        {
-            if (actor.AccountId is not int me2) return [];
-            var mineSaved = await saved.SavedPostIdsAsync(me2, ct);
-            return (await MapAsync(actor, live.Where(p => mineSaved.Contains(p.Id)).ToList(), [], ct)).OrderByDescending(i => i.PublishedAtUtc).Take(take).ToList();
-        }
+        if (tab == "saved") return await SavedPageAsync(actor, category, 1, take, ct);
+        var live = await posts.ListLiveAsync(category, 200, tab != "latest", ct);
         var activePromos = await promotions.ActiveIdsByPostAsync(live.Select(p => p.Id).ToList(), ct);
         var items = await MapAsync(actor, live, activePromos.Keys.ToHashSet(), ct);
         var usedFallback = false;
