@@ -4,6 +4,7 @@
     ViewData["Title"] = p.Title;
     ViewData["CanInteract"] = Model.CanInteract;
     var byParent = Model.Comments.ToLookup(c => c.ParentId);
+    var roots = byParent[null].ToList();
 }
 @functions {
     async Task RenderComments(ILookup<int?, CommentDto> byParent, int? parent, bool canInteract)
@@ -41,7 +42,9 @@
                 <div class="tiny muted">@Model.Views.ToString("N0") views · @p.Shares shares</div>
                 <h4 class="mt24">Comments (@p.Comments)</h4>
                 @if (Model.Comments.Count == 0) { <p class="small muted">No comments yet.</p> }
+                @if (ViewData["OlderComments"] is true) { <a href="/posts/@p.Id">Latest comments</a> }
                 @{ await RenderComments(byParent, null, Model.CanInteract); }
+                @if (roots.Count == 50) { <a href="?before=@roots.Last().Id">Older comments</a> }
             </div>
             <div class="ig-actions" style="border-top:1px solid var(--border)">
                 <button class="ig-ic @(p.LikedByMe ? "on" : "")" type="button" data-like="@p.Id" data-can="@(Model.CanInteract ? "1" : "0")" aria-pressed="@(p.LikedByMe ? "true" : "false")" aria-label="Like"><svg width="25" height="25" viewBox="0 0 24 24" fill="@(p.LikedByMe ? "#E0245E" : "none")" stroke="@(p.LikedByMe ? "#E0245E" : "currentColor")" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s-7.4-4.5-9.4-9C1.1 8.1 3.2 4.5 6.8 4.5c2.1 0 3.5 1.1 4.2 2.3.7-1.2 2.1-2.3 4.2-2.3 3.6 0 5.7 3.6 4.2 7-2 4.5-7.4 9-7.4 9z"/></svg></button>

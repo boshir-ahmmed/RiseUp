@@ -212,4 +212,21 @@ public class FunctionalReviewTests
         });
         Assert.Contains(await Saved(), p => p.Id == post.Id);
     }
+
+    [Fact]
+    public async Task NewCommentCanBeReadOnBusyPost()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var reader = await h.Investor();
+        var id=await h.Db(db=>db.Posts.Select(p=>p.Id).FirstAsync());
+        await h.Db(async db=>{
+            for(var i=0;i<500;i++) db.PostComments.Add(new(){PostId=id,Depth=1,AuthorAccountId=reader.AccountId!.Value,AuthorName="Tester",Body=$"Comment {i}"});
+            return await db.SaveChangesAsync();
+        });
+        h.Clock.Advance(TimeSpan.FromMinutes(1));
+        var added=await h.Run<IPostFacade,Result<int>>(p=>p.CommentAsync(reader,id,null,"New comment"));
+        Assert.True(added.IsSuccess);
+        var detail=await h.Run<IPostFacade,Result<PostDetailDto>>(p=>p.GetDetailAsync(reader,id));
+        Assert.True(detail.Value!.Comments.Any(c=>c.Id==added.Value),"New comment is missing from post");
+    }
 }

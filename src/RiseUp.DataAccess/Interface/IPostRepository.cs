@@ -25,7 +25,7 @@ public interface IPostRepository : IRepository<StartupPost>
     void RemoveReaction(PostReaction reaction);
     Task<Dictionary<int, int>> CountReactionsAsync(IReadOnlyCollection<int> postIds, CancellationToken ct = default);
     Task<HashSet<int>> ReactedPostIdsAsync(int accountId, IReadOnlyCollection<int> postIds, CancellationToken ct = default);
-    Task<IReadOnlyList<PostComment>> ListCommentsAsync(int postId, CancellationToken ct = default);
+    Task<IReadOnlyList<PostComment>> ListCommentsAsync(int postId, int? before, bool preview, CancellationToken ct);
     Task<Dictionary<int, int>> CountCommentsAsync(IReadOnlyCollection<int> postIds, CancellationToken ct = default);
     Task<PostComment?> GetCommentAsync(int id, CancellationToken ct = default);
     Task AddCommentAsync(PostComment comment, CancellationToken ct = default);

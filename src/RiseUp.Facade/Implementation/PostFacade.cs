@@ -131,7 +131,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         var savedIds = actor.AccountId is int said && (actor.IsFounder || actor.IsInvestor) ? await saved.SavedPostIdsAsync(said, ct) : [];
         var latest = new Dictionary<int, IReadOnlyList<CommentDto>>();
         foreach (var p in list.Where(p => comments.GetValueOrDefault(p.Id) > 0).Take(20))
-            latest[p.Id] = (await CommentsAsync(actor, p.Id, ct)).Where(c => c.Depth == 1).TakeLast(2).ToList();
+            latest[p.Id] = (await CommentsAsync(actor, p.Id, null, true, ct));
         var result = new List<FeedItemDto>();
         foreach (var p in list)
         {
@@ -190,7 +190,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         return page;
     }
 
-    public async Task<Result<PostDetailDto>> GetDetailAsync(Actor actor, int postId, CancellationToken ct = default)
+    public async Task<Result<PostDetailDto>> GetDetailAsync(Actor actor, int postId, int? before = null, CancellationToken ct = default)
     {
         var p = await posts.GetLiveAsync(postId, ct);
         if (p is null) return Guard.NotFound("Post");
@@ -199,12 +199,12 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         if (item is null) return Guard.NotFound("Post");
         p.ViewCount++;
         await uow.SaveChangesAsync(ct);
-        return Result.Success(new PostDetailDto(item with { Views = p.ViewCount }, await CommentsAsync(actor, p.Id, ct), p.ViewCount, await CanInteractAsync(actor, ct)));
+        return Result.Success(new PostDetailDto(item with { Views = p.ViewCount }, await CommentsAsync(actor, p.Id, before, false, ct), p.ViewCount, await CanInteractAsync(actor, ct)));
     }
 
-    private async Task<IReadOnlyList<CommentDto>> CommentsAsync(Actor actor, int postId, CancellationToken ct)
+    private async Task<IReadOnlyList<CommentDto>> CommentsAsync(Actor actor, int postId, int? before, bool preview, CancellationToken ct)
     {
-        var list = await posts.ListCommentsAsync(postId, ct);
+        var list = await posts.ListCommentsAsync(postId, before, preview, ct);
         var photos = await profiles.PhotoIdsForAccountsAsync(list.Select(c => c.AuthorAccountId).Distinct().ToList(), ct);
         return list.Select(c => new CommentDto(c.Id, c.ParentCommentId, c.Depth, c.AuthorName, c.Body, c.CreatedAtUtc, c.AuthorAccountId == actor.AccountId,
             photos.TryGetValue(c.AuthorAccountId, out var ph) ? UrlRewrite.Media(ph) : null)).ToList();
