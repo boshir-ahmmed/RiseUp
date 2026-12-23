@@ -15,6 +15,7 @@ namespace RiseUp.Entities.Abstractions;
 
 public interface IWalletRepository : IRepository<StartupWallet>
 {
+    Task<bool> HasCreditAsync(int startupId, CancellationToken ct);
     Task<StartupWallet?> GetByStartupAsync(int startupId, CancellationToken ct = default);
     Task<TokenLedgerEntry?> GetLedgerByKeyAsync(string key, CancellationToken ct);
     Task<bool> LedgerKeyExistsAsync(string idempotencyKey, CancellationToken ct = default);

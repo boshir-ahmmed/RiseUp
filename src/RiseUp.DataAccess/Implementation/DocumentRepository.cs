@@ -23,8 +23,14 @@ public sealed class DocumentRepository(RiseUpDbContext db) : Repository<PrivateD
         await Set.Where(d => d.ScanStatus == ScanStatus.Pending).OrderBy(d => d.Id).Take(take).ToListAsync(ct);
     public Task<DocumentAccessGrant?> GetActiveGrantAsync(int documentId, int investorId, CancellationToken ct = default) =>
         Db.DocumentAccessGrants.FirstOrDefaultAsync(g => g.DocumentId == documentId && g.InvestorId == investorId && g.RevokedAtUtc == null, ct);
-    public async Task<IReadOnlyList<DocumentAccessGrant>> ListActiveGrantsForInvestorAsync(int investorId, CancellationToken ct = default) =>
-        await Db.DocumentAccessGrants.AsNoTracking().Where(g => g.InvestorId == investorId && g.RevokedAtUtc == null).ToListAsync(ct);
+    public async Task<IReadOnlyList<DocumentAccessGrant>> ListActiveGrantsForStartupAsync(int startupId, CancellationToken ct) =>
+        await Db.DocumentAccessGrants.AsNoTracking().Where(g => g.RevokedAtUtc == null &&
+            Set.Any(d => d.Id == g.DocumentId && d.StartupId == startupId)).ToListAsync(ct);
+    public async Task<IReadOnlyList<PrivateDocument>> ListSharedAsync(int investorId, CancellationToken ct) =>
+        await Set.AsNoTracking().Where(d => d.ScanStatus == ScanStatus.Clean &&
+            Db.Startups.Any(s => s.Id == d.StartupId && !s.IsDeleted && !s.IsSuspended) &&
+            Db.DocumentAccessGrants.Any(g => g.DocumentId == d.Id && g.InvestorId == investorId && g.RevokedAtUtc == null))
+            .OrderByDescending(d => d.Id).ToListAsync(ct);
     public Task<bool> HasNdaAsync(int startupId, int investorId, string version, CancellationToken ct) =>
         Db.Set<NdaAcceptance>().AnyAsync(a => a.StartupId == startupId && a.InvestorId == investorId && a.AgreementVersion == version, ct);
     public async Task AddNdaAsync(NdaAcceptance acceptance, CancellationToken ct) => await Db.Set<NdaAcceptance>().AddAsync(acceptance, ct);

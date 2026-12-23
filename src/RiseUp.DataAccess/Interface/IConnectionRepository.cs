@@ -28,6 +28,8 @@ public interface IConnectionRepository : IRepository<ConnectionRequest>
     Task<IReadOnlyList<StartupInvestorConnection>> ListInvestorConnectionsAsync(int investorId, CancellationToken ct);
     Task<StartupInvestorConnection?> GetConnectionAsync(int startupId, int investorId, CancellationToken ct = default);
     Task AddConnectionAsync(StartupInvestorConnection connection, CancellationToken ct = default);
+    Task<IReadOnlyList<int>> BlockedInvestorsAsync(int startupId, CancellationToken ct);
+    Task<IReadOnlyList<int>> BlockedStartupsAsync(int investorId, CancellationToken ct);
     Task<BlockRelationship?> GetBlockAsync(int startupId, int investorId, CancellationToken ct = default);
     Task AddBlockAsync(BlockRelationship block, CancellationToken ct = default);
     void RemoveBlock(BlockRelationship block);

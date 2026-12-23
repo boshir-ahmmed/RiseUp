@@ -32,6 +32,12 @@ else
                         var granted = d.GrantedInvestorIds.Contains(inv.InvestorId);
                         <form method="post" action="/library/@d.Id/grant" class="inline" asp-antiforgery="true"><input type="hidden" name="investorId" value="@inv.InvestorId" /><input type="hidden" name="grant" value="@((!granted).ToString().ToLowerInvariant())" /><button data-grant class="btn btn-sm @(granted ? "btn-primary" : "btn-outline")" disabled="@(d.Scan != ScanStatus.Clean)">@inv.Name: @(granted ? "Granted — revoke" : "Grant access")</button></form>
                     }
+                    @foreach (var id in d.GrantedInvestorIds.Except(Model.ConnectedInvestors.Select(i => i.InvestorId))) {
+                        <form method="post" action="/library/@d.Id/grant" asp-antiforgery="true">
+                            <input type="hidden" name="investorId" value="@id" /><input type="hidden" name="grant" value="false" />
+                            <button class="btn btn-outline btn-sm">Revoke access for investor #@id</button>
+                        </form>
+                    }
                     @if (Model.ConnectedInvestors.Count == 0) {<span class="tiny muted">Grants can be given to investors you're connected with.</span>}
                 </div></div>
         }

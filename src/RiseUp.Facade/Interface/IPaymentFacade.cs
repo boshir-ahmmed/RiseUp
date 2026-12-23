@@ -22,5 +22,6 @@ public interface IPaymentFacade
     /// <summary>Server-to-server confirmation. Payload: "orderNumber|providerTransactionId|status". Idempotent.</summary>
     Task<Result> HandleWebhookAsync(string payload, string signature, CancellationToken ct = default);
     Task<Result> ReconcileAsync(Actor admin, string orderNumber, string providerTransactionId, string reason, CancellationToken ct = default);
-    Task<IReadOnlyList<OrderDto>> ListOrdersAsync(Actor actor, CancellationToken ct = default);
+    Task<int> CountReviewOrdersAsync(Actor actor, CancellationToken ct);
+    Task<IReadOnlyList<OrderDto>> ListOrdersAsync(Actor actor, string? query = null, PaymentStatus? status = null, CancellationToken ct = default);
 }

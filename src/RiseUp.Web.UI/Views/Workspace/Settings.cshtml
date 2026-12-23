@@ -17,7 +17,7 @@
             <label class="field"><span>Description</span><textarea class="input" name="Description" maxlength="2000" data-count="2000" rows="5">@s.Description</textarea></label>
             <div class="grid g2"><label class="field"><span>Industry</span><input class="input" name="Industry" value="@s.Industry" list="startup-sectors" /><datalist id="startup-sectors"><partial name="_IndustryOptions" model="(string.Empty, false)" /></datalist></label><label class="field"><span>Funding stage</span><select class="input" name="Stage">@foreach (var st in Enum.GetValues<FundingStage>()) {<option value="@st" selected="@(s.Stage == st)">@Ui.Stage(st)</option>}</select></label></div>
             <div class="grid g2"><input type="hidden" name="Location" value="@s.Location" /><label class="field"><span>Founding year</span><input class="input" type="number" name="FoundingYear" value="@(s.FoundingYear == 0 ? "" : s.FoundingYear.ToString())" /></label></div>
-            <div class="grid g2"><label class="field"><span>Website</span><input class="input" name="Website" value="@s.Website" /></label><label class="field"><span>Funding goal (BDT) · investors only</span><input class="input" type="number" min="0" step="0.01" name="FundingGoalBdt" value="@((s.FundingGoalBdt ?? 0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))" /></label></div>
+            <div class="grid g2"><label class="field"><span>Website</span><input class="input" type="url" name="Website" maxlength="200" placeholder="https://example.com" value="@(Uri.CheckHostName(s.Website) == UriHostNameType.Dns && ProfessionalProfile.SafeLink("https://" + s.Website) ? "https://" + s.Website : s.Website)" /></label><label class="field"><span>Funding goal (BDT) · investors only</span><input class="input" type="number" min="0" step="0.01" name="FundingGoalBdt" value="@((s.FundingGoalBdt ?? 0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))" /></label></div>
             <div class="grid g2">
                 <label class="field"><span>Country</span><input class="input" name="Country" value="@s.Country" maxlength="38" /></label>
                 <label class="field"><span>City</span><input class="input" name="City" value="@s.City" maxlength="40" /></label>
@@ -75,7 +75,7 @@
         }
         @if (s is not null && HostEnv.IsDevelopment())
         {
-            <form class="card card-b stack" method="post" action="/settings/ownership-transfer" asp-antiforgery="true"><h3>Ownership transfer</h3><p class="small muted">Needs your consent, the incoming owner's consent and manual approval. A claimant cannot take over on documents alone.</p>
+            <form class="card card-b stack" method="post" action="/settings/ownership-transfer" asp-antiforgery="true"><h3>Ownership transfer</h3><p class="small muted">Demo only. You can record your consent here. Incoming consent and account transfer are unavailable in this demo.</p>
                 <label class="field"><span>Incoming owner's legal name</span><input class="input" name="incomingName" required /></label><label class="field"><span>Incoming owner's email</span><input class="input" type="email" name="incomingEmail" required /></label><button class="btn btn-outline">Record my consent</button></form>
         }
         <div class="card card-b"><h3>Account security</h3><a class="btn btn-outline" href="/account/change-password">Change password</a></div>

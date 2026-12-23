@@ -22,7 +22,8 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
         var text = request.Text?.Trim();
         if (text?.Length > 100) text = text[..100];
         var (items, total) = await startups.SearchAsync(new StartupSearch(text, request.Industry, request.Stage, request.Location, request.Sort, page.Skip, page.SafeSize, false), ct);
-        return new PagedResult<StartupCardDto>(items.Select(s => new StartupCardDto(s.Id, s.Name, s.Tagline, s.Description, s.Industry, s.Stage, s.Location, s.VerificationStatus, s.ViewCount, s.ColorIndex, s.LogoMediaId is null ? null : UrlRewrite.Media(s.LogoMediaId), s.CoverMediaId is int cover ? UrlRewrite.Media(cover) : null)).ToList(),
+        return new PagedResult<StartupCardDto>(items.Select(s => new StartupCardDto(s.Id, s.Name, s.Tagline, s.Description, s.Industry, s.Stage, s.Location,
+            s.VerificationStatus == VerificationStatus.Verified && !s.IsActiveVerifiedAt(clock.UtcNow) ? VerificationStatus.Expired : s.VerificationStatus, s.ViewCount, s.ColorIndex, s.LogoMediaId is null ? null : UrlRewrite.Media(s.LogoMediaId), s.CoverMediaId is int cover ? UrlRewrite.Media(cover) : null)).ToList(),
             total, page.SafePage, page.SafeSize);
     }
 
@@ -36,18 +37,18 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
     public async Task<Result<StartupDetailDto>> GetDetailAsync(Actor actor, int id, string viewerKey, CancellationToken ct = default)
     {
         var s = await startups.GetWithMetricsAsync(id, ct);
-        if (s is null || s.IsDeleted || s.IsSuspended || (s.PublicationStatus != PublicationStatus.Published && !(actor.IsFounder && actor.StartupId == id))) return Guard.NotFound("Startup");
+        if (s is null || s.IsDeleted || s.IsSuspended || (s.PublicationStatus != PublicationStatus.Published && !(actor.IsFounder && actor.StartupId == id && actor.AccountId == s.OwnerAccountId))) return Guard.NotFound("Startup");
 
         // FR-120: at most one counted view per viewer per startup every 24 hours.
         var now = clock.UtcNow;
-        if (!await startups.HasViewSinceAsync(s.Id, viewerKey, now - BusinessRules.ProfileViewDedupe, ct))
+        var isOwner = actor.IsFounder && actor.StartupId == s.Id && actor.AccountId == s.OwnerAccountId;
+        if (!isOwner && !await startups.HasViewSinceAsync(s.Id, viewerKey, now - BusinessRules.ProfileViewDedupe, ct))
         {
             await startups.AddViewAsync(new ProfileViewEvent { StartupId = s.Id, ViewerKey = viewerKey, ViewedAtUtc = now }, ct);
             s.ViewCount++;
             await uow.SaveChangesAsync(ct);
         }
 
-        var isOwner = actor.IsFounder && actor.StartupId == s.Id;
         var investor = actor.IsInvestor ? await investors.GetByIdAsync(actor.InvestorId!.Value, ct) : null;
         var verifiedInvestor = investor?.IsActiveVerifiedAt(clock.UtcNow) == true;
         var isConnected = investor is not null && await connections.GetConnectionAsync(s.Id, investor.Id, ct) is not null;
@@ -94,13 +95,14 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
             s.Metrics.Select(m => new StartupMetricDto(m.Id, m.Name, m.Value, m.Period, m.UpdatedAtUtc ?? m.CreatedAtUtc)).ToList(), await evidence.BusinessStatusAsync(s.Id, ct)));
     }
 
-    /// <summary>FR-020: ordinary edits keep verification; a legal-name change triggers re-verification and restrictions.</summary>
+    /// <summary>FR-020: ordinary edits keep verification; legal identity changes require a fresh business review.</summary>
     public async Task<Result> UpdateProfileAsync(Actor actor, UpdateStartupRequest request, CancellationToken ct = default)
     {
         if (!actor.IsFounder || actor.StartupId is null) return Result.Failure(Guard.Forbidden("Only the Main Startup Owner can edit the profile."));
         if (await Guard.ValidateAsync(validator, request, ct) is { } invalid) return Result.Failure(invalid);
         var s = await startups.GetByIdAsync(actor.StartupId.Value, ct);
         if (s is null) return Result.Failure(Guard.NotFound("Startup"));
+        if (s.OwnerAccountId != actor.AccountId) return Result.Failure(Guard.Forbidden());
         var previousStructure = s.LegalStructure;
         var previousCountry = s.Country;
         var publication = request.PublicationStatus ?? s.PublicationStatus;
@@ -172,7 +174,7 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
     public async Task<Result> SuspendAsync(Actor moderator, int startupId, string reason, CancellationToken ct = default)
     {
         if (!moderator.IsAdmin(AdminRole.Moderator)) return Result.Failure(Guard.Forbidden());
-        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 5) return Result.Failure(ErrorCodes.Validation, "A policy finding is required.");
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length is < 5 or > 500) return Result.Failure(ErrorCodes.Validation, "Enter a policy finding of 5–500 characters.");
         var s = await startups.GetByIdAsync(startupId, ct);
         if (s is null) return Result.Failure(Guard.NotFound("Startup"));
         await promotions.PauseForStartupAsync(s.Id, "account suspended", ct);
@@ -189,9 +191,10 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
         if (!moderator.IsAdmin(AdminRole.Moderator)) return Result.Failure(Guard.Forbidden());
         var s = await startups.GetByIdAsync(startupId, ct);
         if (s is null) return Result.Failure(Guard.NotFound("Startup"));
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length is < 5 or > 500) return Result.Failure(ErrorCodes.Validation, "Enter a reason of 5–500 characters.");
         s.IsSuspended = false;
         if (s.IsActiveVerifiedAt(clock.UtcNow)) await promotions.ResumeForStartupAsync(s.Id, ct);
-        await activity.AuditAsync(moderator, "Lifted suspension", $"startup:{s.Id}", reason, ct: ct);
+        await activity.AuditAsync(moderator, "Lifted suspension", $"startup:{s.Id}", reason.Trim(), ct: ct);
         await uow.SaveChangesAsync(ct);
         return Result.Success("Suspension lifted.");
     }

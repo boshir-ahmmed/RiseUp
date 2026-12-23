@@ -23,7 +23,7 @@ public sealed class OverviewController(IVerificationFacade verification, IModera
         (await verification.ListQueueAsync(Actor, ct)).Count(a => a.Status == VerificationStatus.Pending),
         (await verification.ListTransfersAsync(Actor, ct)).Count(t => t.Status is TransferStatus.AwaitingIncomingConsent or TransferStatus.AwaitingReview),
         (await moderation.ListReportsAsync(Actor, ct)).Count(r => r.Status == ReportStatus.Open),
-        (await payments.ListOrdersAsync(Actor, ct)).Count(o => o.Status != PaymentStatus.Paid),
+        await payments.CountReviewOrdersAsync(Actor, ct),
         (await moderation.ListAuditAsync(Actor, ct)).Count));
 }
 
@@ -108,10 +108,7 @@ public sealed class FinanceController(IPaymentFacade payments, IWalletFacade wal
     public async Task<IActionResult> Index(string? q, PaymentStatus? status, CancellationToken ct)
     {
         var query = q?.Trim() ?? "";
-        var recent = await payments.ListOrdersAsync(Actor, ct);
-        var orders = recent.Where(o => (status is null || o.Status == status)
-            && (o.OrderNumber.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                o.ProviderTransactionId?.Contains(query, StringComparison.OrdinalIgnoreCase) == true)).ToList();
+        var orders = await payments.ListOrdersAsync(Actor, query, status, ct);
         return View(new FinanceOrdersViewModel(orders, query, status, payments.Mode == RiseUp.Entities.Abstractions.PaymentMode.Simulator));
     }
 

@@ -17,6 +17,8 @@ namespace RiseUp.DataAccess.Repositories;
 
 public sealed class WalletRepository(RiseUpDbContext db) : Repository<StartupWallet>(db), IWalletRepository
 {
+    public Task<bool> HasCreditAsync(int startupId, CancellationToken ct) =>
+        Set.AnyAsync(w => w.StartupId == startupId && (w.WelcomeBalance > 0 || w.PurchasedBalance > 0), ct);
     public Task<StartupWallet?> GetByStartupAsync(int startupId, CancellationToken ct = default) => Set.FirstOrDefaultAsync(w => w.StartupId == startupId, ct);
     public Task<TokenLedgerEntry?> GetLedgerByKeyAsync(string key, CancellationToken ct) => Db.TokenLedger.AsNoTracking().SingleOrDefaultAsync(l => l.IdempotencyKey == key, ct);
     public Task<bool> LedgerKeyExistsAsync(string idempotencyKey, CancellationToken ct = default) => Db.TokenLedger.AnyAsync(l => l.IdempotencyKey == idempotencyKey, ct);

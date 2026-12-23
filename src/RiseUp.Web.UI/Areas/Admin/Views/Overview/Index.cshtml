@@ -8,7 +8,7 @@
         <div class="card kpi"><div class="l">Ownership transfers</div><div class="v">@Model.OpenTransfers</div><div class="tiny muted">Awaiting consent or review</div><a class="tiny" href="/admin/verification#ownership-transfers">Open queue →</a></div>
     }
     @if (Model.Role == AdminRole.Moderator) { <div class="card kpi"><div class="l">Open reports</div><div class="v">@Model.OpenReports</div><a class="tiny" href="/admin/reports">Open reports →</a></div> }
-    @if (Model.Role == AdminRole.FinanceAdmin) { <div class="card kpi"><div class="l">Orders needing review</div><div class="v">@Model.OrdersNeedingReview</div><a class="tiny" href="/admin/finance">Open payments →</a></div> }
+    @if (Model.Role == AdminRole.FinanceAdmin) { <div class="card kpi"><div class="l">Orders needing review</div><div class="v">@Model.OrdersNeedingReview</div><a class="tiny" href="/admin/finance?status=RequiresReview">Open payments →</a></div> }
     @if (Model.Role == AdminRole.SuperAdmin) { <div class="card kpi"><div class="l">Recent audit entries</div><div class="v">@Model.AuditEntries</div><a class="tiny" href="/admin/audit">Open audit log →</a></div> }
 </div>
 <div class="notice n-info mt24">Least privilege: each administrator role sees only its own tools. No role has routine access to private chats — message inspection is report-scoped and audited.</div>

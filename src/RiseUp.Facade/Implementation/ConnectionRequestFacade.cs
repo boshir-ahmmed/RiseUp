@@ -40,8 +40,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         if (investor is null || !investor.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.InvestorNotVerified, "This investor is not verified.");
         if (await PairBlockersAsync(startup.Id, investor.Id, RequestType.Pitch, ct) is { } e) return e;
         if (!investor.ReceivePitches || !investor.CanAcceptPitches) return new Error(ErrorCodes.PitchDisabled, "This investor is not accepting pitches right now. No credit was charged.");
-        var wallet = await wallets.GetByStartupAsync(startup.Id, ct);
-        if (wallet is null || wallet.WelcomeBalance + wallet.PurchasedBalance < 1) return new Error(ErrorCodes.InsufficientTokens, "You have no credits left. Buy credits to send a pitch.");
+        if (!await wallets.HasCreditAsync(startup.Id, ct)) return new Error(ErrorCodes.InsufficientTokens, "You have no credits left. Buy credits to send a pitch.");
         return null;
     }
 
@@ -81,6 +80,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
 
         var startup = (await startups.GetByIdAsync(actor.StartupId.Value, ct))!;
         var investor = await investors.GetByIdAsync(request.InvestorId, ct);
+        if (startup is null || startup.OwnerAccountId != actor.AccountId) return Guard.Forbidden();
         if (await PitchEligibilityAsync(startup, investor, ct) is { } pre) return pre;
 
         draft.State = ModerationState.PendingCheck;
@@ -111,7 +111,11 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
 
         await using var tx = await uow.BeginTransactionAsync(ct);
         // Recheck at commit time: state may have changed while the model was running (master prompt §9).
-        investor = await investors.GetByIdAsync(request.InvestorId, ct);
+        // Read snapshots outside the EF identity map after the external moderation call.
+        var current = (await startups.GetManyAsync([startup.Id], ct)).SingleOrDefault();
+        if (current is null || current.OwnerAccountId != actor.AccountId) return Guard.Forbidden();
+        startup = current;
+        investor = (await investors.GetManyAsync([request.InvestorId], ct)).SingleOrDefault();
         if (await PitchEligibilityAsync(startup, investor, ct) is { } recheck) { draft.State = ModerationState.None; await uow.SaveChangesAsync(ct); await tx.CommitAsync(ct); return recheck; }
 
         var wallet = (await wallets.GetByStartupAsync(startup.Id, ct))!;

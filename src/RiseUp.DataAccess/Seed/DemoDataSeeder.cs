@@ -111,7 +111,7 @@ public sealed partial class DemoDataSeeder(RiseUpDbContext db, IPasswordHasher h
             PublicationStatus = PublicationStatus.Published, ProductStage = ProductStage.Mvp, Country = "Bangladesh", City = loc,
             OwnerAccountId = founders[i].Id, Name = name, NormalizedLegalName = name.ToUpperInvariant(), Tagline = tagline, Description = desc,
             Industry = industry, Stage = stage, Location = loc, FoundingYear = year, FundingGoalBdt = goal, ColorIndex = i,
-            BusinessModel = "See profile", Website = name.Replace(" ", "").ToLowerInvariant() + ".example", Tags = industry.ToLowerInvariant(),
+            BusinessModel = "See profile", Website = "https://" + name.Replace(" ", "").ToLowerInvariant() + ".example", Tags = industry.ToLowerInvariant(),
             VerificationStatus = verified ? VerificationStatus.Verified : VerificationStatus.Pending,
             VerifiedUntilUtc = verified ? now.AddDays(220) : null, WelcomeTokensGranted = verified, ViewCount = 200 + i * 300,
             CreatedAtUtc = now.AddDays(-90 + i * 10),

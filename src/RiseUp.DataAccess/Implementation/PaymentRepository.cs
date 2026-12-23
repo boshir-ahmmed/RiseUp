@@ -33,9 +33,21 @@ public sealed class PaymentRepository(RiseUpDbContext db) : Repository<PaymentOr
             .OrderBy(o => o.UpdatedAtUtc ?? o.CreatedAtUtc).ThenBy(o => o.Id).Take(20).Select(o => o.OrderNumber).ToListAsync(ct);
     }
     public async Task AddEventAsync(PaymentProviderEvent evt, CancellationToken ct = default) => await Db.PaymentProviderEvents.AddAsync(evt, ct);
-    public async Task<IReadOnlyList<PaymentOrder>> ListOrdersAsync(int? startupId, int take, CancellationToken ct = default) =>
-        await Set.AsNoTracking().Where(o => startupId == null || o.StartupId == startupId)
-            .OrderByDescending(o => startupId == null && o.Status == PaymentStatus.RequiresReview).ThenByDescending(o => o.CreatedAtUtc).Take(take).ToListAsync(ct);
+    public Task<int> CountReviewOrdersAsync(CancellationToken ct) =>
+        Set.CountAsync(o => o.Status == PaymentStatus.RequiresReview, ct);
+    public async Task<IReadOnlyList<PaymentOrder>> ListOrdersAsync(int? startupId, int take, string? query = null, PaymentStatus? status = null, CancellationToken ct = default)
+    {
+        var orders = Set.AsNoTracking().Where(o => startupId == null || o.StartupId == startupId);
+        if (status.HasValue) orders = orders.Where(o => o.Status == status);
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var term = $"%{DirectorySearchPattern.Literal(query.Trim())}%";
+            orders = orders.Where(o => EF.Functions.Like(o.OrderNumber, term, "~") ||
+                (o.ProviderTransactionId != null && EF.Functions.Like(o.ProviderTransactionId, term, "~")));
+        }
+        return await orders.OrderByDescending(o => startupId == null && o.Status == PaymentStatus.RequiresReview)
+            .ThenByDescending(o => o.CreatedAtUtc).ThenByDescending(o => o.Id).Take(take).ToListAsync(ct);
+    }
     public async Task<IReadOnlyList<PromotionPackage>> ListPromotionPackagesAsync(CancellationToken ct = default) =>
         await Db.PromotionPackages.AsNoTracking().OrderBy(p => p.Days).ToListAsync(ct);
 }

@@ -1,14 +1,14 @@
 @model FinanceOrdersViewModel
 @{ ViewData["Title"] = "Payments & ledger"; }
-<header class="page-h"><div><h1>Payments &amp; ledger</h1><p>Find a recent credit purchase, check settlement or record an adjustment.</p></div></header>
+<header class="page-h"><div><h1>Payments &amp; ledger</h1><p>Find a credit purchase, check settlement or record an adjustment.</p></div></header>
 <form method="get" action="/admin/finance" class="card card-b match-filter">
-    <label class="field"><span>Search recent orders</span><input class="input" type="search" name="q" value="@Model.Query" placeholder="Order number or provider reference" /></label>
+    <label class="field"><span>Search all orders</span><input class="input" type="search" name="q" value="@Model.Query" placeholder="Order number or provider reference" /></label>
     <label class="field"><span>Payment status</span><select class="input" name="status"><option value="">All statuses</option>
         @foreach (var status in Enum.GetValues<PaymentStatus>()) { <option value="@status" selected="@(Model.Status == status)">@(status == PaymentStatus.RequiresReview ? "Requires review" : status.ToString())</option> }
     </select></label><button class="btn btn-dark">Filter</button>
     @if (Model.Query.Length > 0 || Model.Status.HasValue) { <a href="/admin/finance">Clear</a> }
 </form>
-<section class="card mt16"><div class="card-h"><h2>Recent orders</h2><span class="small muted">@Model.Orders.Count shown</span></div>
+<section class="card mt16"><div class="card-h"><h2>Recent orders</h2><span class="small muted">@Model.Orders.Count shown · up to 100 matches</span></div>
 @if (Model.Orders.Count == 0) { <p class="empty">No orders match this view.</p> }
 @foreach (var o in Model.Orders)
 {
@@ -21,7 +21,7 @@
                 <form method="post" action="/admin/finance/reconcile" class="stack mt8" asp-antiforgery="true">
                     <input type="hidden" name="orderNumber" value="@o.OrderNumber" />
                     @if (Model.IsSimulator) { <label class="field"><span>Simulator reference</span><input class="input" name="providerTransactionId" /></label> }
-                    <label class="field"><span>Settlement evidence</span><input class="input" name="reason" required minlength="5" /></label>
+                    <label class="field"><span>Settlement evidence</span><input class="input" name="reason" required minlength="5" maxlength="500" /></label>
                     <button class="btn btn-primary btn-sm">Check payment</button>
                 </form>
             </details>
@@ -34,6 +34,6 @@
     <label class="field"><span>Startup id</span><input class="input" type="number" name="startupId" required /></label>
     <label class="field"><span>Bucket</span><select class="input" name="bucket"><option value="@TokenBucket.Purchased">Purchased</option><option value="@TokenBucket.Welcome">Welcome</option></select></label>
     <label class="field"><span>Amount (±)</span><input class="input" type="number" name="amount" required /></label>
-    <label class="field"><span>Reason (required)</span><input class="input" name="reason" required minlength="5" /></label>
+    <label class="field"><span>Reason (5–180 characters)</span><input class="input" name="reason" required minlength="5" maxlength="180" /></label>
     <button class="btn btn-dark" style="grid-column:1/-1;justify-self:start">Post compensating entry</button>
 </form>

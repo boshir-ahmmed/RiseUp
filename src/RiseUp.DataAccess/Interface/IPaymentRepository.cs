@@ -21,6 +21,7 @@ public interface IPaymentRepository : IRepository<PaymentOrder>
     Task<bool> ProviderTransactionUsedAsync(string providerTransactionId, CancellationToken ct = default);
     Task<IReadOnlyList<string>> ListDueOrdersAsync(string prefix, DateTime now, CancellationToken ct);
     Task AddEventAsync(PaymentProviderEvent evt, CancellationToken ct = default);
-    Task<IReadOnlyList<PaymentOrder>> ListOrdersAsync(int? startupId, int take, CancellationToken ct = default);
+    Task<int> CountReviewOrdersAsync(CancellationToken ct);
+    Task<IReadOnlyList<PaymentOrder>> ListOrdersAsync(int? startupId, int take, string? query = null, PaymentStatus? status = null, CancellationToken ct = default);
     Task<IReadOnlyList<PromotionPackage>> ListPromotionPackagesAsync(CancellationToken ct = default);
 }
