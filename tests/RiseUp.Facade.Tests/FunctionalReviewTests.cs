@@ -131,4 +131,20 @@ public class FunctionalReviewTests
         }
         Assert.Equal(1,await h.Db(db=>db.PitchDrafts.CountAsync(d=>d.StartupId==founder.StartupId && d.Text==input.Text)));
     }
+
+    [Fact]
+    public async Task DraftStartupCannotBeShownAsReadyToPitch()
+    {
+        await using var h=await TestHost.CreateAsync();
+        var founder=await h.Founder();
+        var investor=await h.Imran();
+        Task<Result<InvestorDetailDto>> Detail()=>h.Run<IInvestorFacade,Result<InvestorDetailDto>>(f=>f.GetDetailAsync(founder,investor.InvestorId!.Value));
+        Assert.True((await Detail()).Value!.ViewerCanPitch,"Fixture must first be eligible");
+        await h.Db(async db=>{
+            var s=await db.Startups.SingleAsync(x=>x.Id==founder.StartupId);
+            s.PublicationStatus=PublicationStatus.Draft;
+            return await db.SaveChangesAsync();
+        });
+        Assert.False((await Detail()).Value!.ViewerCanPitch);
+    }
 }

@@ -36,7 +36,8 @@ public sealed class InvestorFacade(IInvestorRepository investors, IStartupReposi
         var connection = actor.IsFounder && actor.StartupId is int sid ? await connections.GetConnectionAsync(sid, id, ct) : null;
         var connected = connection is not null;
         var account = connected || self ? await accounts.GetByIdAsync(i.AccountId, ct) : null;
-        var canPitch = actor.IsFounder && actor.StartupId is int s2 && !connected && i.ReceivePitches && i.CanAcceptPitches && (await startups.GetByIdAsync(s2, ct))?.IsActiveVerifiedAt(clock.UtcNow) == true
+        var sender = actor.IsFounder && actor.StartupId is int startupId ? await startups.GetByIdAsync(startupId, ct) : null;
+        var canDraft = actor.StartupId is int s2 && !connected && i.ReceivePitches && i.CanAcceptPitches && sender?.IsActiveVerifiedAt(clock.UtcNow) == true
                        && await connections.GetPendingForPairAsync(s2, id, ct) is null
                        && await connections.GetBlockAsync(s2, id, ct) is null
                        && await connections.GetActiveCooldownAsync(s2, id, RequestType.Pitch, clock.UtcNow, ct) is null;
@@ -44,8 +45,8 @@ public sealed class InvestorFacade(IInvestorRepository investors, IStartupReposi
         var card = ToCard(i, await CanSeeRangeAsync(actor, id, ct)) with { PhotoUrl = prof?.PhotoMediaId is null ? null : UrlRewrite.Media(prof.PhotoMediaId), LogoUrl = prof?.LogoMediaId is int logo ? UrlRewrite.Media(logo) : null, CoverUrl = prof?.CoverMediaId is null ? null : UrlRewrite.Media(prof.CoverMediaId), Headline = string.IsNullOrWhiteSpace(prof?.Headline) ? null : (self ? prof!.Headline : null) };
         return Result.Success(new InvestorDetailDto(card,
             i.Claims.Where(c => c.IsConfirmed && c.CompanyPublicationApprovedAtUtc != null).Select(c => (c.StartupName, c.Year, c.Round, c.IsConfirmed)).ToList(),
-            account?.Email, account?.HideContactPhone == false ? account.Phone : null, self, connected, canPitch,
-            i.VerificationStatus == VerificationStatus.Verified && !i.IsActiveVerifiedAt(clock.UtcNow) ? VerificationStatus.Expired : i.VerificationStatus, connection?.ConversationId));
+            account?.Email, account?.HideContactPhone == false ? account.Phone : null, self, connected, canDraft && sender?.PublicationStatus == PublicationStatus.Published,
+            i.VerificationStatus == VerificationStatus.Verified && !i.IsActiveVerifiedAt(clock.UtcNow) ? VerificationStatus.Expired : i.VerificationStatus, connection?.ConversationId, canDraft));
     }
 
     public async Task<Result<InvestorProfilePageDto>> GetProfilePageAsync(Actor actor, int id, CancellationToken ct)
