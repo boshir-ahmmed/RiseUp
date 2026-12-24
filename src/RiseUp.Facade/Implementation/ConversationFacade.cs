@@ -41,14 +41,15 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
 
     public async Task<bool> CanAccessAsync(Actor actor, int conversationId, CancellationToken ct = default) => (await LoadAsync(actor, conversationId, ct)).Kind is not null;
 
+    private const string ClosedReason = "The other party deleted their account. The remaining history is read-only.";
+
     /// <summary>FR-092/108/147/149: blocks and punitive suspensions disable messaging; ordinary lapse does not.</summary>
-    private async Task<string?> DisabledReasonAsync(Conversation c, CancellationToken ct)
+    private async Task<string?> DisabledReasonAsync(Conversation c, CancellationToken ct, ConversationParties? parties = null)
     {
-        var s = await startups.GetByIdAsync(c.StartupId, ct);
-        var i = await investors.GetByIdAsync(c.InvestorId, ct);
-        if (s?.IsDeleted == true || i?.IsDeleted == true) return "The other party deleted their account. The remaining history is read-only.";
+        parties ??= await ConversationParties.LoadAsync(c, startups, investors, ct);
+        if (parties.Closed) return ClosedReason;
         if (await connections.GetBlockAsync(c.StartupId, c.InvestorId, ct) is not null) return "Messaging is paused because one party blocked the other.";
-        if (s?.IsSuspended == true || i?.IsSuspended == true) return "Messaging is disabled while an account is suspended.";
+        if (parties.Startup?.IsSuspended == true || parties.Investor?.IsSuspended == true) return "Messaging is disabled while an account is suspended.";
         return null;
     }
 
@@ -58,20 +59,26 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
             : actor.IsInvestor ? await conversations.ListForInvestorAsync(actor.InvestorId!.Value, ct)
             : actor.IsTeamMember ? await conversations.ListForTeamAccountAsync(actor.TeamAccountId!.Value, ct) : [];
         if (actor.IsTeamMember && (await team.GetByIdAsync(actor.TeamAccountId!.Value, ct))?.Status != TeamAccountStatus.Active) return [];
+        var companies = (await startups.GetManyAsync(list.Select(c => c.StartupId).Distinct().ToList(), ct)).ToDictionary(s => s.Id);
+        var people = (await investors.GetManyAsync(list.Select(c => c.InvestorId).Distinct().ToList(), ct)).ToDictionary(i => i.Id);
         var result = new List<ConversationSummaryDto>();
         foreach (var c in list)
         {
+            var parties = new ConversationParties(companies.GetValueOrDefault(c.StartupId), people.GetValueOrDefault(c.InvestorId));
             var last = await conversations.LatestUserMessageAsync(c.Id, ct);
-            result.Add(new ConversationSummaryDto(c.Id, await TitleAsync(actor, c, ct), c.StartupId, c.InvestorId,
-                last is null ? null : last.DeletedAtUtc is not null ? "Message deleted" : $"{last.AuthorName}: {(last.Body.Length > 0 ? last.Body : last.Attachment?.FileName)}",
-                MemberRow(actor, c)?.Muted ?? false, await DisabledReasonAsync(c, ct)));
+            string? preview = null;
+            if (last is not null)
+            {
+                var closed = parties.AuthorClosed(last.AuthorKind) || (last.AuthorTeamAccountId is int tid &&
+                    (await team.GetByIdAsync(tid, ct))?.Status == TeamAccountStatus.Deleted);
+                var author = closed ? "Deleted user" : last.AuthorName;
+                preview = last.DeletedAtUtc is not null ? "Message deleted" : $"{author}: {(last.Body.Length > 0 ? last.Body : last.Attachment?.FileName)}";
+            }
+            result.Add(new ConversationSummaryDto(c.Id, parties.Title(actor), c.StartupId, c.InvestorId, preview,
+                MemberRow(actor, c)?.Muted ?? false, await DisabledReasonAsync(c, ct, parties), parties.Closed));
         }
         return result;
     }
-
-    /// <summary>FR-094: founder side shows the investor's name; investor side shows the startup's name.</summary>
-    private async Task<string> TitleAsync(Actor actor, Conversation c, CancellationToken ct) =>
-        actor.IsInvestor ? (await startups.GetByIdAsync(c.StartupId, ct))?.Name ?? "Startup" : (await investors.GetByIdAsync(c.InvestorId, ct))?.DisplayName ?? "Investor";
 
     private static ConversationMember? MemberRow(Actor actor, Conversation c) => c.Members.FirstOrDefault(m => m.RemovedAtUtc == null &&
         ((m.AccountId != null && m.AccountId == actor.AccountId) || (m.TeamAccountId != null && m.TeamAccountId == actor.TeamAccountId)));
@@ -98,36 +105,43 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
             messages = recent.Take(pageSize).Reverse().ToList();
             if (recent.Count > pageSize) older = messages[0].Id;
         }
-        var startup = await startups.GetByIdAsync(c.StartupId, ct);
-        var investor = await investors.GetByIdAsync(c.InvestorId, ct);
+        var parties = await ConversationParties.LoadAsync(c, startups, investors, ct);
+        var (startup, investor) = parties;
+        var roster = (await team.ListForStartupAsync(c.StartupId, readOnly: true, ct)).ToDictionary(t => t.Id);
         var photoA = await profiles.PhotoIdsForAccountsAsync(messages.Where(m => m.AuthorAccountId != null).Select(m => m.AuthorAccountId!.Value).Distinct().ToList(), ct);
         var photoT = await profiles.PhotoIdsForTeamAsync(messages.Where(m => m.AuthorTeamAccountId != null).Select(m => m.AuthorTeamAccountId!.Value).Distinct().ToList(), ct);
         var dtos = messages.Select(m =>
         {
             var mine = (m.AuthorAccountId != null && m.AuthorAccountId == actor.AccountId) || (m.AuthorTeamAccountId != null && m.AuthorTeamAccountId == actor.TeamAccountId);
             var deleted = m.DeletedAtUtc is not null;
-            var author = (m.AuthorKind == MemberKind.Owner && startup?.IsDeleted == true) || (m.AuthorKind == MemberKind.Investor && investor?.IsDeleted == true) ? "Deleted user" : m.AuthorName;
-            return new MessageDto(m.Id, m.IsSystem ? "RiseUp" : author, deleted ? "" : m.Body, m.SentAtUtc, mine, m.IsSystem, m.EditedAtUtc is not null, deleted,
-                mine && !deleted && now - m.SentAtUtc < BusinessRules.MessageEditWindow, mine && !deleted,
-                m.AuthorAccountId is int pa && photoA.TryGetValue(pa, out var p1) ? UrlRewrite.Media(p1) : m.AuthorTeamAccountId is int pt && photoT.TryGetValue(pt, out var p2) ? UrlRewrite.Media(p2) : null,
+            var closed = parties.AuthorClosed(m.AuthorKind) || (m.AuthorTeamAccountId is int tid && !roster.ContainsKey(tid));
+            var author = closed ? "Deleted user" : m.AuthorName;
+            var body = m.IsSystem && closed ? "Activity from a deleted account." : m.Body;
+            // Legacy join notices stored a display name directly in the system text.
+            if (m.IsSystem && body.EndsWith(" joined the conversation.", StringComparison.Ordinal)
+                && !roster.Values.Any(t => body.StartsWith(t.FullName + " (", StringComparison.Ordinal)))
+                body = "A team member joined the conversation.";
+            var canChange = mine && !deleted && !parties.Closed;
+            return new MessageDto(m.Id, m.IsSystem ? "RiseUp" : author, deleted ? "" : body, m.SentAtUtc, mine, m.IsSystem, m.EditedAtUtc is not null, deleted,
+                canChange && now - m.SentAtUtc < BusinessRules.MessageEditWindow, canChange,
+                closed ? null : m.AuthorAccountId is int pa && photoA.TryGetValue(pa, out var p1) ? UrlRewrite.Media(p1) : m.AuthorTeamAccountId is int pt && photoT.TryGetValue(pt, out var p2) ? UrlRewrite.Media(p2) : null,
                 deleted ? null : m.AttachmentId, deleted ? null : m.Attachment?.FileName);
         }).ToList();
         var members = new List<string>();
-        foreach (var m in c.Members.Where(m => m.RemovedAtUtc == null))
-            members.Add(m.Kind switch
-            {
-                MemberKind.Owner => $"{(await accounts.GetByIdAsync(m.AccountId!.Value, ct))?.DisplayName} (owner)",
-                MemberKind.Investor => $"{investor?.DisplayName} (investor)",
-                _ => $"{(await team.GetByIdAsync(m.TeamAccountId!.Value, ct))?.FullName} (team)",
-            });
+        foreach (var m in c.Members.Where(m => m.RemovedAtUtc == null && !parties.AuthorClosed(m.Kind)))
+        {
+            if (m.Kind == MemberKind.Owner) members.Add($"{(await accounts.GetByIdAsync(m.AccountId!.Value, ct))?.DisplayName} (owner)");
+            else if (m.Kind == MemberKind.Investor) members.Add($"{investor?.DisplayName} (investor)");
+            else if (m.TeamAccountId is int tid && roster.TryGetValue(tid, out var member)) members.Add($"{member.FullName} (team)");
+        }
         // FR-016/041: contact details only for the two connected principals, never for team members.
         string? email = null, phone = null;
-        if (kind is MemberKind.Owner or MemberKind.Investor)
+        if (!parties.Closed && kind is (MemberKind.Owner or MemberKind.Investor))
         {
             var otherId = kind == MemberKind.Owner ? investor?.AccountId : startup?.OwnerAccountId;
             if (otherId is int oid && await accounts.GetByIdAsync(oid, ct) is { DeletedAtUtc: null } other) { email = other.Email; phone = other.Phone; }
         }
-        var summary = new ConversationSummaryDto(c.Id, await TitleAsync(actor, c, ct), c.StartupId, c.InvestorId, null, MemberRow(actor, c)?.Muted ?? false, await DisabledReasonAsync(c, ct));
+        var summary = new ConversationSummaryDto(c.Id, parties.Title(actor), c.StartupId, c.InvestorId, null, MemberRow(actor, c)?.Muted ?? false, await DisabledReasonAsync(c, ct, parties), parties.Closed);
         return Result.Success(new ConversationDto(summary, members, dtos, email, phone, older));
     }
 
@@ -186,6 +200,8 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
         var (c, kind) = await LoadAsync(actor, m.ConversationId, ct);
         var mine = (m.AuthorAccountId != null && m.AuthorAccountId == actor.AccountId) || (m.AuthorTeamAccountId != null && m.AuthorTeamAccountId == actor.TeamAccountId);
         if (c is null || kind is null || !mine || m.DeletedAtUtc is not null) return Result.Failure(Guard.Forbidden("You can only edit your own messages."));
+        if ((await ConversationParties.LoadAsync(c, startups, investors, ct)).Closed)
+            return Result.Failure(ErrorCodes.MessagingDisabled, ClosedReason);
         if (clock.UtcNow - m.SentAtUtc >= BusinessRules.MessageEditWindow) return Result.Failure(ErrorCodes.EditWindowClosed, "Messages can only be edited for 15 minutes.");
         if ((string.IsNullOrWhiteSpace(body) && m.AttachmentId is null) || body.Length > BusinessRules.MessageMax) return Result.Failure(ErrorCodes.Validation, "Add message text or keep the attached file. Text can be up to 2,000 characters.");
         m.Body = body.Trim(); m.EditedAtUtc = clock.UtcNow;
@@ -203,6 +219,8 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
         var (c, kind) = await LoadAsync(actor, m.ConversationId, ct);
         var mine = (m.AuthorAccountId != null && m.AuthorAccountId == actor.AccountId) || (m.AuthorTeamAccountId != null && m.AuthorTeamAccountId == actor.TeamAccountId);
         if (c is null || kind is null || !mine) return Result.Failure(Guard.Forbidden("You can only delete your own messages."));
+        if ((await ConversationParties.LoadAsync(c, startups, investors, ct)).Closed)
+            return Result.Failure(ErrorCodes.MessagingDisabled, ClosedReason);
         m.DeletedAtUtc = clock.UtcNow;
         await activity.AuditAsync(actor, "Deleted own message for everyone", $"conversation:{c.Id}/message:{m.Id}", "author request", ct: ct);
         await uow.SaveChangesAsync(ct);
@@ -215,6 +233,8 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
         await using var tx = await uow.BeginTransactionAsync(ct);
         var c = await conversations.GetWithMembersAsync(conversationId, ct);
         if (c is null || !owner.IsFounder || owner.StartupId != c.StartupId) return Result.Failure(Guard.Forbidden("Only the Main Startup Owner can manage members."));
+        if ((await ConversationParties.LoadAsync(c, startups, investors, ct)).Closed)
+            return Result.Failure(ErrorCodes.MessagingDisabled, ClosedReason);
         var eligible = (await team.ListForStartupAsync(c.StartupId, readOnly: false, ct)).Where(t => t.Status == TeamAccountStatus.Active).ToDictionary(t => t.Id);
         var selected = teamAccountIds.ToHashSet();
         if (selected.Any(id => !eligible.ContainsKey(id))) return Result.Failure(ErrorCodes.Validation, "Only your active team accounts can be added.");

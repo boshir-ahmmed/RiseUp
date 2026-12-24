@@ -47,9 +47,12 @@ public sealed class MeetingFacade(IMeetingRepository meetings, IConversationRepo
     {
         var (c, kind) = await AccessAsync(actor, conversationId, ct);
         if (c is null || kind is null) return [];
-        return (await meetings.ListForConversationAsync(c.Id, ct)).Select(m => new MeetingDto(m.Id, m.ProposedByName, m.ProposedByKind == kind, m.Slots.ToList(), m.Agenda, m.Status,
-            m.ConfirmedSlotUtc, m.Status == MeetingStatus.Proposed && kind != MemberKind.Team && kind != m.ProposedByKind && m.Slots.Any(s => s > clock.UtcNow),
-            CanCancel(m) && kind == m.ProposedByKind, IsExpired(m))).ToList();
+        var parties = await ConversationParties.LoadAsync(c, startups, investors, ct);
+        return (await meetings.ListForConversationAsync(c.Id, ct)).Select(m => new MeetingDto(m.Id,
+            parties.AuthorClosed(m.ProposedByKind) ? "Deleted user" : m.ProposedByName,
+            m.ProposedByKind == kind, m.Slots.ToList(), m.Agenda, m.Status,
+            m.ConfirmedSlotUtc, !parties.Closed && m.Status == MeetingStatus.Proposed && kind != MemberKind.Team && kind != m.ProposedByKind && m.Slots.Any(s => s > clock.UtcNow),
+            !parties.Closed && CanCancel(m) && kind == m.ProposedByKind, IsExpired(m))).ToList();
     }
 
     public async Task<Result<int>> ProposeAsync(Actor actor, int conversationId, IReadOnlyList<DateTime> slotsUtc, string? agenda, CancellationToken ct = default)
@@ -108,6 +111,8 @@ public sealed class MeetingFacade(IMeetingRepository meetings, IConversationRepo
         var (c, kind) = await AccessAsync(actor, m.ConversationId, ct);
         if (c is null || kind != m.ProposedByKind) return Result.Failure(Guard.Forbidden("Only the person who proposed the meeting can cancel it."));
         if (m.Status == MeetingStatus.Cancelled) return Result.Success("Already cancelled.");
+        if ((await ConversationParties.LoadAsync(c, startups, investors, ct)).Closed)
+            return Result.Failure(ErrorCodes.NotConnected, "This conversation is read-only.");
         if (!CanCancel(m)) return Result.Failure(ErrorCodes.NotPending, "This meeting has already started or expired.");
         var description = m.Status == MeetingStatus.Confirmed ? "confirmed meeting" : "meeting proposal";
         m.Status = MeetingStatus.Cancelled;

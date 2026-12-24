@@ -79,4 +79,36 @@ public sealed class AccountLifecycleWebTests(RiseUpFactory factory) : IClassFixt
         Assert.Equal("/settings", rejected.Headers.Location?.ToString());
         Assert.Contains("Type DELETE to confirm.", await client.GetStringAsync("/settings"));
     }
+
+    [Fact]
+    public async Task InvestorClosureEndsBothSessionsAndLeavesTheFounderAReadOnlyConversation()
+    {
+        const string email = "sadia@padmavc.example";
+        using var founder = Browser();
+        using var investor = Browser();
+        using var second = Browser();
+        using var firstLogin = await Login(investor, email);
+        using var secondLogin = await Login(second, email);
+        using var founderLogin = await Login(founder, "farhan@nodifreight.example");
+        const string chat = "/conversations/1";
+        const string message = "Please retain this discussion.";
+        using var sent = await Post(investor, chat, chat + "/messages", new() { ["body"] = message });
+        Assert.Contains("Sadia Haque: " + message, await founder.GetStringAsync(chat));
+        using var closed = await Post(investor, "/settings", "/account/delete", new() { ["confirmation"] = "DELETE" });
+        Assert.Equal("/", closed.Headers.Location?.ToString());
+        foreach (var client in new[] { investor, second })
+        {
+            using var dashboard = await client.GetAsync("/dashboard");
+            Assert.Contains("/login", dashboard.Headers.Location?.ToString());
+        }
+        using var profile = await founder.GetAsync("/investors/1");
+        Assert.Equal(HttpStatusCode.NotFound, profile.StatusCode);
+        var history = await founder.GetStringAsync(chat);
+        Assert.Contains("Deleted user: " + message, history);
+        Assert.Contains("read-only", history);
+        Assert.DoesNotContain("Sadia Haque", history);
+        Assert.DoesNotContain(email, history);
+        Assert.DoesNotContain("action=\"/conversations/1/messages\"", history);
+        Assert.DoesNotContain("action=\"/conversations/1/members\"", history);
+    }
 }
