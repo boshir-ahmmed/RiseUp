@@ -345,4 +345,100 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
             Assert.Equal(Entities.Common.RequestStatus.Pending, await db.ConnectionRequests.Where(r => r.Id == id).Select(r => r.Status).SingleAsync());
         }
     }
+
+    [Fact]
+    public async Task MissingChatSwitchValuesLeaveMuteAndBlockInPlace()
+    {
+        using var founder = await Login(Founder);
+        const string chat = "/conversations/1";
+        foreach (var (action, field) in new[] { ("mute", "muted"), ("block", "blocked") })
+        {
+            var path = $"{chat}/{action}";
+            await Submit(founder, await founder.GetStringAsync(chat), path, new() { [field] = "true" });
+            var page = await founder.GetStringAsync(chat);
+            using var invalid = await founder.PostAsync(path, new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = Hidden(page, "__RequestVerificationToken")
+            }));
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        }
+        var current = await founder.GetStringAsync(chat);
+        Assert.Contains(">Unmute</button>", current);
+        Assert.Contains(">Unblock</button>", current);
+    }
+
+    [Fact]
+    public async Task MeetingFormsRequireMatchingChatAndCalendarUsesConfirmedDhakaTime()
+    {
+        using var founder = await Login(Founder);
+        using var investor = await Login(Investor);
+        using var team = await Login("rafi.ops");
+        const string chat = "/conversations/1";
+        const string propose = chat + "/meetings";
+        var start = DateTime.UtcNow.Date.AddDays(2).AddHours(7);
+        var dhaka = start.AddHours(6).ToString("yyyy-MM-ddTHH:mm");
+        var agenda = "Freight, logistics; next steps\r\n" + string.Concat(Enumerable.Repeat("ঢাকা ", 14));
+        var form = await founder.GetStringAsync(chat);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        var before = await db.Meetings.CountAsync();
+        using var incomplete = await founder.PostAsync(propose, new FormUrlEncodedContent(
+            [new("__RequestVerificationToken", Hidden(form, "__RequestVerificationToken")), new("slots", dhaka), new("slots", "invalid")]));
+        Assert.Equal(before, await db.Meetings.CountAsync());
+        await Submit(founder, form, propose, new() { ["slots"] = dhaka, ["agenda"] = agenda });
+        var id = await db.Meetings.MaxAsync(m => m.Id);
+        var path = $"/meetings/{id}/accept";
+        var calendar = $"/meetings/{id}/calendar.ics";
+        var page = await investor.GetStringAsync(chat);
+        Assert.DoesNotContain(path, await team.GetStringAsync(chat));
+        Assert.Contains(path, page);
+        Assert.Equal(HttpStatusCode.NotFound, (await investor.GetAsync(calendar)).StatusCode);
+        await Submit(investor, page, path, new() { ["conversationId"] = "1", ["slotTicks"] = "-1" });
+        await Submit(investor, page, path, new() { ["conversationId"] = "999", ["slotTicks"] = start.Ticks.ToString() });
+        Assert.Equal(HttpStatusCode.NotFound, (await investor.GetAsync(calendar)).StatusCode);
+        await Submit(investor, page, path, new() { ["conversationId"] = "1", ["slotTicks"] = start.Ticks.ToString() });
+        using var download = await team.GetAsync(calendar);
+        Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+        Assert.True(download.Headers.CacheControl?.NoStore);
+        var ics = await download.Content.ReadAsStringAsync();
+        Assert.Contains($"DTSTART:{start:yyyyMMddTHHmmssZ}", ics);
+        Assert.Contains($"DTEND:{start.AddMinutes(45):yyyyMMddTHHmmssZ}", ics);
+        Assert.DoesNotContain('\r', ics.Replace("\r\n", ""));
+        Assert.All(ics.Split("\r\n"), line => Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(line), 0, 75));
+        Assert.Contains(@"DESCRIPTION:Freight\, logistics\; next steps\nঢাকা", ics.Replace("\r\n ", ""));
+        var cancel = $"/meetings/{id}/cancel";
+        await Submit(founder, await founder.GetStringAsync(chat), cancel, new() { ["conversationId"] = "999" });
+        Assert.Equal(HttpStatusCode.OK, (await investor.GetAsync(calendar)).StatusCode);
+        await Submit(founder, await founder.GetStringAsync(chat), cancel, new() { ["conversationId"] = "1" });
+        Assert.Equal(HttpStatusCode.NotFound, (await investor.GetAsync(calendar)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ArchivedChatRetainsPrivateAttachmentForParticipants()
+    {
+        using var founder = await Login(Founder);
+        using var investor = await Login(Investor);
+        using var outsider = await Login("imran@angel.example");
+        const string chat = "/conversations/1";
+        var page = await founder.GetStringAsync(chat);
+        var bytes = "%PDF-1.4 sample"u8.ToArray();
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent(Hidden(page, "__RequestVerificationToken")), "__RequestVerificationToken" },
+            { new StringContent("Archived report"), "body" },
+            { new ByteArrayContent(bytes) { Headers = { ContentType = new("application/pdf") } }, "file", "report.pdf" }
+        };
+        using var sent = await founder.PostAsync(chat + "/messages", form);
+        Assert.Equal(HttpStatusCode.Redirect, sent.StatusCode);
+        await Submit(founder, await founder.GetStringAsync(chat), chat + "/archive", new() { ["archived"] = "true" });
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        var message = await db.Messages.Include(m => m.Attachment).SingleAsync(m => m.Body == "Archived report");
+        Assert.Equal(Entities.Common.ScanStatus.Clean, message.Attachment!.ScanStatus);
+        var path = $"/media/{message.AttachmentId}?download=true";
+        Assert.Contains("report.pdf", await investor.GetStringAsync(chat));
+        Assert.Equal(bytes, await investor.GetByteArrayAsync(path));
+        Assert.Equal(bytes, await founder.GetByteArrayAsync(path));
+        Assert.Equal(HttpStatusCode.NotFound, (await outsider.GetAsync(path)).StatusCode);
+    }
 }

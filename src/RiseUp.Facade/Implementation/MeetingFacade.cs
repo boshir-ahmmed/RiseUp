@@ -37,16 +37,18 @@ public sealed class MeetingFacade(ConversationAccess access, IMeetingRepository 
     {
         var (c, kind, parties) = await access.LoadAsync(actor, conversationId, ct);
         if (c is null || kind is null) return [];
+        var canSchedule = kind != MemberKind.Team && await BlockedAsync(c, parties, ct) is null;
         return (await meetings.ListForConversationAsync(c.Id, ct)).Select(m => new MeetingDto(m.Id,
             parties.AuthorClosed(m.ProposedByKind) ? "Deleted user" : m.ProposedByName,
             m.ProposedByKind == kind, m.Slots.ToList(), m.Agenda, m.Status,
-            m.ConfirmedSlotUtc, !parties.Closed && m.Status == MeetingStatus.Proposed && kind != MemberKind.Team && kind != m.ProposedByKind && m.Slots.Any(s => s > clock.UtcNow),
-            !parties.Closed && CanCancel(m) && kind == m.ProposedByKind, IsExpired(m))).ToList();
+            m.ConfirmedSlotUtc, canSchedule && m.Status == MeetingStatus.Proposed && kind != m.ProposedByKind && m.Slots.Any(s => s > clock.UtcNow),
+            !parties.Closed && CanCancel(m) && kind == m.ProposedByKind && m.ProposedByAccountId == actor.AccountId, IsExpired(m))).ToList();
     }
 
     public async Task<Result<int>> ProposeAsync(Actor actor, int conversationId, IReadOnlyList<DateTime> slotsUtc, string? agenda, CancellationToken ct = default)
     {
-        var (c, kind, parties) = await access.LoadAsync(actor, conversationId, ct);
+        await using var tx = await uow.BeginTransactionAsync(ct);
+        var (c, kind, parties) = await access.LoadForDeliveryAsync(actor, conversationId, ct);
         if (c is null || kind is null) return Guard.Forbidden("You are not a participant in this conversation.");
         if (kind == MemberKind.Team) return Guard.Forbidden("Only the startup owner and the investor can schedule meetings.");
         if (await BlockedAsync(c, parties, ct) is { } blocked) return new Error(ErrorCodes.NotConnected, blocked);
@@ -69,14 +71,20 @@ public sealed class MeetingFacade(ConversationAccess access, IMeetingRepository 
             Body = $"{name} proposed a meeting ({slots.Count} time slot{(slots.Count == 1 ? "" : "s")}). The call happens on your own video tool — RiseUp does not host calls." }, ct);
         await NotifyOtherAsync(c, kind.Value, $"{name} proposed a meeting.", ct);
         await uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return Result.Success(meeting.Id, "Meeting proposal sent.");
     }
 
-    public async Task<Result> AcceptAsync(Actor actor, int meetingId, DateTime slotUtc, CancellationToken ct = default)
+    public Task<Result> AcceptAsync(Actor actor, int meetingId, DateTime slotUtc, CancellationToken ct = default) =>
+        AcceptAsync(actor, meetingId, slotUtc, null, ct);
+
+    public async Task<Result> AcceptAsync(Actor actor, int meetingId, DateTime slotUtc, int? expectedConversationId, CancellationToken ct)
     {
         var m = await meetings.GetByIdAsync(meetingId, ct);
-        if (m is null) return Result.Failure(Guard.NotFound("Meeting"));
-        var (c, kind, parties) = await access.LoadAsync(actor, m.ConversationId, ct);
+        if (m is null || (expectedConversationId.HasValue && m.ConversationId != expectedConversationId))
+            return Result.Failure(Guard.NotFound("Meeting"));
+        await using var tx = await uow.BeginTransactionAsync(ct);
+        var (c, kind, parties) = await access.LoadForDeliveryAsync(actor, m.ConversationId, ct);
         if (c is null || kind is null or MemberKind.Team) return Result.Failure(Guard.Forbidden());
         if (kind == m.ProposedByKind) return Result.Failure(Guard.Forbidden("The other side confirms the meeting."));
         if (m.Status != MeetingStatus.Proposed) return Result.Failure(ErrorCodes.NotPending, "This meeting is no longer open.");
@@ -84,30 +92,41 @@ public sealed class MeetingFacade(ConversationAccess access, IMeetingRepository 
         slotUtc = DateTime.SpecifyKind(slotUtc, DateTimeKind.Utc);
         if (!m.Slots.Contains(slotUtc)) return Result.Failure(ErrorCodes.Validation, "Pick one of the proposed slots.");
         if (slotUtc <= clock.UtcNow) return Result.Failure(ErrorCodes.Validation, "That slot is in the past. Ask for new times.");
-        m.Status = MeetingStatus.Confirmed; m.ConfirmedSlotUtc = slotUtc;
+        if (!await meetings.TryTransitionAsync(m.Id, MeetingStatus.Proposed, MeetingStatus.Confirmed, slotUtc, clock.UtcNow, ct))
+            return Result.Failure(ErrorCodes.NotPending, "This meeting changed. Refresh the conversation.");
+        if (slotUtc <= clock.UtcNow) return Result.Failure(ErrorCodes.NotPending, "The selected time has passed.");
         var name = await names.CurrentNameAsync(actor, ct);
         await conversations.AddMessageAsync(new Message { ConversationId = c.Id, AuthorKind = kind.Value, AuthorName = "RiseUp", IsSystem = true, SentAtUtc = clock.UtcNow,
             Body = $"Meeting confirmed for {DhakaTime.ToDhaka(slotUtc):ddd dd MMM yyyy, HH:mm} (Dhaka)." }, ct);
         await NotifyOtherAsync(c, kind.Value, $"{name} confirmed the meeting for {DhakaTime.ToDhaka(slotUtc):dd MMM, HH:mm} (Dhaka).", ct);
         await uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return Result.Success("Meeting confirmed. Add it to your calendar.");
     }
 
-    public async Task<Result> CancelAsync(Actor actor, int meetingId, CancellationToken ct = default)
+    public Task<Result> CancelAsync(Actor actor, int meetingId, CancellationToken ct = default) =>
+        CancelAsync(actor, meetingId, null, ct);
+
+    public async Task<Result> CancelAsync(Actor actor, int meetingId, int? expectedConversationId, CancellationToken ct)
     {
         var m = await meetings.GetByIdAsync(meetingId, ct);
-        if (m is null) return Result.Failure(Guard.NotFound("Meeting"));
-        var (c, kind, parties) = await access.LoadAsync(actor, m.ConversationId, ct);
-        if (c is null || kind != m.ProposedByKind) return Result.Failure(Guard.Forbidden("Only the person who proposed the meeting can cancel it."));
+        if (m is null || (expectedConversationId.HasValue && m.ConversationId != expectedConversationId))
+            return Result.Failure(Guard.NotFound("Meeting"));
+        await using var tx = await uow.BeginTransactionAsync(ct);
+        var (c, kind, parties) = await access.LoadForDeliveryAsync(actor, m.ConversationId, ct);
+        if (c is null || kind != m.ProposedByKind || m.ProposedByAccountId != actor.AccountId) return Result.Failure(Guard.Forbidden("Only the person who proposed the meeting can cancel it."));
         if (m.Status == MeetingStatus.Cancelled) return Result.Success("Already cancelled.");
         if (parties.Closed)
             return Result.Failure(ErrorCodes.NotConnected, "This conversation is read-only.");
         if (!CanCancel(m)) return Result.Failure(ErrorCodes.NotPending, "This meeting has already started or expired.");
         var description = m.Status == MeetingStatus.Confirmed ? "confirmed meeting" : "meeting proposal";
-        m.Status = MeetingStatus.Cancelled;
+        if (!await meetings.TryTransitionAsync(m.Id, m.Status, MeetingStatus.Cancelled, m.ConfirmedSlotUtc, clock.UtcNow, ct))
+            return Result.Failure(ErrorCodes.NotPending, "This meeting changed. Refresh the conversation.");
+        if (!CanCancel(m)) return Result.Failure(ErrorCodes.NotPending, "This meeting has already started or expired.");
         await NotifyOtherAsync(c, kind.Value, $"{m.ProposedByName} cancelled the {description}.", ct);
         await conversations.AddMessageAsync(new Message { ConversationId = c.Id, AuthorKind = kind.Value, AuthorName = "RiseUp", IsSystem = true, SentAtUtc = clock.UtcNow, Body = $"{m.ProposedByName} cancelled the {description}." }, ct);
         await uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return Result.Success("Meeting cancelled.");
     }
 

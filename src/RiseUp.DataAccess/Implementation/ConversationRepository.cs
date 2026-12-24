@@ -19,6 +19,8 @@ public sealed class ConversationRepository(RiseUpDbContext db) : Repository<Conv
 {
     public Task<Conversation?> GetWithMembersAsync(int id, CancellationToken ct = default) =>
         Set.Include(c => c.Members).FirstOrDefaultAsync(c => c.Id == id, ct);
+    public Task<Conversation?> GetDeliverySnapshotAsync(int id, CancellationToken ct) =>
+        Set.AsNoTracking().Include(c => c.Members.Where(m => m.RemovedAtUtc == null)).SingleOrDefaultAsync(c => c.Id == id, ct);
     public Task<Conversation?> GetByPairAsync(int startupId, int investorId, CancellationToken ct = default) =>
         Set.FirstOrDefaultAsync(c => c.StartupId == startupId && c.InvestorId == investorId, ct);
     public async Task<IReadOnlyList<Conversation>> ListForStartupAsync(int startupId, CancellationToken ct = default) =>

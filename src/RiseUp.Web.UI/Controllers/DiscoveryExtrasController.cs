@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RiseUp.Entities.Common;
@@ -59,9 +60,19 @@ public sealed class DiscoveryExtrasController(IPitchPackageFacade packages, ISho
     // ------------------------------------------------------------ meetings (inside a connected conversation)
     /// <summary>Slots arrive as Dhaka wall-clock times from datetime-local inputs.</summary>
     [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/conversations/{id:int}/meetings")]
-    public async Task<IActionResult> Propose(int id, DateTime?[]? slots, string? agenda, CancellationToken ct)
+    public async Task<IActionResult> Propose(int id, [FromForm] string?[]? slots, string? agenda, CancellationToken ct)
     {
-        var utc = (slots ?? []).Where(s => s is not null).Select(s => DhakaTime.FromDhaka(s!.Value)).ToList();
+        if (!ModelState.IsValid || slots is null || slots.Length > BusinessRules.MeetingSlotsMax)
+            return InvalidMeeting(id);
+        var utc = new List<DateTime>();
+        foreach (var raw in slots)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            if (!DateTime.TryParseExact(raw, ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF"],
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var local) || local.Year < DateTime.UtcNow.Year)
+                return InvalidMeeting(id);
+            utc.Add(DhakaTime.FromDhaka(local));
+        }
         Flash(await meetings.ProposeAsync(Actor, id, utc, agenda, ct));
         return Redirect($"/conversations/{id}#meetings");
     }
@@ -69,24 +80,34 @@ public sealed class DiscoveryExtrasController(IPitchPackageFacade packages, ISho
     [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/meetings/{id:int}/accept")]
     public async Task<IActionResult> Accept(int id, long slotTicks, int conversationId, CancellationToken ct)
     {
-        Flash(await meetings.AcceptAsync(Actor, id, new DateTime(slotTicks, DateTimeKind.Utc), ct));
+        if (!ModelState.IsValid || conversationId <= 0 || slotTicks <= 0 || slotTicks > DateTime.MaxValue.Ticks)
+            return InvalidMeeting(conversationId);
+        Flash(await meetings.AcceptAsync(Actor, id, new DateTime(slotTicks, DateTimeKind.Utc), conversationId, ct));
         return Redirect($"/conversations/{conversationId}#meetings");
     }
 
     [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/meetings/{id:int}/cancel")]
-    public async Task<IActionResult> Cancel(int id, int conversationId, CancellationToken ct) { Flash(await meetings.CancelAsync(Actor, id, ct)); return Redirect($"/conversations/{conversationId}#meetings"); }
+    public async Task<IActionResult> Cancel(int id, int conversationId, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || conversationId <= 0) return InvalidMeeting(conversationId);
+        Flash(await meetings.CancelAsync(Actor, id, conversationId, ct));
+        return Redirect($"/conversations/{conversationId}#meetings");
+    }
+
+    private RedirectResult InvalidMeeting(int conversationId)
+    {
+        Flash(Result.Failure(ErrorCodes.Validation, "Check the meeting details and select a valid time."));
+        return Redirect(conversationId > 0 ? $"/conversations/{conversationId}#meetings" : "/conversations");
+    }
 
     /// <summary>Downloads a standards-compliant .ics file for a confirmed meeting.</summary>
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [Authorize(Policy = Policies.ChatParticipant), HttpGet("/meetings/{id:int}/calendar.ics")]
     public async Task<IActionResult> Calendar(int id, CancellationToken ct)
     {
         var r = await meetings.GetCalendarAsync(Actor, id, ct);
         if (r.IsFailure) return NotFound();
         var (start, title, agenda) = r.Value;
-        static string Esc(string s) => s.Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,").Replace("\n", "\\n");
-        var ics = string.Join("\r\n", "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//RiseUp//Meetings//EN", "BEGIN:VEVENT", $"UID:riseup-meeting-{id}@riseup",
-            $"DTSTAMP:{DateTime.UtcNow:yyyyMMddTHHmmssZ}", $"DTSTART:{start:yyyyMMddTHHmmssZ}", $"DTEND:{start.AddMinutes(45):yyyyMMddTHHmmssZ}",
-            $"SUMMARY:{Esc(title)}", $"DESCRIPTION:{Esc(string.IsNullOrEmpty(agenda) ? "Video call link: agree in your RiseUp conversation." : agenda)}", "END:VEVENT", "END:VCALENDAR", "");
-        return File(System.Text.Encoding.UTF8.GetBytes(ics), "text/calendar", $"riseup-meeting-{id}.ics");
+        return File(MeetingCalendar.Create(id, start, title, agenda), "text/calendar", $"riseup-meeting-{id}.ics");
     }
 }

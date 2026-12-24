@@ -97,6 +97,7 @@ public sealed class ConversationFacade(ConversationAccess access, IConversationR
         var roster = (await team.ListForStartupAsync(c.StartupId, readOnly: true, ct)).ToDictionary(t => t.Id);
         var photoA = await profiles.PhotoIdsForAccountsAsync(messages.Where(m => m.AuthorAccountId != null).Select(m => m.AuthorAccountId!.Value).Distinct().ToList(), ct);
         var photoT = await profiles.PhotoIdsForTeamAsync(messages.Where(m => m.AuthorTeamAccountId != null).Select(m => m.AuthorTeamAccountId!.Value).Distinct().ToList(), ct);
+        var summary = await SummaryAsync(actor, c, parties, null, ct);
         var dtos = messages.Select(m =>
         {
             var mine = (m.AuthorAccountId != null && m.AuthorAccountId == actor.AccountId) || (m.AuthorTeamAccountId != null && m.AuthorTeamAccountId == actor.TeamAccountId);
@@ -108,9 +109,9 @@ public sealed class ConversationFacade(ConversationAccess access, IConversationR
             if (m.IsSystem && body.EndsWith(" joined the conversation.", StringComparison.Ordinal)
                 && !roster.Values.Any(t => body.StartsWith(t.FullName + " (", StringComparison.Ordinal)))
                 body = "A team member joined the conversation.";
-            var canChange = mine && !deleted && !parties.Closed;
+            var canChange = mine && !m.IsSystem && !deleted && !parties.Closed;
             return new MessageDto(m.Id, m.IsSystem ? "RiseUp" : author, deleted ? "" : body, m.SentAtUtc, mine, m.IsSystem, m.EditedAtUtc is not null, deleted,
-                canChange && now - m.SentAtUtc < BusinessRules.MessageEditWindow, canChange,
+                canChange && summary.DisabledReason is null && now - m.SentAtUtc < BusinessRules.MessageEditWindow, canChange,
                 closed ? null : m.AuthorAccountId is int pa && photoA.TryGetValue(pa, out var p1) ? UrlRewrite.Media(p1) : m.AuthorTeamAccountId is int pt && photoT.TryGetValue(pt, out var p2) ? UrlRewrite.Media(p2) : null,
                 deleted ? null : m.AttachmentId, deleted ? null : m.Attachment?.FileName);
         }).ToList();
@@ -128,7 +129,6 @@ public sealed class ConversationFacade(ConversationAccess access, IConversationR
             var otherId = kind == MemberKind.Owner ? investor?.AccountId : startup?.OwnerAccountId;
             if (otherId is int oid && await accounts.GetByIdAsync(oid, ct) is { DeletedAtUtc: null } other) { email = other.Email; phone = other.Phone; }
         }
-        var summary = await SummaryAsync(actor, c, parties, null, ct);
         return Result.Success(new ConversationDto(summary, members, dtos, email, phone, older));
     }
 
@@ -155,18 +155,29 @@ public sealed class ConversationFacade(ConversationAccess access, IConversationR
     {
         if (body.Length > BusinessRules.MessageMax || (string.IsNullOrWhiteSpace(body) && attachment is null))
             return new Error(ErrorCodes.Validation, "Write a message, attach a file, or both. Text can be up to 2,000 characters.");
-        var (c, kind, parties) = await access.LoadAsync(actor, conversationId, ct);
-        if (c is null || kind is null) return Guard.Forbidden("You are not a participant in this conversation.");
+        Entities.Media.MediaAsset? asset = null;
+        if (attachment is not null)
+        {
+            var (initial, sender, initialParties) = await access.LoadAsync(actor, conversationId, ct);
+            if (initial is null || sender is null) return Guard.Forbidden();
+            if (DisabledReason(initialParties, await BlockedByAsync(initial, ct)) is { } disabled)
+                return new Error(ErrorCodes.MessagingDisabled, disabled);
+            var accepted = await intake.AcceptAsync(MediaKind.ChatAttachment, attachment, initial.StartupId, actor.AccountId, actor.TeamAccountId, ct);
+            if (accepted.IsFailure) return accepted.Error;
+            asset = accepted.Value;
+        }
+
+        // Do not hold a transaction open during scanning. Membership, mute state, the
+        // message and notifications must agree at the time delivery commits.
+        await using var tx = await uow.BeginTransactionAsync(ct);
+        var (c, kind, parties) = await access.LoadForDeliveryAsync(actor, conversationId, ct);
+        if (c is null || kind is null || (asset is not null && asset.OwnerStartupId != c.StartupId))
+            return Guard.Forbidden("You are not a participant in this conversation.");
         if (DisabledReason(parties, await BlockedByAsync(c, ct)) is { } reason) return new Error(ErrorCodes.MessagingDisabled, reason);
         var now = clock.UtcNow;
         var authorName = await names.CurrentNameAsync(actor, ct);
-        var m = new Message { ConversationId = c.Id, AuthorKind = kind.Value, AuthorAccountId = actor.AccountId, AuthorTeamAccountId = actor.TeamAccountId, AuthorName = authorName, Body = body.Trim(), SentAtUtc = now };
-        if (attachment is not null)
-        {
-            var accepted = await intake.AcceptAsync(MediaKind.ChatAttachment, attachment, c.StartupId, actor.AccountId, actor.TeamAccountId, ct);
-            if (accepted.IsFailure) return accepted.Error;
-            m.Attachment = accepted.Value;
-        }
+        var m = new Message { ConversationId = c.Id, AuthorKind = kind.Value, AuthorAccountId = actor.AccountId,
+            AuthorTeamAccountId = actor.TeamAccountId, AuthorName = authorName, Body = body.Trim(), SentAtUtc = now, Attachment = asset };
         await conversations.AddMessageAsync(m, ct);
         foreach (var member in c.Members.Where(x => x.RemovedAtUtc == null && !x.Muted && !(x.AccountId != null && x.AccountId == actor.AccountId) && !(x.TeamAccountId != null && x.TeamAccountId == actor.TeamAccountId)))
         {
@@ -174,6 +185,7 @@ public sealed class ConversationFacade(ConversationAccess access, IConversationR
             else if (member.TeamAccountId is int tid) await activity.NotifyTeamAsync(tid, $"New message from {authorName}.", $"/conversations/{c.Id}#msgs", ct);
         }
         await uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return Result.Success(new MessageDto(m.Id, m.AuthorName, m.Body, now, true, false, false, false, true, true, AttachmentId: m.AttachmentId, FileName: m.Attachment?.FileName));
     }
 
@@ -182,17 +194,19 @@ public sealed class ConversationFacade(ConversationAccess access, IConversationR
 
     public async Task<Result> EditAsync(Actor actor, int messageId, string body, int? expectedConversationId, CancellationToken ct)
     {
+        await using var tx = await uow.BeginTransactionAsync(ct);
         var m = await conversations.GetMessageAsync(messageId, ct);
         if (m is null || (expectedConversationId.HasValue && expectedConversationId != m.ConversationId)) return Result.Failure(Guard.NotFound("Message"));
         var (c, kind, parties) = await access.LoadAsync(actor, m.ConversationId, ct);
         var mine = (m.AuthorAccountId != null && m.AuthorAccountId == actor.AccountId) || (m.AuthorTeamAccountId != null && m.AuthorTeamAccountId == actor.TeamAccountId);
-        if (c is null || kind is null || !mine || m.DeletedAtUtc is not null) return Result.Failure(Guard.Forbidden("You can only edit your own messages."));
-        if (parties.Closed)
-            return Result.Failure(ErrorCodes.MessagingDisabled, ClosedReason);
+        if (c is null || kind is null || m.IsSystem || !mine || m.DeletedAtUtc is not null) return Result.Failure(Guard.Forbidden("You can only edit your own messages."));
+        if (DisabledReason(parties, await BlockedByAsync(c, ct)) is { } reason)
+            return Result.Failure(ErrorCodes.MessagingDisabled, reason);
         if (clock.UtcNow - m.SentAtUtc >= BusinessRules.MessageEditWindow) return Result.Failure(ErrorCodes.EditWindowClosed, "Messages can only be edited for 15 minutes.");
         if ((string.IsNullOrWhiteSpace(body) && m.AttachmentId is null) || body.Length > BusinessRules.MessageMax) return Result.Failure(ErrorCodes.Validation, "Add message text or keep the attached file. Text can be up to 2,000 characters.");
         m.Body = body.Trim(); m.EditedAtUtc = clock.UtcNow;
         await uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return Result.Success("Message edited.");
     }
 
@@ -201,16 +215,19 @@ public sealed class ConversationFacade(ConversationAccess access, IConversationR
 
     public async Task<Result> DeleteAsync(Actor actor, int messageId, int? expectedConversationId, CancellationToken ct)
     {
+        await using var tx = await uow.BeginTransactionAsync(ct);
         var m = await conversations.GetMessageAsync(messageId, ct);
         if (m is null || (expectedConversationId.HasValue && expectedConversationId != m.ConversationId)) return Result.Failure(Guard.NotFound("Message"));
         var (c, kind, parties) = await access.LoadAsync(actor, m.ConversationId, ct);
         var mine = (m.AuthorAccountId != null && m.AuthorAccountId == actor.AccountId) || (m.AuthorTeamAccountId != null && m.AuthorTeamAccountId == actor.TeamAccountId);
-        if (c is null || kind is null || !mine) return Result.Failure(Guard.Forbidden("You can only delete your own messages."));
+        if (c is null || kind is null || m.IsSystem || !mine) return Result.Failure(Guard.Forbidden("You can only delete your own messages."));
         if (parties.Closed)
             return Result.Failure(ErrorCodes.MessagingDisabled, ClosedReason);
+        if (m.DeletedAtUtc is not null) return Result.Success("Message already deleted.");
         m.DeletedAtUtc = clock.UtcNow;
         await activity.AuditAsync(actor, "Deleted own message for everyone", $"conversation:{c.Id}/message:{m.Id}", "author request", ct: ct);
         await uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return Result.Success("Message deleted for everyone.");
     }
 

@@ -200,6 +200,17 @@ public class SqlServerCommerceTests
             Assert.False(invited.Value.ViewerCanInvite);
             var accepted = await Run<IConnectionRequestFacade, Result>(f => f.RespondAsync(actor, invite.Value, true, null));
             Assert.True(accepted.IsSuccess, accepted.Error.Message);
+            var chatId = await db.Conversations.Select(c => c.Id).SingleAsync();
+            var start = DateTime.UtcNow.AddDays(2).Date;
+            var meeting = await Run<IMeetingFacade, Result<int>>(f => f.ProposeAsync(recipient, chatId, [start], "Discuss milestones"));
+            Assert.True(meeting.IsSuccess, meeting.Error.Message);
+            var acceptedSlot = await Run<IMeetingFacade, Result>(f => f.AcceptAsync(actor, meeting.Value, start, chatId, default));
+            Assert.True(acceptedSlot.IsSuccess, acceptedSlot.Error.Message);
+            Assert.Equal(start, await db.Meetings.Select(m => m.ConfirmedSlotUtc).SingleAsync());
+            var cancelled = await Run<IMeetingFacade, Result>(f => f.CancelAsync(recipient, meeting.Value, chatId, default));
+            Assert.True(cancelled.IsSuccess, cancelled.Error.Message);
+            Assert.Equal(MeetingStatus.Cancelled, await db.Meetings.Select(m => m.Status).SingleAsync());
+
             var investment = await Run<IInvestmentFacade, Result>(f => f.ProposeAsync(recipient, startup.Id, investor.Id, 0,
                 1200000.75m, DateOnly.FromDateTime(DateTime.UtcNow), null, default));
             Assert.True(investment.IsSuccess, investment.Error.Message);
