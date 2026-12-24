@@ -180,4 +180,79 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         await Consent(investor, false, false);
         await CheckProfiles(false, false);
     }
+
+    [Fact]
+    public async Task OwnerCanAssignExistingAndFutureChatsThenDeactivateAndRestoreAMember()
+    {
+        using var founder = await Login(Founder);
+        using var investor = await Login(Investor);
+        var form = await founder.GetStringAsync("/team");
+        const string email = "route.lead@nodifreight.example";
+        const string password = "Dispatch#2026";
+        var group = Hidden(form, "GroupIds");
+        var chat = "/conversations/" + group;
+        var member = new Dictionary<string, string>
+        {
+            ["FullName"] = "Route Lead", ["Designation"] = "Logistics Lead", ["Username"] = "route.lead",
+            ["Email"] = email, ["Password"] = password, ["GroupMode"] = "Selected", ["GroupIds"] = group
+        };
+        await Submit(founder, form, "/team", member);
+        var members = await founder.GetStringAsync("/team");
+        var row = Assert.Single(members.Split("</article>"), a => a.Contains(email));
+        var id = Capture(row, @"action=""/team/(\d+)/deactivate""");
+        using var team = await Login(email, password);
+        const string message = "I can coordinate the depot visit.";
+        await Submit(team, await team.GetStringAsync(chat), chat + "/messages", new() { ["body"] = message });
+        Assert.Contains(message, await investor.GetStringAsync(chat));
+
+        member["Password"] = "";
+        member["GroupMode"] = "AllExcept";
+        await Submit(founder, await founder.GetStringAsync("/team?edit=" + id), $"/team/{id}/edit", member);
+        Assert.DoesNotContain($"href=\"{chat}\"", await team.GetStringAsync("/conversations"));
+
+        // Accept the seeded invitation after the owner selected All except the original chat.
+        var requests = await founder.GetStringAsync("/requests?show=pending");
+        var accept = Capture(requests, @"action=""(/requests/\d+/respond)""");
+        var future = await Submit(founder, requests, accept, new() { ["accept"] = "true" });
+        Assert.Matches(@"^/conversations/\d+$", future);
+        Assert.NotEqual(chat, future);
+        Assert.Contains($"href=\"{future}\"", await team.GetStringAsync("/conversations"));
+        await Submit(founder, await founder.GetStringAsync("/team"), $"/team/{id}/deactivate", new());
+        using var stale = await team.GetAsync(future);
+        Assert.Equal(HttpStatusCode.Redirect, stale.StatusCode);
+        Assert.Contains("/login", stale.Headers.Location!.ToString());
+        await Submit(founder, await founder.GetStringAsync("/team"), $"/team/{id}/reactivate", new() { ["restore"] = "true" });
+        using var restored = await Login("route.lead", password);
+        var chats = await restored.GetStringAsync("/conversations");
+        Assert.Contains($"href=\"{future}\"", chats);
+        Assert.DoesNotContain($"href=\"{chat}\"", chats);
+    }
+
+    [Fact]
+    public async Task ReportMovesFromInvestorToModeratorHistoryAndSuperAdminAudit()
+    {
+        using var investor = await Login(Investor);
+        var profile = await investor.GetStringAsync("/startups/1");
+        var report = Assert.Single(profile.Split("</form>"), f => f.Contains("action=\"/reports\""));
+        await Submit(investor, report, "/reports", new()
+        {
+            ["kind"] = Hidden(report, "kind"), ["target"] = Hidden(report, "target"), ["reason"] = Hidden(report, "reason")
+        });
+        using var moderator = await Login("moderator@riseup.example");
+        var queue = await moderator.GetStringAsync("/admin/reports");
+        Assert.Contains("startup:1", queue);
+        Assert.Contains("Reported from profile page", queue);
+        var id = Capture(queue, @"action=""/admin/reports/(\d+)/resolve""");
+        const string resolution = "Reviewed the startup profile and found no issue.";
+        await Submit(moderator, queue, $"/admin/reports/{id}/resolve", new() { ["actioned"] = "false", ["note"] = resolution });
+        Assert.DoesNotContain($"/admin/reports/{id}/resolve", await moderator.GetStringAsync("/admin/reports"));
+        using var admin = await Login("super@riseup.example");
+        var audit = await admin.GetStringAsync("/admin/audit");
+        Assert.Contains($"report:{id}", audit);
+        Assert.Contains(resolution, audit);
+        var history = await moderator.GetStringAsync("/admin/reports?history=true");
+        Assert.Contains($"#{id}", history);
+        Assert.Contains("Dismissed", history);
+        Assert.Contains(resolution, history);
+    }
 }
