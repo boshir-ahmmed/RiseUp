@@ -11,6 +11,7 @@
     var displayName = Model.FounderLegalName is not null ? Model.PublicName ?? "Founder" : Model.Name;
 }
 <div class="page-h"><div><h1>Edit profile</h1><p>One section at a time. Choose a step to get started.</p></div><a class="btn btn-outline" href="/me">View profile</a></div>
+<partial name="_AccountChecks" />
 <div class="profile-editor stack" data-profile-editor data-initial-step="@ViewData["ProfileStep"]">
     <nav class="card profile-steps" aria-label="Edit profile steps"><ol>
         @for (var i = 0; i < steps.Length; i++)

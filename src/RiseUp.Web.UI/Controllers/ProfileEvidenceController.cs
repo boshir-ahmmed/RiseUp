@@ -21,7 +21,7 @@ public sealed class ProfileEvidenceController(IProfileEvidenceFacade evidence, I
     }
 
     [Authorize(Policy = Policies.ChatParticipant), HttpPost("/profile-evidence"), RequestSizeLimit(11 * 1024 * 1024)]
-    public async Task<IActionResult> Submit(int? id, string label, string? referenceUrl, IFormFile? file, CancellationToken ct)
+    public async Task<IActionResult> Submit(int? id, int? pitch, string label, string? referenceUrl, IFormFile? file, CancellationToken ct)
     {
         RiseUp.Facade.Media.UploadedFile? uploaded = null;
         try
@@ -29,13 +29,13 @@ public sealed class ProfileEvidenceController(IProfileEvidenceFacade evidence, I
             if (file is not null)
             {
                 var saved = await UploadSaver.SaveAsync(file, Actor.IsTeamMember && label == "Selfie" ? [".jpg", ".jpeg", ".png"] : [".pdf", ".jpg", ".jpeg", ".png"], storage, null, ct);
-                if (saved.File is null) { Flash(Result.Failure(ErrorCodes.Validation, saved.Error!)); return RedirectToAction(nameof(Index)); }
+                if (saved.File is null) { Flash(Result.Failure(ErrorCodes.Validation, saved.Error!)); return RedirectToAction(nameof(Index), new { pitch }); }
                 uploaded = saved.File;
             }
             var result = await evidence.SubmitAsync(Actor, id, label, referenceUrl, uploaded, ct);
             if (result.IsSuccess) uploaded = null;
             Flash(result);
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(Index), new { pitch });
         }
         finally { if (uploaded is not null) await storage.DeleteAsync(uploaded.StorageKey, CancellationToken.None); }
     }

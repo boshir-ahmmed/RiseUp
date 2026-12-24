@@ -51,7 +51,8 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
 
         var investor = actor.IsInvestor ? await investors.GetByIdAsync(actor.InvestorId!.Value, ct) : null;
         var verifiedInvestor = investor?.IsActiveVerifiedAt(clock.UtcNow) == true;
-        var isConnected = investor is not null && await connections.GetConnectionAsync(s.Id, investor.Id, ct) is not null;
+        var connection = investor is null ? null : await connections.GetConnectionAsync(s.Id, investor.Id, ct);
+        var isConnected = connection is not null;
         var canSeeRestricted = isOwner || verifiedInvestor;       // FR-027
         var canSeeContact = isOwner || isConnected;               // FR-041
         var founder = await accounts.GetByIdAsync(s.OwnerAccountId, ct);
@@ -92,7 +93,7 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
             ownerProfile?.LogoMediaId is int personalLogo ? UrlRewrite.Media(personalLogo) : null,
             pending?.Type == RequestType.Pitch ? pending.Id : null, pending?.Type == RequestType.Invitation, founder?.PublicName, cards,
             owner?.Phone is { } phone && phone == owner.VerifiedPhone, s.Country, s.City, s.ProductStage, s.PublicationStatus, s.IsRaising, s.LegalStructure,
-            s.Metrics.Select(m => new StartupMetricDto(m.Id, m.Name, m.Value, m.Period, m.UpdatedAtUtc ?? m.CreatedAtUtc)).ToList(), await evidence.BusinessStatusAsync(s.Id, ct)));
+            s.Metrics.Select(m => new StartupMetricDto(m.Id, m.Name, m.Value, m.Period, m.UpdatedAtUtc ?? m.CreatedAtUtc)).ToList(), await evidence.BusinessStatusAsync(s.Id, ct), connection?.ConversationId));
     }
 
     /// <summary>FR-020: ordinary edits keep verification; legal identity changes require a fresh business review.</summary>

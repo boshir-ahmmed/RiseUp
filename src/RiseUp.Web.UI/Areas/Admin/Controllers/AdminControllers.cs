@@ -8,6 +8,7 @@ using RiseUp.Facade.Startups;
 using RiseUp.Facade.Verification;
 using RiseUp.Facade.Wallets;
 using RiseUp.Framework.Constants;
+using RiseUp.Framework.Results;
 using RiseUp.Web.UI.Infrastructure;
 using RiseUp.Web.UI.ViewModels;
 
@@ -58,8 +59,15 @@ public sealed class VerificationController(IVerificationFacade verification) : A
             approve ? await verification.ApproveAsync(Actor, id, note ?? "", earliestEvidenceExpiry, ct) : await verification.RejectAsync(Actor, id, note ?? "", ct), nameof(Index));
 
     [HttpPost("/admin/verification/expire")]
-    public async Task<IActionResult> Expire(VerificationSubject subject, int subjectId, string reason, CancellationToken ct) =>
-        Back(await verification.ExpireAsync(Actor, subject, subjectId, reason ?? "evidence expired", ct), nameof(Index));
+    public async Task<IActionResult> Expire(int applicationId, bool confirmed, string reason, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || !confirmed || string.IsNullOrWhiteSpace(reason) || reason.Trim().Length is < 5 or > 500)
+            return Back(Result.Failure(ErrorCodes.Validation, "Confirm expiry and give a reason of 5–500 characters."), nameof(Index));
+        var current = (await verification.ListQueueAsync(Actor, ct)).SingleOrDefault(a => a.Id == applicationId && a.CanExpire);
+        if (current is null)
+            return Back(Result.Failure(ErrorCodes.Conflict, "This verification is no longer eligible for expiry. Review the current application."), nameof(Index));
+        return Back(await verification.ExpireAsync(Actor, current.Subject, current.SubjectId, reason.Trim(), ct), nameof(Index));
+    }
 
     [HttpPost("/admin/transfers/{id:int}/decide")]
     public async Task<IActionResult> DecideTransfer(int id, bool approve, string note, [FromServices] IWebHostEnvironment environment, CancellationToken ct) =>
@@ -103,8 +111,17 @@ public sealed class ReportsController(IModerationFacade moderation, IStartupFaca
         Back(await moderation.ResolveAsync(Actor, id, actioned, note ?? "", ct), nameof(Index));
 
     [HttpPost("/admin/startups/{id:int}/suspend")]
-    public async Task<IActionResult> Suspend(int id, bool suspend, string reason, CancellationToken ct) =>
-        Back(suspend ? await startups.SuspendAsync(Actor, id, reason ?? "", ct) : await startups.LiftSuspensionAsync(Actor, id, reason ?? "", ct), nameof(Index));
+    public async Task<IActionResult> Suspend(int id, int reportId, bool? suspend, bool confirmed, string reason, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || !confirmed || suspend is null || string.IsNullOrWhiteSpace(reason))
+            return Back(Result.Failure(ErrorCodes.Validation, "Confirm the account action and record a reason."), nameof(Index));
+        var report = await moderation.GetReportAsync(Actor, reportId, ct);
+        if (report?.Startup is not { } target || target.Id != id || target.Suspended == suspend
+            || (suspend.Value && report.Status != ReportStatus.Open))
+            return Back(Result.Failure(ErrorCodes.Conflict, "Review the latest account and report status before taking action."), nameof(Index));
+        return Back(suspend.Value ? await startups.SuspendAsync(Actor, id, reason, ct)
+            : await startups.LiftSuspensionAsync(Actor, id, reason, ct), nameof(Index));
+    }
 }
 
 [Area("Admin"), Authorize(Policy = Policies.FinanceAdmin)]

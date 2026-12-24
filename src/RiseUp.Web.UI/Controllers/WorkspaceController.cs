@@ -102,12 +102,13 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
 
     // ------------------------------------------------------------ conversations
     [Authorize(Policy = Policies.ChatParticipant), HttpGet("/" + UrlRewrite.Conversations + "/{id:int?}")]
-    public async Task<IActionResult> Conversations(int? id, int? before, CancellationToken ct)
+    public async Task<IActionResult> Conversations(int? id, int? before, bool archived, CancellationToken ct)
     {
         var list = await conversations.ListAsync(Actor, ct);
         var inbox = await notifications.GetInboxAsync(Actor, ct);
         var unread = inbox.UnreadConversations.ToDictionary(entry => entry.Key, entry => entry.Value.Count);
-        var selected = id ?? list.FirstOrDefault(c => unread.ContainsKey(c.Id))?.Id ?? list.FirstOrDefault()?.Id;
+        var folder = list.Where(c => c.Archived == archived).ToList();
+        var selected = id ?? folder.FirstOrDefault(c => unread.ContainsKey(c.Id))?.Id ?? folder.FirstOrDefault()?.Id;
         var detail = selected is int sid ? (await conversations.RecentAsync(Actor, sid, before, ct)) : null;
         if (detail is { IsFailure: true }) return Forbid();
         if (before == null && selected is int opened && unread.Remove(opened))
@@ -199,6 +200,16 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
 
     [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/conversations/{id:int}/block")]
     public async Task<IActionResult> Block(int id, bool blocked, CancellationToken ct) { Flash(await conversations.SetBlockedAsync(Actor, id, blocked, ct)); return Redirect($"/conversations/{id}"); }
+
+    [Authorize(Policy = Policies.ChatParticipant), HttpPost("/conversations/{id:int}/archive")]
+    public async Task<IActionResult> Archive(int id, bool? archived, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || archived is null) return BadRequest();
+        var result = await conversations.SetArchivedAsync(Actor, id, archived.Value, ct);
+        if (result.IsFailure) return Forbid();
+        Flash(result);
+        return Redirect($"/conversations/{id}");
+    }
 
     [Authorize(Policy = Policies.ChatParticipant), HttpPost("/conversations/{id:int}/mute")]
     public async Task<IActionResult> Mute(int id, bool muted, CancellationToken ct) { Flash(await conversations.SetMutedAsync(Actor, id, muted, ct)); return Redirect($"/conversations/{id}"); }

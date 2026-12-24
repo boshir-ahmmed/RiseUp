@@ -145,7 +145,8 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
                 p.LiveTitle!, p.LiveBody!, p.ImageStorageKey, p.PublishedAtUtc ?? p.CreatedAtUtc, likes.GetValueOrDefault(p.Id), comments.GetValueOrDefault(p.Id),
                 p.ShareCount, mine.Contains(p.Id), promoted.Contains(p.Id), startup?.Tagline ?? "", startup?.Stage, photo is int mid ? UrlRewrite.Media(mid) : null,
                 p.VideoMediaId is null ? null : UrlRewrite.Media(p.VideoMediaId), p.PosterMediaId is null ? null : UrlRewrite.Media(p.PosterMediaId), p.VideoSeconds,
-                p.ViewCount, savedIds.Contains(p.Id), latest.GetValueOrDefault(p.Id) ?? [], p.InvestorId));
+                p.ViewCount, savedIds.Contains(p.Id), latest.GetValueOrDefault(p.Id) ?? [], p.InvestorId,
+                startup is { PublicationStatus: PublicationStatus.Published, CoverMediaId: int cover } ? UrlRewrite.Media(cover) : null));
         }
         return result;
     }

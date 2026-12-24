@@ -6,4 +6,7 @@ using RiseUp.Framework.Results;
 
 namespace RiseUp.Facade.Moderation;
 
-public sealed record ReportDto(int Id, ReportKind Kind, string Target, string Reason, ReportStatus Status, DateTime AtUtc, string? Resolution);
+public sealed record ReportDto(int Id, ReportKind Kind, string Target, string Reason, ReportStatus Status, DateTime AtUtc, string? Resolution,
+    ReportedStartup? Startup = null);
+
+public sealed record ReportedStartup(int Id, string Name, bool Suspended);

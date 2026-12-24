@@ -1,20 +1,28 @@
 @model RiseUp.Web.UI.Components.ShellModel
 @{ var s = Model.Shell; }
+<partial name="_DesktopSidebar" model="Model" />
 <header class="tb" role="banner"><div class="tb-in">
-    <a class="brand" href="/" aria-label="RiseUp home feed"><span class="brand-mark"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 12l4-4 2.5 2.5L13 5" stroke="#36D3C4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.5 5H13v3.5" stroke="#36D3C4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="hide-s">RiseUp</span></a>
+    <partial name="_Wordmark" />
+    @if (Model.Path == "/") { <h1 class="desktop-only network-title">@(Context.Request.Query["tab"] == "saved" ? "Saved" : "Network")</h1> }
     <form class="tb-search profile-lookup" data-profiles="all" method="get" action="/search" role="search"><partial name="_Icon" model='"search"' /><label class="sr" for="tbq">Search startups and investors</label><input id="tbq" name="q" maxlength="100" placeholder="Search startups and investors…" autocomplete="off" /></form>
+    @if (Model.Path == "/" && (Model.Actor.IsFounder || Model.Actor.IsInvestor))
+    {
+        <a class="btn btn-primary desktop-only new-post" href="/my-posts#compose-heading"><partial name="_Icon" model='"edit"' /> New post</a>
+    }
     <nav class="tb-nav" aria-label="Primary">
         @foreach (var i in Model.Top)
         {
             var on = Model.IsOn(i.Href);
             <a href="@i.Href" title="@i.Label" class="@(on ? "on" : "")" aria-label="@(i.Badge > 0 ? $"{i.Label}, {i.Badge} new" : i.Label)" aria-current="@(on ? "page" : null)"><partial name="_Icon" model="i.Icon" /><span class="lbl">@i.Label</span>@if (i.Badge > 0) {<span class="dot">@(i.Badge > 9 ? "9+" : i.Badge.ToString())</span>}</a>
         }
+        <a href="/tools" class="@(Model.IsOn("/tools") ? "on" : "")" aria-current="@(Model.IsOn("/tools") ? "page" : null)"><partial name="_Icon" model='"list"' /><span class="lbl">All tools</span></a>
     </nav>
     @if (!Model.Actor.IsAuthenticated)
     {
         <div class="tb-me guest-actions">
-            <a class="btn btn-primary btn-sm" href="/login">Sign in</a>
-            <button type="button" class="tb-mebtn" data-toggle="#memenu" aria-label="Guest menu" aria-expanded="false" aria-controls="memenu"><partial name="_Icon" model='"profile"' /><span class="lbl">Guest <partial name="_Icon" model='"chevron-down"' /></span></button>
+            <a class="sign-in" href="/login">Sign in</a>
+            <a class="btn btn-primary btn-sm" href="/register">Join RiseUp</a>
+            <button type="button" class="tb-mebtn" data-toggle="#memenu" aria-label="Options" aria-expanded="false" aria-controls="memenu"><partial name="_Icon" model='"profile"' /><span class="lbl">Options <partial name="_Icon" model='"chevron-down"' /></span></button>
             <div class="menu" id="memenu">
                 <a class="btn btn-outline btn-sm account-profile" href="/register">Join RiseUp</a>
                 <a class="account-item" href="/about">About RiseUp</a>
@@ -27,7 +35,7 @@
     else
     {
         <div class="tb-me">
-            <button type="button" class="tb-mebtn" data-toggle="#memenu" aria-label="Account menu" aria-expanded="false" aria-controls="memenu"><partial name="_Avatar" model="(s.Name, s.PhotoUrl, s.ColorIndex, 26)" /><span class="lbl">Me <partial name="_Icon" model='"chevron-down"' /></span></button>
+            <button type="button" class="tb-mebtn" data-toggle="#memenu" aria-label="Account menu" aria-expanded="false" aria-controls="memenu"><partial name="_Avatar" model="(s.Name, s.PhotoUrl, s.ColorIndex, 26)" /><span class="lbl">Account <partial name="_Icon" model='"chevron-down"' /></span></button>
             <div class="menu" id="memenu">
                 <div class="menu-h"><partial name="_Avatar" model="(s.Name, s.PhotoUrl, s.ColorIndex, 48)" /><div class="account-identity"><strong>@s.Name</strong><div class="tiny muted ell">@s.Headline</div></div></div>
                 <a class="btn btn-outline btn-sm account-profile" href="/me">View profile</a>

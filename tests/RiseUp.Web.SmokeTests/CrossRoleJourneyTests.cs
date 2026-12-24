@@ -234,14 +234,16 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         using var investor = await Login(Investor);
         var profile = await investor.GetStringAsync("/startups/1");
         var report = Assert.Single(profile.Split("</form>"), f => f.Contains("action=\"/reports\""));
+        Assert.Matches(@"<textarea[^>]*name=""reason""[^>]*required", report);
+        const string reason = "The profile lists a business address that needs review.";
         await Submit(investor, report, "/reports", new()
         {
-            ["kind"] = Hidden(report, "kind"), ["target"] = Hidden(report, "target"), ["reason"] = Hidden(report, "reason")
+            ["kind"] = Hidden(report, "kind"), ["target"] = Hidden(report, "target"), ["reason"] = reason
         });
         using var moderator = await Login("moderator@riseup.example");
         var queue = await moderator.GetStringAsync("/admin/reports");
         Assert.Contains("startup:1", queue);
-        Assert.Contains("Reported from profile page", queue);
+        Assert.Contains(reason, queue);
         var id = Capture(queue, @"action=""/admin/reports/(\d+)/resolve""");
         const string resolution = "Reviewed the startup profile and found no issue.";
         await Submit(moderator, queue, $"/admin/reports/{id}/resolve", new() { ["actioned"] = "false", ["note"] = resolution });

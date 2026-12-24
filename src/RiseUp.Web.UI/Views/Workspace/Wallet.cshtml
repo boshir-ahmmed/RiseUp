@@ -14,6 +14,12 @@
     };
 }
 <partial name="_PageHeader" model='("Wallet", (string?)"Pitches use welcome credits first. Promotions use purchased credits only.")' />
+<nav class="task-links" aria-label="Credit activity">
+    <a href="#orders">Payment orders</a>
+    <a href="/pitches?tab=send">Send a pitch</a>
+    <a href="/my-posts#campaigns">Post promotions</a>
+    <a href="/my-posts?tab=reels#campaigns">Reel promotions</a>
+</nav>
 <div class="grid g3">
     <div class="card kpi"><div class="l">Welcome credits</div><div class="v">@Model.Wallet.WelcomeBalance</div><div class="tiny muted">One-time grant · pitches only · never expire</div></div>
     <div class="card kpi"><div class="l">Purchased credits</div><div class="v">@Model.Wallet.PurchasedBalance</div><div class="tiny muted">Pitches &amp; promotions · never expire</div></div>

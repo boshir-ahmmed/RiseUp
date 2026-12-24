@@ -14,7 +14,9 @@ namespace RiseUp.Web.UI.Controllers;
 public sealed class HomeController(IPostFacade posts, IStartupFacade startups, IInvestorFacade investors, IMatchingFacade matching, IPaymentFacade payments,
     IPitchPackageFacade packages) : AppController
 {
-    /// <summary>Instagram-style feed homepage.</summary>
+    [HttpGet("/tools")]
+    public IActionResult Tools() => View();
+
     [HttpGet("/")]
     public async Task<IActionResult> Index(string tab = "foryou", PostCategory? category = null, int take = 10, int page = 1, CancellationToken ct = default)
     {

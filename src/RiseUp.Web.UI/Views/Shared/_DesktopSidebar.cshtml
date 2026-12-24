@@ -1,0 +1,58 @@
+@using RiseUp.Web.UI.Components
+@model ShellModel
+@{
+    var a = Model.Actor;
+    var s = Model.Shell;
+    var saved = Model.Path == "/" && Context.Request.Query["tab"] == "saved";
+    var links = new List<TopItem> { new("/", "Feed", "home") };
+    if (a.IsAnyAdmin)
+    {
+        foreach (var item in Model.Nav.Where(n => n.Group == "Administration"))
+        {
+            links.Add(new(item.Href, item.Label, item.Href == "/admin" ? "dashboard" : "shield"));
+        }
+    }
+    else
+    {
+        links.AddRange([new("/startups", "Startups", "rocket"), new("/investors", "Investors", "team")]);
+        if (a.IsFounder || a.IsInvestor)
+        {
+            links.Add(new("/requests", a.IsFounder ? "Requests" : "Pitches", a.IsFounder ? "inbox" : "layers", s.PendingBadge));
+            links.Add(new("/verification", "Verification", "shield"));
+            if (a.IsFounder) links.Add(new("/pitches", "Pitch Studio", "layers"));
+            links.AddRange([new("/?tab=saved", "Saved", "save"), new("/dashboard", "Dashboard", "dashboard"), new("/my-posts", "My posts", "edit")]);
+        }
+        else if (a.IsTeamMember)
+        {
+            links.AddRange([new("/profile-evidence", "Verification", "shield"), new("/conversations", "Messages", "msg", s.UnreadMessages)]);
+        }
+        else
+        {
+            links.AddRange([new("/reels", "Reels", "play"), new("/pricing", "Pricing", "wallet"), new("/faq", "Help", "cmt")]);
+        }
+    }
+    links.Add(new("/tools", "All tools", "tiles"));
+}
+<aside class="desktop-only desktop-sidebar" aria-label="RiseUp">
+    <partial name="_Wordmark" />
+    <nav aria-label="Workspace shortcuts">
+    @foreach (var item in links)
+    {
+        var active = saved ? item.Href == "/?tab=saved" : Model.IsOn(item.Href);
+        var attention = item.Href == "/verification" && (!s.IsVerified || (a.IsInvestor && !s.Checks.AffiliationVerified));
+        <a href="@item.Href" aria-current="@(active ? "page" : null)">
+            <partial name="_Icon" model="item.Icon" /> @item.Label
+            @if (item.Badge > 0) { <span class="nav-count">@item.Badge</span> }
+            @if (attention) { <span class="nav-attention"><span class="sr">Review checks</span></span> }
+        </a>
+    }
+    </nav>
+    @if (a.IsAuthenticated)
+    {
+        <a href="/me" class="desktop-identity">
+            <partial name="_Avatar" model="(s.Name, s.PhotoUrl, s.ColorIndex, 45)" />
+            <span><strong>@s.Name</strong><small>@(s.HasPendingName ? "Name change pending" : s.Headline)</small></span>
+        </a>
+    }
+    else { <a class="btn btn-primary" href="/register">Join RiseUp</a> }
+</aside>

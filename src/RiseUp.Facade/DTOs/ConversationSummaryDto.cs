@@ -9,4 +9,4 @@ using RiseUp.Framework.Time;
 
 namespace RiseUp.Facade.Conversations;
 
-public sealed record ConversationSummaryDto(int Id, string Title, int StartupId, int InvestorId, string? LastMessage, bool Muted, string? DisabledReason, bool Closed = false, MemberKind? BlockedBy = null);
+public sealed record ConversationSummaryDto(int Id, string Title, int StartupId, int InvestorId, string? LastMessage, bool Muted, string? DisabledReason, bool Closed = false, MemberKind? BlockedBy = null, bool Archived = false);

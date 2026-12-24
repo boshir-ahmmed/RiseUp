@@ -12,3 +12,6 @@ coverage*/
 App_Data/
 .env
 appsettings.*.local.json
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
+/tools/browser/node_modules/

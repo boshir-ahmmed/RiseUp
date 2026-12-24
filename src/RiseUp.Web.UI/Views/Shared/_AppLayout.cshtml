@@ -13,11 +13,11 @@
     <meta name="csrf-token" content="@token" />
     <script src="~/js/core/theme.js" asp-append-version="true"></script>
     <title>@(ViewData["Title"] is string t ? t + " · " : "")RiseUp</title>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
     <!-- Bootstrap 5 foundation layers (Reboot + Utilities). RiseUp components come from site.css. -->
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap-reboot.min.css" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap-utilities.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/current.css" asp-append-version="true" />
 </head>
 <body>
     <a class="skip-main" href="#main">Skip to main content</a>
@@ -25,9 +25,9 @@
     {
         <div class="devbar">DEVELOPMENT · @(Configuration["Database:Provider"] == "SqliteDemo" ? "SQLite" : "SQL Server") · demo password <code>Demo#2026pass</code></div>
     }
-    @await Component.InvokeAsync("Shell", new { part = "TopBar" })
+    <div class="workspace-frame">
+    @await Component.InvokeAsync("Shell", new { part = "TopBar", hasSidebar = true })
     <div class="app">
-        <button class="btn btn-outline btn-sm mtoggle" type="button" data-toggle="#side" aria-controls="side" aria-expanded="false">@(signedIn ? "Workspace menu" : "Explore menu")</button>
         <aside class="side" id="side" aria-label="Navigation">
             @await Component.InvokeAsync("Shell", new { part = "Side" })
         </aside>
@@ -35,6 +35,7 @@
             <partial name="_Flash" />
             @RenderBody()
         </main>
+    </div>
     </div>
     <div class="toasts" id="toasts" aria-live="polite"></div>
     <script src="~/js/pages/feed.js" asp-append-version="true" type="module"></script>

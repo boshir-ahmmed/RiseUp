@@ -118,18 +118,29 @@ public sealed partial class VerificationFacade(IVerificationRepository applicati
     {
         if (!CanReview(admin)) return [];
         var list = await applications.ListAsync(null, ct);
+        var latest = list.GroupBy(a => (a.Subject, a.StartupId, a.InvestorId))
+            .Select(g => g.OrderByDescending(a => a.Status == VerificationStatus.Pending)
+                .ThenByDescending(a => a.SubmittedAtUtc).ThenByDescending(a => a.Id).First().Id).ToHashSet();
         var result = new List<ApplicationDto>();
         foreach (var a in list)
         {
             string name; string? owner = null;
+            bool active;
             if (a.Subject == VerificationSubject.Startup)
             {
                 var s = await startups.GetByIdAsync(a.StartupId!.Value, ct);
+                active = s?.IsActiveVerifiedAt(clock.UtcNow) == true;
                 name = s?.Name ?? "?"; owner = s is null ? null : (await accounts.GetByIdAsync(s.OwnerAccountId, ct))?.FullName;
             }
-            else name = (await investors.GetByIdAsync(a.InvestorId!.Value, ct))?.DisplayName ?? "?";
+            else
+            {
+                var investor = await investors.GetByIdAsync(a.InvestorId!.Value, ct);
+                active = investor?.IsActiveVerifiedAt(clock.UtcNow) == true;
+                name = investor?.DisplayName ?? "?";
+            }
             result.Add(new ApplicationDto(a.Id, a.Subject, a.StartupId ?? a.InvestorId ?? 0, name, owner, a.Status, a.LicenceHolderType, a.LicenceHolderName,
-                a.SubmittedAtUtc, a.DecisionReason, a.Documents.Select(d => new EvidenceDto(d.Id, d.Kind, d.ScanStatus, d.Retention, d.Erased)).ToList()));
+                a.SubmittedAtUtc, a.DecisionReason, a.Documents.Select(d => new EvidenceDto(d.Id, d.Kind, d.ScanStatus, d.Retention, d.Erased)).ToList(),
+                active && a.Status == VerificationStatus.Verified && latest.Contains(a.Id)));
         }
         return result;
     }
