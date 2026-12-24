@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using RiseUp.Entities.Abstractions;
 using RiseUp.Entities.Common;
 using RiseUp.Facade.Conversations;
+using RiseUp.Facade.Pitching;
 using RiseUp.Framework.Results;
 
 namespace RiseUp.Facade.Tests;
@@ -64,5 +65,46 @@ public class ConnectedWorkflowTests
         }
         Assert.Equal(now, await h.Db(db => db.Messages.Where(m => m.Id == id).Select(m => m.DeletedAtUtc).SingleAsync()));
         Assert.Equal(1, await h.Db(db => db.AdminAudit.CountAsync(a => a.Target == $"conversation:1/message:{id}")));
+    }
+
+    [Fact]
+    public async Task BlockPausesMeetingConfirmationAndUnblockRestoresIt()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var owner = await h.Founder();
+        var investor = await h.Investor();
+        var start = h.Clock.UtcNow.AddDays(1);
+        var proposal = await h.Run<IMeetingFacade, Result<int>>(f => f.ProposeAsync(owner, 1, [start], "Demo"));
+        Task<bool> CanAccept() => h.Run<IMeetingFacade, bool>(async f => (await f.ListAsync(investor, 1)).Single(m => m.Id == proposal.Value).CanAccept);
+        Assert.True(await CanAccept());
+        Assert.True((await h.Run<IConversationFacade, Result>(f => f.SetBlockedAsync(owner, 1, true))).IsSuccess);
+        Assert.False(await CanAccept());
+        Assert.True((await h.Run<IMeetingFacade, Result>(f => f.AcceptAsync(investor, proposal.Value, start))).IsFailure);
+        Assert.True((await h.Run<IConversationFacade, Result>(f => f.SetBlockedAsync(owner, 1, false))).IsSuccess);
+        Assert.True(await CanAccept());
+    }
+
+    [Fact]
+    public async Task StaleConfirmationCannotReplaceCancellationOrPublishAnotherNotice()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var owner = await h.Founder();
+        var investor = await h.Investor();
+        var start = h.Clock.UtcNow.AddHours(2);
+        var proposal = await h.Run<IMeetingFacade, Result<int>>(f => f.ProposeAsync(owner, 1, [start], "Demo"));
+        using var stale = h.Services.CreateScope();
+        var repository = stale.ServiceProvider.GetRequiredService<IMeetingRepository>();
+        var pending = await repository.GetByIdAsync(proposal.Value);
+        Assert.Equal(MeetingStatus.Proposed, pending!.Status);
+        Assert.True((await h.Run<IMeetingFacade, Result>(f => f.CancelAsync(owner, proposal.Value))).IsSuccess);
+        var before = await h.Db(db => db.Notifications.CountAsync());
+        var late = await stale.ServiceProvider.GetRequiredService<IMeetingFacade>().AcceptAsync(investor, proposal.Value, start);
+        Assert.True(late.IsFailure);
+        Assert.False(await repository.TryTransitionAsync(proposal.Value, pending.Status, MeetingStatus.Confirmed, start,
+            h.Clock.UtcNow, default));
+        var meeting = await h.Db(db => db.Meetings.SingleAsync(m => m.Id == proposal.Value));
+        Assert.Equal(MeetingStatus.Cancelled, meeting.Status);
+        Assert.Null(meeting.ConfirmedSlotUtc);
+        Assert.Equal(before, await h.Db(db => db.Notifications.CountAsync()));
     }
 }
