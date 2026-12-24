@@ -412,4 +412,33 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         await Submit(founder, await founder.GetStringAsync(chat), cancel, new() { ["conversationId"] = "1" });
         Assert.Equal(HttpStatusCode.NotFound, (await investor.GetAsync(calendar)).StatusCode);
     }
+
+    [Fact]
+    public async Task ArchivedChatRetainsPrivateAttachmentForParticipants()
+    {
+        using var founder = await Login(Founder);
+        using var investor = await Login(Investor);
+        using var outsider = await Login("imran@angel.example");
+        const string chat = "/conversations/1";
+        var page = await founder.GetStringAsync(chat);
+        var bytes = "%PDF-1.4 sample"u8.ToArray();
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent(Hidden(page, "__RequestVerificationToken")), "__RequestVerificationToken" },
+            { new StringContent("Archived report"), "body" },
+            { new ByteArrayContent(bytes) { Headers = { ContentType = new("application/pdf") } }, "file", "report.pdf" }
+        };
+        using var sent = await founder.PostAsync(chat + "/messages", form);
+        Assert.Equal(HttpStatusCode.Redirect, sent.StatusCode);
+        await Submit(founder, await founder.GetStringAsync(chat), chat + "/archive", new() { ["archived"] = "true" });
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        var message = await db.Messages.Include(m => m.Attachment).SingleAsync(m => m.Body == "Archived report");
+        Assert.Equal(Entities.Common.ScanStatus.Clean, message.Attachment!.ScanStatus);
+        var path = $"/media/{message.AttachmentId}?download=true";
+        Assert.Contains("report.pdf", await investor.GetStringAsync(chat));
+        Assert.Equal(bytes, await investor.GetByteArrayAsync(path));
+        Assert.Equal(bytes, await founder.GetByteArrayAsync(path));
+        Assert.Equal(HttpStatusCode.NotFound, (await outsider.GetAsync(path)).StatusCode);
+    }
 }

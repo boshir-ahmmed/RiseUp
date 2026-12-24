@@ -2,7 +2,7 @@
 
 Status of all 253 binding requirements (master prompt Appendix A). **Tested** = covered by an automated test
 (test names in `tests/`); **Implemented** = built and exercised manually/E2E; **Partial / Blocked / Not verified** = honest gaps.
-Summary (reviewed 2026-12-10): **Tested** 147, **Implemented** 71, **Partial** 27, **Supported** 3, **Not verified** 3, **Deployment concern** 1, **Documented** 1. See [audit review](docs/claude-audit-review.md) for scope and remaining gaps.
+Summary after the [connected workflow review](docs/connected-workflow-review.md) includes **Tested** 151, **Implemented** 70, **Partial** 24, **Supported** 3, **Not verified** 3, **Deployment concern** 1, **Documented** 1. See [audit review](docs/claude-audit-review.md) for scope and remaining gaps.
 
 
 ## 1.1 User requirements
@@ -160,18 +160,18 @@ Summary (reviewed 2026-12-10): **Tested** 147, **Implemented** 71, **Partial** 2
 | FR-088 | While either a pitch or invitation is pending for a pair, a second request in either direction shall be prevented. | Tested | T12 |
 | FR-089 | Accepting a pitch or invitation shall establish one connection and one private group conversation for the startup-investor pair. | Tested | T15 |
 | FR-090 | No duplicate connection or second group chat shall be created for a pair already connected. | Tested | T15 |
-| FR-091 | Neither party shall voluntarily close a connection, but authorized users may archive or mute its conversation. | Partial | mute implemented; archive pending |
+| FR-091 | Neither party shall voluntarily close a connection, but authorized users may archive or mute its conversation. | Tested | ArchiveAffectsOnlyThisMemberAndCanBeReversed, MissingChatSwitchValuesLeaveMuteAndBlockInPlace |
 | FR-092 | Blocking shall prevent new pitches/invitations and temporarily disable messages in the affected existing conversation. | Tested | T16 |
 | FR-093 | Unblocking shall restore an existing connection and messaging access if all other eligibility rules allow it. | Tested | T16 |
 | FR-094 | The chat list shall display the investor's name on the startup side and the startup's name on the investor side. | Tested | E2E chat title |
 | FR-095 | Each group conversation shall include one verified investor account, the Main Startup Owner and only owner-assigned startup team accounts. | Implemented |  |
 | FR-096 | Investor sub-team logins and unauthorized guests shall not participate in a group conversation. | Implemented |  |
-| FR-097 | Authorized participants shall exchange text messages and allowed image, PDF and presentation file attachments. | Partial | text messaging implemented; chat file attachments pending in .NET UI |
+| FR-097 | Authorized participants shall exchange text messages and allowed image, PDF and presentation file attachments. | Tested | T24, ArchivedChatRetainsPrivateAttachmentForParticipants (PDF), ChatAttachmentsAndTypingFollowCurrentConversationMembership (JPEG). PPTX allowed by policy, transfer untested. |
 | FR-098 | Chat text messages shall accept up to 2,000 characters, while longer materials may be shared as approved attachments. | Tested | T24 |
-| FR-099 | Chat attachments shall be stored privately, malware-scanned and downloadable only by participants authorized for that group. | Partial | see FR-097 |
+| FR-099 | Chat attachments shall be stored privately, malware-scanned and downloadable only by participants authorized for that group. | Tested | ChatFileRequiresCleanScanBeforeDelivery, TeamRemovalDuringScanStopsDeliveryAndNotifications, ArchivedChatRetainsPrivateAttachmentForParticipants |
 | FR-100 | Message authors shall be able to edit their own text messages for 15 minutes after sending, with an edited indicator. | Tested | T24 |
 | FR-101 | Message authors shall be able to delete their own messages for everyone, with a deletion marker and authorized audit record. | Tested | T24 |
-| FR-102 | Archiving, muting or inactivity shall not automatically erase existing conversation history or attachments. | Implemented |  |
+| FR-102 | Archiving, muting or inactivity shall not automatically erase existing conversation history or attachments. | Tested | ArchivedChatRetainsPrivateAttachmentForParticipants, MuteAndRemovalDuringScanExcludeRecipientsWithoutLosingTheFile. Long-term inactivity untested. |
 | FR-103 | Main Startup Owners shall maintain a confidential startup document library separate from chat attachments. | Implemented |  |
 | FR-104 | Verified Investors shall access confidential library files only when the Main Startup Owner explicitly grants access to that investor. | Tested | T22 |
 | FR-105 | Owners shall be able to revoke an investor's library permissions; access shall not arise automatically from verification or group membership. | Tested | T22 |
