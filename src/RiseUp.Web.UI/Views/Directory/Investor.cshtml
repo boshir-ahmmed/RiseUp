@@ -35,6 +35,7 @@
                 else if (request is { Status: RequestStatus.Pending, Type: RequestType.Pitch }) { <a class="btn btn-primary" href="/pitch-room/@request.Id">Open pitch room</a> }
                 else if (request is { Status: RequestStatus.Pending, Type: RequestType.Invitation }) { <a class="btn btn-primary" href="/requests">Review invitation</a> }
                 else if (detail.ViewerCanPitch) { <a class="btn btn-primary" href="/pitches?to=@i.Id">Write a pitch</a> }
+                else if (detail.ViewerCanDraft) { <a class="btn btn-outline" href="/pitches?to=@i.Id">Draft pitch</a> <span>Publish your startup before sending.</span> }
                 @if (verified) { <button class="btn btn-outline" type="button" data-copy-profile>Copy profile link</button> }
                 @if (detail.ViewerIsSelf) { <a class="btn btn-outline" href="/settings#investment-preferences">Edit investment preferences</a><a class="btn btn-outline" href="/me/edit">Edit profile</a> }
             </div>

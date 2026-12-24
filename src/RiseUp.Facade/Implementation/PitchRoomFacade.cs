@@ -30,6 +30,9 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
         return (r, Role.None);
     }
 
+    private bool IsOpen(ConnectionRequest request) =>
+        request.Status == RequestStatus.Pending && clock.UtcNow < request.ExpiresAtUtc;
+
     private static RoomStatsDto Stats(PitchEngagement? e) => new(e?.OpenedAtUtc, e?.PitchWatchPercent ?? 0, e?.DemoWatchPercent ?? 0, e?.SlidesViewed ?? 0, e?.DocumentsViewedCount ?? 0);
 
     public async Task<Result<PitchRoomDto>> GetAsync(Actor actor, int requestId, CancellationToken ct = default)
@@ -82,7 +85,7 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
             return new PitchInfoItemDto(item.Id, item.CreatedAtUtc, item.Prompt, item.ReplyText, item.AnsweredAtUtc, file?.FileName,
                 file is null ? null : UrlRewrite.Media(file.Id) + "?download=true");
         }).ToList();
-        var pending = r?.Status == RequestStatus.Pending;
+        var pending = r is not null && IsOpen(r);
         var investor = r is null ? null : await investors.GetByIdAsync(r.InvestorId, ct);
         var conn = r is null ? null : await requests.GetConnectionAsync(r.StartupId, r.InvestorId, ct);
         var shortlisted = role == Role.Investor && await shortlist.GetAsync(r!.InvestorId, r.StartupId, ct) is not null;
@@ -124,7 +127,7 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
     {
         var (r, role) = await LoadAsync(actor, requestId, ct);
         if (r is null || role != Role.Investor) return Result.Failure(Guard.Forbidden("Only the receiving investor can ask questions."));
-        if (r.Status != RequestStatus.Pending || clock.UtcNow >= r.ExpiresAtUtc) return Result.Failure(ErrorCodes.NotPending, "Questions are open only while the pitch is pending.");
+        if (!IsOpen(r)) return Result.Failure(ErrorCodes.NotPending, "Questions are open only while the pitch is pending.");
         text = (text ?? "").Trim();
         if (text.Length is 0 or > BusinessRules.PitchQuestionMax) return Result.Failure(ErrorCodes.Validation, $"Questions must be 1–{BusinessRules.PitchQuestionMax} characters.");
         if ((await pitches.ListQuestionsAsync(r.Id, ct)).Count >= BusinessRules.PitchQuestionsMax)
@@ -144,6 +147,7 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
         if (q is null) return Result.Failure(Guard.NotFound("Question"));
         var (r, role) = await LoadAsync(actor, q.RequestId, ct);
         if (r is null || role != Role.Founder) return Result.Failure(Guard.Forbidden("Only the Main Startup Owner can answer pitch questions."));
+        if (!IsOpen(r)) return Result.Failure(ErrorCodes.NotPending, "This pitch is no longer pending.");
         if (q.Answer is not null) return Result.Failure(ErrorCodes.Conflict, "This question was already answered.");
         text = (text ?? "").Trim();
         if (text.Length is 0 or > BusinessRules.PitchAnswerMax) return Result.Failure(ErrorCodes.Validation, $"Answers must be 1–{BusinessRules.PitchAnswerMax} characters.");
@@ -159,7 +163,7 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
     {
         var (r, role) = await LoadAsync(actor, requestId, ct);
         if (r is null || role != Role.Investor) return Result.Failure(Guard.Forbidden());
-        if (r.Status != RequestStatus.Pending || clock.UtcNow >= r.ExpiresAtUtc) return Result.Failure(ErrorCodes.NotPending, "This pitch is no longer pending.");
+        if (!IsOpen(r)) return Result.Failure(ErrorCodes.NotPending, "This pitch is no longer pending.");
         var prompts = (message ?? "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (prompts.Length is 0 or > BusinessRules.MoreInfoBatchMax || prompts.Any(p => p.Length > BusinessRules.MoreInfoMax))
             return Result.Failure(ErrorCodes.Validation, $"Enter up to {BusinessRules.MoreInfoBatchMax} items, one per line, with up to {BusinessRules.MoreInfoMax} characters each.");
@@ -178,7 +182,7 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
     {
         var (r, role) = await LoadAsync(actor, requestId, ct);
         if (r is null || role != Role.Founder) return Result.Failure(Guard.Forbidden("Only the founder of this pitch can reply."));
-        if (r.Status != RequestStatus.Pending || clock.UtcNow >= r.ExpiresAtUtc)
+        if (!IsOpen(r))
             return Result.Failure(ErrorCodes.NotPending, "This pitch is no longer pending.");
         var startup = await startups.GetByIdAsync(r.StartupId, ct);
         if (startup is null || startup.IsDeleted || startup.IsSuspended) return Result.Failure(Guard.Forbidden());

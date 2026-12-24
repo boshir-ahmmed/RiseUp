@@ -113,6 +113,12 @@ public class RiseUpDbContext(DbContextOptions<RiseUpDbContext> options, IClock c
             await Database.ExecuteSqlRawAsync("ALTER TABLE TeamAccounts ADD COLUMN GroupMode INTEGER NOT NULL DEFAULT 0");
         if (!teamColumns.Contains("SessionVersion"))
             await Database.ExecuteSqlRawAsync("ALTER TABLE TeamAccounts ADD COLUMN SessionVersion INTEGER NOT NULL DEFAULT 0");
+        var draftColumns = await Database.SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('PitchDrafts')").ToListAsync();
+        if (draftColumns.Count > 0 && !draftColumns.Contains("SendKey"))
+            await Database.ExecuteSqlRawAsync("ALTER TABLE PitchDrafts ADD COLUMN SendKey TEXT NULL");
+        if (draftColumns.Count > 0)
+            await Database.ExecuteSqlRawAsync("CREATE UNIQUE INDEX IF NOT EXISTS IX_PitchDrafts_StartupId_SendKey ON PitchDrafts(StartupId, SendKey) WHERE SendKey IS NOT NULL");
+
         var hasContacts = await Database.SqlQueryRaw<int>(
             "SELECT COUNT(*) AS Value FROM sqlite_master WHERE type = 'table' AND name = 'AccountContacts'").SingleAsync();
         if (hasContacts == 0)

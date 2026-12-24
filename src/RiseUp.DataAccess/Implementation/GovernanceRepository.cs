@@ -19,8 +19,17 @@ public sealed class GovernanceRepository(RiseUpDbContext db) : IGovernanceReposi
 {
     public async Task AddReportAsync(UserReport report, CancellationToken ct = default) => await db.Reports.AddAsync(report, ct);
     public Task<UserReport?> GetReportAsync(int id, CancellationToken ct = default) => db.Reports.FirstOrDefaultAsync(r => r.Id == id, ct);
-    public async Task<IReadOnlyList<UserReport>> ListReportsAsync(ReportStatus? status, CancellationToken ct = default) =>
-        await db.Reports.AsNoTracking().Where(r => status == null || r.Status == status).OrderByDescending(r => r.CreatedAtUtc).Take(200).ToListAsync(ct);
+    public async Task<IReadOnlyList<UserReport>> ListReportsAsync(ReportStatus? status, int skip, CancellationToken ct)
+    {
+        var reports = db.Reports.AsNoTracking().Where(r => status == null || r.Status == status);
+        var ordered = status == ReportStatus.Open
+            ? reports.OrderBy(r => r.CreatedAtUtc).ThenBy(r => r.Id)
+            : reports.OrderByDescending(r => r.CreatedAtUtc).ThenByDescending(r => r.Id);
+        return await ordered.Skip(skip).Take(50).ToListAsync(ct);
+    }
+
+    public Task<int> CountOpenReportsAsync(CancellationToken ct) =>
+        db.Reports.CountAsync(r => r.Status == ReportStatus.Open, ct);
     public async Task AddAuditAsync(AdminActionAudit audit, CancellationToken ct = default) => await db.AdminAudit.AddAsync(audit, ct);
     public async Task<IReadOnlyList<AdminActionAudit>> ListAuditAsync(int take, CancellationToken ct = default) =>
         await db.AdminAudit.AsNoTracking().OrderByDescending(a => a.CreatedAtUtc).ThenByDescending(a => a.Id).Take(take).ToListAsync(ct);
@@ -32,9 +41,9 @@ public sealed class GovernanceRepository(RiseUpDbContext db) : IGovernanceReposi
             .Where(n => (n.Link != null && n.Link.StartsWith("/conversations/") &&
                 (n.Link.EndsWith("#msgs") || EF.Functions.Like(n.Text, "New message from %."))) == messages);
 
-    public async Task<IReadOnlyList<Notification>> ListNotificationsAsync(int? accountId, int? teamAccountId, int take, CancellationToken ct = default) =>
+    public async Task<IReadOnlyList<Notification>> ListNotificationsAsync(int? accountId, int? teamAccountId, int skip, int take, CancellationToken ct = default) =>
         await Channel(accountId, teamAccountId, false).AsNoTracking()
-            .OrderByDescending(n => n.CreatedAtUtc).ThenByDescending(n => n.Id).Take(take).ToListAsync(ct);
+            .OrderByDescending(n => n.CreatedAtUtc).ThenByDescending(n => n.Id).Skip(skip).Take(take).ToListAsync(ct);
 
     public async Task<InboxState> GetInboxAsync(int? accountId, int? teamAccountId, CancellationToken ct = default)
     {
@@ -64,8 +73,8 @@ public sealed class GovernanceRepository(RiseUpDbContext db) : IGovernanceReposi
         UnreadInRoom(accountId, teamAccountId, conversationId).Where(n => n.Id <= throughId)
             .ExecuteUpdateAsync(change => change.SetProperty(n => n.IsRead, true), ct);
 
-    public Task MarkAlertsReadAsync(int? accountId, int? teamAccountId, int throughId, CancellationToken ct) =>
-        Channel(accountId, teamAccountId, false).Where(n => !n.IsRead && n.Id <= throughId)
+    public Task MarkAlertsReadAsync(int? accountId, int? teamAccountId, IReadOnlyList<int> ids, CancellationToken ct) =>
+        Channel(accountId, teamAccountId, false).Where(n => !n.IsRead && ids.Contains(n.Id))
             .ExecuteUpdateAsync(change => change.SetProperty(n => n.IsRead, true), ct);
 
     private IQueryable<OutboxEvent> DueEmails(DateTime now)

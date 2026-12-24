@@ -22,13 +22,20 @@ public sealed class PostRepository(RiseUpDbContext db, RiseUp.Framework.Time.ICl
          Db.InvestorProfiles.Any(i => i.Id == p.InvestorId && !i.IsDeleted && !i.IsSuspended &&
              i.VerificationStatus == VerificationStatus.Verified && i.VerifiedUntilUtc > clock.UtcNow)));
 
+    public async Task<IReadOnlyList<StartupPost>> ListSavedAsync(int accountId, PostCategory? category, int skip, int take, CancellationToken ct) =>
+        await (from bookmark in Db.SavedPosts
+               join post in Live.AsNoTracking() on bookmark.PostId equals post.Id
+               where bookmark.AccountId == accountId && (category == null || post.Category == category)
+               orderby bookmark.Id descending
+               select post).Skip(skip).Take(take).ToListAsync(ct);
+
     public Task<StartupPost?> GetLiveAsync(int id, CancellationToken ct) => Live.FirstOrDefaultAsync(p => p.Id == id, ct);
 
     public async Task<IReadOnlyList<StartupPost>> ListLiveAsync(PostCategory? category, int take, bool prioritizePromotions, CancellationToken ct = default)
     {
         var live = Live.AsNoTracking().Where(p => category == null || p.Category == category);
         var ordered = prioritizePromotions
-            ? live.OrderByDescending(p => Db.Promotions.Any(c => c.PostId == p.Id && c.Status == PromotionStatus.Active)).ThenByDescending(p => p.PublishedAtUtc)
+            ? live.OrderByDescending(p => Db.Promotions.Any(c => c.PostId == p.Id && c.Status == PromotionStatus.Active && c.LastTickUtc.AddSeconds(c.RemainingSeconds) > clock.UtcNow)).ThenByDescending(p => p.PublishedAtUtc)
             : live.OrderByDescending(p => p.PublishedAtUtc);
         return await ordered.ThenBy(p => p.Id).Take(take).ToListAsync(ct);
     }
@@ -46,8 +53,29 @@ public sealed class PostRepository(RiseUpDbContext db, RiseUp.Framework.Time.ICl
         Db.PostReactions.Where(r => postIds.Contains(r.PostId)).GroupBy(r => r.PostId).Select(g => new { g.Key, C = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.C, ct);
     public async Task<HashSet<int>> ReactedPostIdsAsync(int accountId, IReadOnlyCollection<int> postIds, CancellationToken ct = default) =>
         (await Db.PostReactions.Where(r => r.ActorAccountId == accountId && postIds.Contains(r.PostId)).Select(r => r.PostId).ToListAsync(ct)).ToHashSet();
-    public async Task<IReadOnlyList<PostComment>> ListCommentsAsync(int postId, CancellationToken ct = default) =>
-        await Db.PostComments.AsNoTracking().Where(c => c.PostId == postId && c.DeletedAtUtc == null).OrderBy(c => c.CreatedAtUtc).Take(500).ToListAsync(ct);
+    public async Task<IReadOnlyList<PostComment>> ListCommentsAsync(int postId, int? before, bool preview, CancellationToken ct)
+    {
+        var thread = Db.PostComments.AsNoTracking().Where(c => c.PostId == postId);
+        // Three levels. Keep deleted ancestors only while a live descendant needs them.
+        var all = preview ? thread.Where(c => c.DeletedAtUtc == null) :
+            thread.Where(c => c.DeletedAtUtc == null || thread.Any(child => child.ParentCommentId == c.Id &&
+                (child.DeletedAtUtc == null || thread.Any(reply => reply.ParentCommentId == child.Id && reply.DeletedAtUtc == null))));
+        var roots = all.Where(c => c.ParentCommentId == null && (before == null || c.Id < before))
+            .OrderByDescending(c => c.Id);
+        if (preview) return await roots.Take(2).OrderBy(c => c.Id).ToListAsync(ct);
+
+        // Page roots, then fetch each depth in one query so replies stay with their thread.
+        var page = await roots.Take(50).ToListAsync(ct);
+        var parents = page.Select(c => c.Id).ToArray();
+        for (var depth = 2; depth <= RiseUp.Framework.Constants.BusinessRules.MaxCommentDepth && parents.Length > 0; depth++)
+        {
+            var children = await all.Where(c => c.ParentCommentId.HasValue && parents.Contains(c.ParentCommentId.Value))
+                .OrderBy(c => c.Id).ToListAsync(ct);
+            page.AddRange(children);
+            parents = children.Select(c => c.Id).ToArray();
+        }
+        return page;
+    }
     public Task<Dictionary<int, int>> CountCommentsAsync(IReadOnlyCollection<int> postIds, CancellationToken ct = default) =>
         Db.PostComments.Where(c => postIds.Contains(c.PostId) && c.DeletedAtUtc == null).GroupBy(c => c.PostId).Select(g => new { g.Key, C = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.C, ct);
     public Task<PostComment?> GetCommentAsync(int id, CancellationToken ct = default) => Db.PostComments.FirstOrDefaultAsync(c => c.Id == id, ct);

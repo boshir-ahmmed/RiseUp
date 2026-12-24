@@ -45,21 +45,31 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
     }
 
     // ---------------------------------------------------------------- founder pitch
-    public async Task<Result<int>> SaveDraftAsync(Actor actor, int? investorId, string text, int? draftId, CancellationToken ct = default)
+    public Task<Result<int>> SaveDraftAsync(Actor actor, int? investorId, string text, int? draftId, CancellationToken ct = default) =>
+        SaveDraftCoreAsync(actor, investorId, text, draftId, null, ct);
+
+    private async Task<Result<int>> SaveDraftCoreAsync(Actor actor, int? investorId, string text, int? draftId, string? sendKey, CancellationToken ct)
     {
         if (!actor.IsFounder || actor.StartupId is null) return Guard.Forbidden("Only the Main Startup Owner can write pitches.");
         if (string.IsNullOrWhiteSpace(text) || text.Length > BusinessRules.PitchMax) return new Error(ErrorCodes.Validation, $"Pitch text is required (max {BusinessRules.PitchMax:N0} characters).");
-        var draft = draftId is int id ? await requests.GetDraftAsync(id, ct) : null;
+        var draft = draftId is int id ? await requests.GetDraftAsync(id, ct)
+            : sendKey is not null ? await requests.GetDraftByKeyAsync(actor.StartupId.Value, sendKey, ct) : null;
+        if (draftId.HasValue && draft is null) return Guard.NotFound("Pitch draft");
         if (draft is not null && draft.StartupId != actor.StartupId) return Guard.Forbidden();
         if (draft is null) { draft = new PitchDraft { StartupId = actor.StartupId.Value }; await requests.AddDraftAsync(draft, ct); }
+        if (sendKey is not null) draft.SendKey = sendKey;
         draft.InvestorId = investorId; draft.Text = text; draft.State = ModerationState.None; draft.ReasonCode = null;
-        await uow.SaveChangesAsync(ct);
+        try { await uow.SaveChangesAsync(ct); }
+        catch (PersistenceConflictException)
+        {
+            return new Error(ErrorCodes.Conflict, "This draft changed during submission. Reopen it before trying again.");
+        }
         return Result.Success(draft.Id, "Draft saved.");
     }
 
     public async Task<IReadOnlyList<DraftDto>> ListDraftsAsync(Actor actor, CancellationToken ct = default) =>
         !actor.IsFounder || actor.StartupId is null ? [] :
-        (await requests.ListDraftsAsync(actor.StartupId.Value, ct)).Select(d => new DraftDto(d.Id, d.InvestorId, d.Text, d.State, d.ReasonCode)).ToList();
+        (await requests.ListDraftsAsync(actor.StartupId.Value, ct)).Select(d => new DraftDto(d.Id, d.InvestorId, d.Text, d.State, d.ReasonCode, d.SendKey)).ToList();
 
     /// <summary>
     /// Founder pitch (master prompt §9): manual text → preflight → AI Model 1 (fail-closed) → recheck inside a
@@ -72,9 +82,10 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         if (string.IsNullOrWhiteSpace(request.IdempotencyKey)) return new Error(ErrorCodes.Validation, "Missing idempotency key.");
         // Idempotent replay (double click / retried POST): return the original request, never debit twice.
         var replayKey = $"pitch:{actor.StartupId}:{request.IdempotencyKey}";
+        if (replayKey.Length > 100) return new Error(ErrorCodes.Validation, "Invalid pitch reference.");
         if (await wallets.LedgerKeyExistsAsync(replayKey, ct)) return new Error(ErrorCodes.PendingRequestExists, "This pitch was already delivered.");
 
-        var draftResult = await SaveDraftAsync(actor, request.InvestorId, request.Text, request.DraftId, ct);
+        var draftResult = await SaveDraftCoreAsync(actor, request.InvestorId, request.Text, request.DraftId, request.IdempotencyKey, ct);
         if (draftResult.IsFailure) return draftResult;
         var draft = (await requests.GetDraftAsync(draftResult.Value, ct))!;
 
@@ -118,6 +129,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         investor = (await investors.GetManyAsync([request.InvestorId], ct)).SingleOrDefault();
         if (await PitchEligibilityAsync(startup, investor, ct) is { } recheck) { draft.State = ModerationState.None; await uow.SaveChangesAsync(ct); await tx.CommitAsync(ct); return recheck; }
 
+        await requests.ExpirePairAsync(startup.Id, request.InvestorId, clock.UtcNow, ct);
         var wallet = (await wallets.GetByStartupAsync(startup.Id, ct))!;
         var bucket = wallet.WelcomeBalance > 0 ? TokenBucket.Welcome : TokenBucket.Purchased;   // FR-125
         if (bucket == TokenBucket.Welcome) wallet.WelcomeBalance--; else wallet.PurchasedBalance--;
@@ -162,14 +174,17 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         var investor = await investors.GetByIdAsync(actor.InvestorId!.Value, ct);
         if (investor is null || !investor.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.NotVerified, "Only verified investors can send invitations.");
         if (investor.NoFeePledgeAcceptedAtUtc is null) return new Error(ErrorCodes.Validation, "Accept the investor no-fee pledge in settings before inviting founders.");
-        var startup = await startups.GetByIdAsync(startupId, ct);
+        await using var tx = await uow.BeginTransactionAsync(ct);
+        var startup = (await startups.GetManyAsync([startupId], ct)).SingleOrDefault();
         if (startup is null || !startup.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.StartupNotVerified, "Invitations can only be sent to verified startups.");
+        if (startup.PublicationStatus != PublicationStatus.Published)
+            return new Error(ErrorCodes.Validation, "The startup page is no longer published. No invitation was used.");
         if (note?.Length > 500) return new Error(ErrorCodes.Validation, "Notes are limited to 500 characters.");
         // FR-081: Receive Pitches has no effect on invitations. FR-087: blocked/duplicate attempts never consume allowance.
         if (await PairBlockersAsync(startup.Id, investor.Id, RequestType.Invitation, ct) is { } blocked) return blocked;
 
-        await using var tx = await uow.BeginTransactionAsync(ct);
         var now = clock.UtcNow;
+        await requests.ExpirePairAsync(startup.Id, investor.Id, now, ct);
         var today = DhakaTime.ToDhakaDate(now);   // FR-082/083: Asia/Dhaka civil day, resets at 00:00, no carry-over
         var counter = await requests.GetCounterAsync(investor.Id, today, ct);
         if (counter is null) { counter = new InvitationDailyCounter { InvestorId = investor.Id, DhakaDate = today }; await requests.AddCounterAsync(counter, ct); }

@@ -75,7 +75,9 @@
         </div>
         <div class="stack">
             <form class="card card-b stack" id="ask" method="post" action="/pitches/package/ask" asp-antiforgery="true"><h3>The ask</h3>
-                <div class="kv-ask"><label class="field"><span>Amount raising (BDT)</span><input class="input" type="number" name="amountBdt" min="0.01" step="0.01" value="@Field("amountBdt", Amount(p.Ask.AmountBdt))" required /></label>
+                <p class="small">Your startup profile uses a separate funding goal for discovery and matching. Current goal: @(Model.StartupGoalBdt > 0 ? Ui.Bdt(Model.StartupGoalBdt) : "Not set").</p>
+                <label class="check"><input type="checkbox" name="updateStartupGoal" value="true" checked="@(Field("updateStartupGoal", "") == "true")" /> Also update the startup funding goal to this pitch amount</label>
+                <div class="kv-ask"><label class="field"><span>Pitch ask (BDT)</span><input class="input" type="number" name="amountBdt" min="0.01" step="0.01" value="@Field("amountBdt", Amount(p.Ask.AmountBdt))" required /></label>
                     <label class="field"><span>Instrument</span><select class="input" name="instrument">@foreach (var ins in Enum.GetValues<FundingInstrument>()) {<option value="@ins" selected="@(Field("instrument", p.Ask.Instrument.ToString()) == ins.ToString() || Field("instrument", "") == ((int)ins).ToString())">@(new AskDto(0, ins, 0, 0, 1, 0, []).InstrumentLabel)</option>}</select></label>
                     <label class="field"><span>Pre-money / cap (BDT)</span><input class="input" type="number" name="valuationBdt" min="0" step="0.01" value="@Field("valuationBdt", Amount(p.Ask.ValuationBdt))" /></label>
                     <label class="field"><span>Discount %</span><input class="input" type="number" name="discountPercent" min="0" max="50" value="@Field("discountPercent", p.Ask.DiscountPercent.ToString())" /></label>
@@ -132,7 +134,7 @@ else if (Model.Tab == "send")
                     @foreach (var d in p.Documents) { <label class="check mt8"><input type="checkbox" name="documentIds" value="@d.Id" checked="@(d.Scan == ScanStatus.Clean && (Model.SelectedDocuments?.Contains(d.Id) ?? true))" disabled="@(d.Scan != ScanStatus.Clean)" /> <span>@d.FileName <span class="tiny muted">· @d.Label@(d.Scan != ScanStatus.Clean ? " · still scanning" : "")</span></span></label> }
                     @if (p.Documents.Count == 0) { <div class="tiny muted mt8">No pitch documents in your package yet.</div> }</div>
                 <div class="card card-b small" style="background:var(--canvas);box-shadow:none"><strong>The investor receives:</strong> @(p.Pitch is null ? "no pitch video" : "pitch video ✓") · @(p.Demo is null ? "no demo" : "product demo ✓") · @(p.Slides.Count > 0 ? $"deck ({p.Slides.Count} slides) ✓" : "no deck") · ask: @Ui.Bdt(p.Ask.AmountBdt) @p.Ask.InstrumentLabel · Q&amp;A inside the pitch room</div>
-                <div class="row" style="justify-content:flex-end"><button class="btn btn-outline" formaction="/pitches/draft" formnovalidate>Save draft</button><button class="btn btn-primary" disabled="@(!Model.StartupVerified)">Send pitch · 1 credit</button></div>
+                <div class="row" style="justify-content:flex-end"><button class="btn btn-outline" formaction="/pitches/draft" formnovalidate>Save draft</button><button class="btn btn-primary" disabled="@(!Model.StartupVerified || !Model.StartupPublished)">Send pitch · 1 credit</button></div>
             </form></div>
         <div class="card"><div class="card-h"><h3>Drafts</h3></div>
             @foreach (var d in Model.Drafts)

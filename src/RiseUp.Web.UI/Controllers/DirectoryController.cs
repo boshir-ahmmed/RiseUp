@@ -85,9 +85,10 @@ public sealed class DirectoryController(IStartupFacade startups, IInvestorFacade
     }
 
     [HttpGet("/" + UrlRewrite.PostDetail)]
-    public async Task<IActionResult> Post(int id, CancellationToken ct)
+    public async Task<IActionResult> Post(int id, int? before, CancellationToken ct)
     {
-        var result = await posts.GetDetailAsync(Actor, id, ct);
+        ViewData["OlderComments"] = before.HasValue;
+        var result = await posts.GetDetailAsync(Actor, id, before, ct);
         return result.IsFailure ? NotFound() : View(result.Value);
     }
 

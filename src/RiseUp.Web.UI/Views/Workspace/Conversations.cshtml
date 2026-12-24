@@ -50,8 +50,9 @@ else
                 <div id="meetings" style="padding:10px 16px;border-top:1px solid var(--border)">
                     @foreach (var mt in Model.Meetings ?? [])
                     {
-                        <div class="meeting"><div class="small"><strong>📅 Meeting @(mt.Status == MeetingStatus.Confirmed ? "confirmed" : mt.Status == MeetingStatus.Cancelled ? "cancelled" : "proposed")</strong> · by @mt.ProposedByName@if (mt.Agenda.Length > 0) {<span class="muted"> · @mt.Agenda</span>}</div>
+                        <div class="meeting"><div class="small"><strong>📅 Meeting @(mt.Status == MeetingStatus.Confirmed ? "confirmed" : mt.Status == MeetingStatus.Cancelled ? "cancelled" : mt.Expired ? "expired" : "proposed")</strong> · by @mt.ProposedByName@if (mt.Agenda.Length > 0) {<span class="muted"> · @mt.Agenda</span>}</div>
                             @if (mt.Status == MeetingStatus.Confirmed) { <div class="small mt8">@Ui.Dhaka(mt.ConfirmedSlotUtc!.Value) (Dhaka) · <a href="/meetings/@mt.Id/calendar.ics">Add to calendar (.ics)</a></div> }
+                            else if (mt.Expired) { <p class="tiny muted">All times have passed. Propose new times to continue.</p> }
                             else if (mt.Status == MeetingStatus.Proposed)
                             {
                                 foreach (var slot in mt.SlotsUtc)
@@ -59,9 +60,8 @@ else
                                     <div class="row between small" style="padding:4px 0">@Ui.Dhaka(slot) (Dhaka)
                                         @if (mt.CanAccept && slot > DateTime.UtcNow) { <form method="post" action="/meetings/@mt.Id/accept" class="inline" asp-antiforgery="true"><input type="hidden" name="slotTicks" value="@slot.Ticks" /><input type="hidden" name="conversationId" value="@sel.Summary.Id" /><button class="btn btn-primary btn-sm">Accept</button></form> }</div>
                                 }
-                                if (mt.CanCancel) { <form method="post" action="/meetings/@mt.Id/cancel" asp-antiforgery="true"><input type="hidden" name="conversationId" value="@sel.Summary.Id" /><button class="linkbtn tiny">Cancel proposal</button></form> }
-                                else if (!mt.CanAccept) { <div class="tiny muted">Waiting for the other side to pick a slot.</div> }
                             }
+                            @if (mt.CanCancel) { <form method="post" action="/meetings/@mt.Id/cancel" asp-antiforgery="true"><input type="hidden" name="conversationId" value="@sel.Summary.Id" /><button class="linkbtn tiny">@(mt.Status == MeetingStatus.Confirmed ? "Cancel meeting" : "Cancel proposal")</button></form> }
                         </div>
                     }
                     @if (!actor.IsTeamMember && sel.Summary.DisabledReason is null)

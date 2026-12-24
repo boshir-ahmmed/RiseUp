@@ -84,7 +84,7 @@ public class BusinessRuleTests
             var alerts = await f.ListAsync(investor);
             Assert.Contains(alerts, n => n.Text == "Group membership changed.");
             Assert.DoesNotContain(alerts, n => n.Text.StartsWith("New message from "));
-            await f.MarkAlertsReadAsync(investor, inbox.LatestAlertId);
+            await f.MarkAlertsReadAsync(investor, alerts.Select(n => n.Id).ToArray());
             var afterAlerts = await f.GetInboxAsync(investor);
             Assert.Equal(0, afterAlerts.UnreadAlerts);
             Assert.Equal(inbox.UnreadMessages, afterAlerts.UnreadMessages);
@@ -379,7 +379,7 @@ public class BusinessRuleTests
             {
                 var acct = new RiseUp.Entities.Identity.UserAccount { Email = $"q{i}@x", NormalizedEmail = $"Q{i}@X", FullName = $"Q {i}", PasswordHash = "x", PrimaryRole = PrimaryRole.Founder, EmailVerified = true };
                 db.UserAccounts.Add(acct); await db.SaveChangesAsync();
-                db.Startups.Add(new Startup { OwnerAccountId = acct.Id, Name = $"Quota {i}", NormalizedLegalName = $"QUOTA {i}", Tagline = "t", Description = "d", Industry = "Fintech", Location = "Dhaka", VerificationStatus = VerificationStatus.Verified, VerifiedUntilUtc = h.Clock.UtcNow.AddYears(1) });
+                db.Startups.Add(new Startup { OwnerAccountId = acct.Id, Name = $"Quota {i}", PublicationStatus = PublicationStatus.Published, NormalizedLegalName = $"QUOTA {i}", Tagline = "t", Description = "d", Industry = "Fintech", Location = "Dhaka", VerificationStatus = VerificationStatus.Verified, VerifiedUntilUtc = h.Clock.UtcNow.AddYears(1) });
             }
             await db.SaveChangesAsync();
             return await db.Startups.Where(s => s.Name.StartsWith("Quota")).Select(s => s.Id).ToListAsync();

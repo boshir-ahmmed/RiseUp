@@ -131,7 +131,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         var savedIds = actor.AccountId is int said && (actor.IsFounder || actor.IsInvestor) ? await saved.SavedPostIdsAsync(said, ct) : [];
         var latest = new Dictionary<int, IReadOnlyList<CommentDto>>();
         foreach (var p in list.Where(p => comments.GetValueOrDefault(p.Id) > 0).Take(20))
-            latest[p.Id] = (await CommentsAsync(actor, p.Id, ct)).Where(c => c.Depth == 1).TakeLast(2).ToList();
+            latest[p.Id] = (await CommentsAsync(actor, p.Id, null, true, ct));
         var result = new List<FeedItemDto>();
         foreach (var p in list)
         {
@@ -150,17 +150,19 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         return result;
     }
 
+    public async Task<IReadOnlyList<FeedItemDto>> SavedPageAsync(Actor actor, PostCategory? category, int page, int take, CancellationToken ct)
+    {
+        if (actor.AccountId is not int id || !(actor.IsFounder || actor.IsInvestor)) return [];
+        var rows = await posts.ListSavedAsync(id, category, (Math.Clamp(page, 1, int.MaxValue / 50) - 1) * 50, Math.Clamp(take, 1, 51), ct);
+        return await MapAsync(actor, rows, [], ct);
+    }
+
     /// <summary>"For you": promoted first (always labelled), then engagement with recency decay, plus investor relevance.</summary>
     public async Task<IReadOnlyList<FeedItemDto>> GetFeedAsync(Actor actor, string tab, PostCategory? category, int take, CancellationToken ct = default)
     {
         take = Math.Clamp(take, 1, 50);
-        var live = await posts.ListLiveAsync(category, 200, tab is not ("latest" or "saved"), ct);
-        if (tab == "saved")
-        {
-            if (actor.AccountId is not int me2) return [];
-            var mineSaved = await saved.SavedPostIdsAsync(me2, ct);
-            return (await MapAsync(actor, live.Where(p => mineSaved.Contains(p.Id)).ToList(), [], ct)).OrderByDescending(i => i.PublishedAtUtc).Take(take).ToList();
-        }
+        if (tab == "saved") return await SavedPageAsync(actor, category, 1, take, ct);
+        var live = await posts.ListLiveAsync(category, 200, tab != "latest", ct);
         var activePromos = await promotions.ActiveIdsByPostAsync(live.Select(p => p.Id).ToList(), ct);
         var items = await MapAsync(actor, live, activePromos.Keys.ToHashSet(), ct);
         var usedFallback = false;
@@ -188,23 +190,25 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         return page;
     }
 
-    public async Task<Result<PostDetailDto>> GetDetailAsync(Actor actor, int postId, CancellationToken ct = default)
+    public async Task<Result<PostDetailDto>> GetDetailAsync(Actor actor, int postId, int? before = null, CancellationToken ct = default)
     {
         var p = await posts.GetLiveAsync(postId, ct);
         if (p is null) return Guard.NotFound("Post");
         var promo = await promotions.GetOpenForPostAsync(p.Id, ct);
-        var item = (await MapAsync(actor, [p], promo?.Status == PromotionStatus.Active ? [p.Id] : [], ct)).SingleOrDefault();
+        var item = (await MapAsync(actor, [p], promo?.IsRunningAt(clock.UtcNow) == true ? [p.Id] : [], ct)).SingleOrDefault();
         if (item is null) return Guard.NotFound("Post");
         p.ViewCount++;
         await uow.SaveChangesAsync(ct);
-        return Result.Success(new PostDetailDto(item with { Views = p.ViewCount }, await CommentsAsync(actor, p.Id, ct), p.ViewCount, await CanInteractAsync(actor, ct)));
+        return Result.Success(new PostDetailDto(item with { Views = p.ViewCount }, await CommentsAsync(actor, p.Id, before, false, ct), p.ViewCount, await CanInteractAsync(actor, ct)));
     }
 
-    private async Task<IReadOnlyList<CommentDto>> CommentsAsync(Actor actor, int postId, CancellationToken ct)
+    private async Task<IReadOnlyList<CommentDto>> CommentsAsync(Actor actor, int postId, int? before, bool preview, CancellationToken ct)
     {
-        var list = await posts.ListCommentsAsync(postId, ct);
-        var photos = await profiles.PhotoIdsForAccountsAsync(list.Select(c => c.AuthorAccountId).Distinct().ToList(), ct);
-        return list.Select(c => new CommentDto(c.Id, c.ParentCommentId, c.Depth, c.AuthorName, c.Body, c.CreatedAtUtc, c.AuthorAccountId == actor.AccountId,
+        var list = await posts.ListCommentsAsync(postId, before, preview, ct);
+        var photos = await profiles.PhotoIdsForAccountsAsync(list.Where(c => c.DeletedAtUtc == null).Select(c => c.AuthorAccountId).Distinct().ToList(), ct);
+        return list.Select(c => c.DeletedAtUtc.HasValue
+            ? new CommentDto(c.Id, c.ParentCommentId, c.Depth, "", "", c.CreatedAtUtc, false, Deleted: true)
+            : new CommentDto(c.Id, c.ParentCommentId, c.Depth, c.AuthorName, c.Body, c.CreatedAtUtc, c.AuthorAccountId == actor.AccountId,
             photos.TryGetValue(c.AuthorAccountId, out var ph) ? UrlRewrite.Media(ph) : null)).ToList();
     }
 
@@ -234,7 +238,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         if (existing is null)
         {
             await posts.AddReactionAsync(new PostReaction { PostId = postId, ActorAccountId = actor.AccountId.Value }, ct);
-            if (await promotions.GetOpenForPostAsync(postId, ct) is { Status: PromotionStatus.Active } promo) promo.Engagements++;
+            if (await promotions.GetOpenForPostAsync(postId, ct) is { } promo && promo.IsRunningAt(clock.UtcNow)) promo.Engagements++;
         }
         else posts.RemoveReaction(existing);
         try { await uow.SaveChangesAsync(ct); }
@@ -252,14 +256,14 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         if (parentCommentId is int pid)
         {
             var parent = await posts.GetCommentAsync(pid, ct);
-            if (parent is null || parent.PostId != postId) return Guard.NotFound("Comment");
+            if (parent is null || parent.DeletedAtUtc != null || parent.PostId != postId) return Guard.NotFound("Comment");
             if (parent.Depth >= BusinessRules.MaxCommentDepth) return new Error(ErrorCodes.Validation, "Replies are limited to three levels.");
             depth = parent.Depth + 1;
         }
         // Deliberately NO call to the content-safety model here (FR-107, acceptance test 25).
         var comment = new PostComment { PostId = postId, ParentCommentId = parentCommentId, Depth = depth, AuthorAccountId = actor.AccountId!.Value, AuthorName = await names.CurrentNameAsync(actor, ct), Body = body.Trim() };
         await posts.AddCommentAsync(comment, ct);
-        if (await promotions.GetOpenForPostAsync(postId, ct) is { Status: PromotionStatus.Active } promo) promo.Engagements++;
+        if (await promotions.GetOpenForPostAsync(postId, ct) is { } promo && promo.IsRunningAt(clock.UtcNow)) promo.Engagements++;
         await uow.SaveChangesAsync(ct);
         return Result.Success(comment.Id);
     }
@@ -280,7 +284,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         var p = await posts.GetLiveAsync(postId, ct);
         if (p is null) return Guard.NotFound("Post");
         p.ShareCount++;
-        if (await promotions.GetOpenForPostAsync(postId, ct) is { Status: PromotionStatus.Active } promo) promo.Clicks++;
+        if (await promotions.GetOpenForPostAsync(postId, ct) is { } promo && promo.IsRunningAt(clock.UtcNow)) promo.Clicks++;
         await uow.SaveChangesAsync(ct);
         return Result.Success<string>($"/posts/{p.Id}");
     }

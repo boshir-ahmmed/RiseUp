@@ -145,6 +145,15 @@ public sealed class PaymentFacade(IPaymentRepository payments, IWalletRepository
         try { result = await hosted.CheckAsync(orderNumber, validationId, ct); }
         catch (Exception ex) when (ProviderUnavailable(ex, ct))
         {
+            // Defer only background/order lookups. Leave settlement and wallet state untouched.
+            if (validationId is null)
+            {
+                await payments.AddEventAsync(new PaymentProviderEvent
+                {
+                    OrderId = order.Id, Result = PaymentProviderEvent.LookupUnavailable
+                }, ct);
+                await uow.SaveChangesAsync(ct);
+            }
             return Result.Failure(ErrorCodes.PaymentUnavailable, "The gateway could not confirm this payment. Retry verification.");
         }
         var paid = result.Outcome == ProviderOutcome.Paid && result.OrderNumber == order.OrderNumber &&

@@ -69,6 +69,14 @@ public sealed class PromotionFacade(IPromotionRepository promotions, IPostReposi
         var changed = 0;
         foreach (var p in await promotions.ListByStatusAsync(PromotionStatus.Active, ct))
         {
+            if (!p.IsRunningAt(now))
+            {
+                p.Status = PromotionStatus.Completed;
+                p.RemainingSeconds = 0;
+                p.LastTickUtc = now;
+                changed++;
+                continue;
+            }
             var startup = await startups.GetByIdAsync(p.StartupId, ct);
             if (startup is null || !startup.IsActiveVerifiedAt(clock.UtcNow) || startup.PublicationStatus != PublicationStatus.Published)
             {

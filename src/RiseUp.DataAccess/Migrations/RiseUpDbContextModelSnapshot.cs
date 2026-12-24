@@ -278,6 +278,10 @@ namespace RiseUp.DataAccess.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
 
+                    b.Property<string>("SendKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<int>("StartupId")
                         .HasColumnType("int");
 
@@ -295,6 +299,10 @@ namespace RiseUp.DataAccess.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("StartupId");
+
+                    b.HasIndex("StartupId", "SendKey")
+                        .IsUnique()
+                        .HasFilter("[SendKey] IS NOT NULL");
 
                     b.ToTable("PitchDrafts");
                 });
@@ -2655,9 +2663,9 @@ namespace RiseUp.DataAccess.Migrations
 
                     b.HasIndex("InvestorId");
 
-                    b.HasIndex("TeamAccountId");
-
                     b.HasIndex("StartupId");
+
+                    b.HasIndex("TeamAccountId");
 
                     b.HasIndex("StartupId", "LegalStructure", "DocumentType")
                         .IsUnique()

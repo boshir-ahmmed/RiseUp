@@ -12,5 +12,7 @@ public sealed class PitchDraftConfiguration : IEntityTypeConfiguration<PitchDraf
         b.Property(x => x.Text).HasMaxLength(3000).IsRequired();
         b.Property(x => x.ReasonCode).HasMaxLength(60);
         b.HasIndex(x => x.StartupId);
+        b.Property(x => x.SendKey).HasMaxLength(100);
+        b.HasIndex(x => new { x.StartupId, x.SendKey }).IsUnique().HasFilter("[SendKey] IS NOT NULL");
     }
 }

@@ -33,6 +33,8 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
         if (p.IsFailure) { Flash(p); return Redirect("/dashboard"); }
         var detail = (await startups.GetDetailAsync(Actor, Actor.StartupId!.Value, Actor.ViewerKey, ct)).Value;
         var drafts = await requests.ListDraftsAsync(Actor, ct);
+        if (preserveForm && !string.IsNullOrEmpty(sendKey))
+            draft ??= drafts.FirstOrDefault(d => d.SendKey == sendKey)?.Id;
         var recipients = await investors.ListAsync(Actor, ct);
         var selected = to ?? drafts.FirstOrDefault(d => d.Id == draft)?.InvestorId;
         if (selected is int id && !recipients.Any(i => i.Id == id))
@@ -44,6 +46,7 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
         {
             Tab = tab is "send" or "sent" or "guide" ? tab : to is not null || draft is not null ? "send" : "package",
             Package = p.Value!, Investors = recipients, Drafts = drafts,
+            StartupGoalBdt = detail?.FundingGoalBdt ?? 0,
             StartupPublished = detail?.PublicationStatus == PublicationStatus.Published,
             SubmittedFields = preserveForm ? (await Request.ReadFormAsync(ct)).Where(x => x.Key != "__RequestVerificationToken")
                 .ToDictionary(x => x.Key, x => x.Value.Select(v => v ?? "").ToArray()) : new Dictionary<string, string[]>(),
@@ -130,7 +133,7 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
     // ------------------------------------------------------------ ask + story
     [HttpPost("/pitches/package/ask")]
     public async Task<IActionResult> Ask(decimal amountBdt, FundingInstrument instrument, decimal valuationBdt, int discountPercent, int runwayMonths, decimal minTicketBdt,
-        string[]? fundLabels, int?[]? fundPercents, CancellationToken ct)
+        string[]? fundLabels, int?[]? fundPercents, bool updateStartupGoal, CancellationToken ct)
     {
         if (!ModelState.IsValid)
         {
@@ -139,7 +142,7 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
         }
         fundLabels ??= []; fundPercents ??= [];
         var funds = fundLabels.Select((l, i) => (l, p: i < fundPercents.Length ? fundPercents[i] ?? 0 : 0)).Where(x => !string.IsNullOrWhiteSpace(x.l)).Select(x => new FundsItem(x.l.Trim(), x.p)).ToList();
-        var result = await package.SaveAskAsync(Actor, new AskInput(amountBdt, instrument, valuationBdt, discountPercent, runwayMonths, minTicketBdt, funds), ct);
+        var result = await package.SaveAskAsync(Actor, new AskInput(amountBdt, instrument, valuationBdt, discountPercent, runwayMonths, minTicketBdt, funds, updateStartupGoal), ct);
         Flash(result);
         return result.IsSuccess ? Redirect("/pitches#ask") : await Studio("package", null, null, ct, preserveForm: true);
     }

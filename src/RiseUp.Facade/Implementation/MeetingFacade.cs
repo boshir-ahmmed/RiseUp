@@ -36,13 +36,20 @@ public sealed class MeetingFacade(IMeetingRepository meetings, IConversationRepo
         return null;
     }
 
+    private bool IsExpired(Meeting meeting) =>
+        meeting.Status == MeetingStatus.Proposed && !meeting.Slots.Any(slot => slot > clock.UtcNow);
+
+    private bool CanCancel(Meeting meeting) =>
+        meeting.Status == MeetingStatus.Proposed && !IsExpired(meeting) ||
+        meeting.Status == MeetingStatus.Confirmed && meeting.ConfirmedSlotUtc > clock.UtcNow;
+
     public async Task<IReadOnlyList<MeetingDto>> ListAsync(Actor actor, int conversationId, CancellationToken ct = default)
     {
         var (c, kind) = await AccessAsync(actor, conversationId, ct);
         if (c is null || kind is null) return [];
         return (await meetings.ListForConversationAsync(c.Id, ct)).Select(m => new MeetingDto(m.Id, m.ProposedByName, m.ProposedByKind == kind, m.Slots.ToList(), m.Agenda, m.Status,
             m.ConfirmedSlotUtc, m.Status == MeetingStatus.Proposed && kind != MemberKind.Team && kind != m.ProposedByKind && m.Slots.Any(s => s > clock.UtcNow),
-            m.Status != MeetingStatus.Cancelled && kind == m.ProposedByKind)).ToList();
+            CanCancel(m) && kind == m.ProposedByKind, IsExpired(m))).ToList();
     }
 
     public async Task<Result<int>> ProposeAsync(Actor actor, int conversationId, IReadOnlyList<DateTime> slotsUtc, string? agenda, CancellationToken ct = default)
@@ -101,8 +108,11 @@ public sealed class MeetingFacade(IMeetingRepository meetings, IConversationRepo
         var (c, kind) = await AccessAsync(actor, m.ConversationId, ct);
         if (c is null || kind != m.ProposedByKind) return Result.Failure(Guard.Forbidden("Only the person who proposed the meeting can cancel it."));
         if (m.Status == MeetingStatus.Cancelled) return Result.Success("Already cancelled.");
+        if (!CanCancel(m)) return Result.Failure(ErrorCodes.NotPending, "This meeting has already started or expired.");
+        var description = m.Status == MeetingStatus.Confirmed ? "confirmed meeting" : "meeting proposal";
         m.Status = MeetingStatus.Cancelled;
-        await conversations.AddMessageAsync(new Message { ConversationId = c.Id, AuthorKind = kind.Value, AuthorName = "RiseUp", IsSystem = true, SentAtUtc = clock.UtcNow, Body = $"{m.ProposedByName} cancelled the meeting proposal." }, ct);
+        await NotifyOtherAsync(c, kind.Value, $"{m.ProposedByName} cancelled the {description}.", ct);
+        await conversations.AddMessageAsync(new Message { ConversationId = c.Id, AuthorKind = kind.Value, AuthorName = "RiseUp", IsSystem = true, SentAtUtc = clock.UtcNow, Body = $"{m.ProposedByName} cancelled the {description}." }, ct);
         await uow.SaveChangesAsync(ct);
         return Result.Success("Meeting cancelled.");
     }

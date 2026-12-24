@@ -64,7 +64,7 @@
                 } else { <p>No figures shared yet.</p> }
             </section>
             <section class="card card-b"><h2>Fundraising</h2>
-                @if (s.FundingGoalBdt is not null) { <p>@Ui.Bdt(s.FundingGoalBdt)</p> }
+                @if (s.FundingGoalBdt is not null) { <p>Profile funding goal · @(s.FundingGoalBdt > 0 ? Ui.Bdt(s.FundingGoalBdt) : "Not set")</p> }
                 else { <p class="muted">Funding requirements are visible to verified investors.</p> }
             </section>
             <div class="card card-b"><h3>Contact</h3>

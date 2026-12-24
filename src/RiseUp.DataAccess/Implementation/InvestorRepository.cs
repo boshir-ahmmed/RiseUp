@@ -23,6 +23,13 @@ public sealed class InvestorRepository(RiseUpDbContext db, RiseUp.Framework.Time
         Set.FirstOrDefaultAsync(i => i.AccountId == accountId && !i.IsDeleted, ct);
     public Task<InvestorProfile?> GetWithClaimsAsync(int id, CancellationToken ct = default) =>
         Set.Include(i => i.Claims).FirstOrDefaultAsync(i => i.Id == id, ct);
+    public async Task<IReadOnlyList<InvestorProfile>> MatchCandidatesAsync(int viewerId, int afterId, int take, CancellationToken ct) =>
+        await Set.AsNoTracking().Where(x => x.Id > afterId && !x.IsDeleted && !x.IsSuspended &&
+            x.VerificationStatus == VerificationStatus.Verified && x.VerifiedUntilUtc > clock.UtcNow &&
+            !Db.Connections.Any(c => c.StartupId == viewerId && c.InvestorId == x.Id) &&
+            !Db.Blocks.Any(b => b.StartupId == viewerId && b.InvestorId == x.Id))
+            .OrderBy(x => x.Id).Take(take).ToListAsync(ct);
+
     public Task<IReadOnlyList<InvestorProfile>> ListActiveVerifiedAsync(int take, CancellationToken ct = default) =>
         SearchActiveVerifiedAsync(null, take, ct);
 

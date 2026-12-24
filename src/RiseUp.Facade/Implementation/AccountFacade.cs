@@ -314,7 +314,15 @@ public sealed class AccountFacade(
                 wallet.WelcomeBalance = 0; wallet.PurchasedBalance = 0;
             }
             foreach (var p in await posts.ListByStartupAsync(sid, false, ct)) { var tracked = await posts.GetByIdAsync(p.Id, ct); if (tracked is not null) tracked.IsHidden = true; }
-            foreach (var t in await team.ListForStartupAsync(sid, readOnly: false, ct)) if (t.Status == TeamAccountStatus.Active) t.Status = TeamAccountStatus.Deactivated;
+            // Permanent closure retires managed logins. Temporary deactivation still reserves them.
+            foreach (var t in await team.ListForStartupAsync(sid, readOnly: false, ct))
+            {
+                t.Status = TeamAccountStatus.Deleted;
+                t.Email = $"closed-team-{t.Id}@invalid";
+                t.Username = $"closed:{t.Id}";
+                t.PasswordHash = t.PreviousConversationIds = "";
+                t.SessionVersion++;
+            }
             await promotions.EndAllForStartupAsync(sid, ct);
             startup.IsDeleted = true; startup.Name = "Deleted startup"; startup.Description = ""; startup.Tagline = "";
         }

@@ -20,6 +20,7 @@ public interface IStartupRepository : IRepository<Startup>
     Task<Startup?> GetWithMetricsAsync(int id, CancellationToken ct = default);
     Task<bool> LegalNameExistsAsync(string normalizedLegalName, int? excludeId, CancellationToken ct = default);
     Task<(IReadOnlyList<Startup> Items, int Total)> SearchAsync(StartupSearch search, CancellationToken ct = default);
+    Task<IReadOnlyList<Startup>> MatchCandidatesAsync(int viewerId, int afterId, int take, CancellationToken ct);
     Task<IReadOnlyList<Startup>> ListActiveVerifiedAsync(int take, CancellationToken ct = default);
     Task<IReadOnlyList<(Startup Startup, int RecentViews)>> ListTrendingAsync(DateTime sinceUtc, int take, CancellationToken ct);
     Task<bool> HasViewSinceAsync(int startupId, string viewerKey, DateTime sinceUtc, CancellationToken ct = default);

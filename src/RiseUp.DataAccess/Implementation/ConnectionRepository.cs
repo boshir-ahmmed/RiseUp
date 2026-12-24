@@ -15,7 +15,7 @@ using RiseUp.Entities.Wallets;
 
 namespace RiseUp.DataAccess.Repositories;
 
-public sealed class ConnectionRepository(RiseUpDbContext db) : Repository<ConnectionRequest>(db), IConnectionRepository
+public sealed class ConnectionRepository(RiseUpDbContext db, RiseUp.Framework.Time.IClock clock) : Repository<ConnectionRequest>(db), IConnectionRepository
 {
     public Task<ConnectionRequest?> GetLatestForPairAsync(int startupId, int investorId, CancellationToken ct) =>
         Set.AsNoTracking().Where(r => r.StartupId == startupId && r.InvestorId == investorId)
@@ -33,8 +33,17 @@ public sealed class ConnectionRepository(RiseUpDbContext db) : Repository<Connec
         return new(closed.Count, decisions.Count, median);
     }
 
+    // Free the filtered unique slot atomically in the sending transaction.
+    public Task ExpirePairAsync(int startupId, int investorId, DateTime now, CancellationToken ct) =>
+        Set.Where(r => r.StartupId == startupId && r.InvestorId == investorId &&
+                r.Status == RequestStatus.Pending && r.ExpiresAtUtc <= now)
+            .ExecuteUpdateAsync(update => update.SetProperty(r => r.Status, RequestStatus.Expired)
+                .SetProperty(r => r.DecidedAtUtc, r => r.ExpiresAtUtc)
+                .SetProperty(r => r.UpdatedAtUtc, now)
+                .SetProperty(r => r.Version, Guid.NewGuid()), ct);
+
     public Task<ConnectionRequest?> GetPendingForPairAsync(int startupId, int investorId, CancellationToken ct = default) =>
-        Set.FirstOrDefaultAsync(r => r.StartupId == startupId && r.InvestorId == investorId && r.Status == RequestStatus.Pending, ct);
+        Set.FirstOrDefaultAsync(r => r.StartupId == startupId && r.InvestorId == investorId && r.Status == RequestStatus.Pending && r.ExpiresAtUtc > clock.UtcNow, ct);
     public Task<ConnectionRequest?> GetActiveCooldownAsync(int startupId, int investorId, RequestType type, DateTime nowUtc, CancellationToken ct = default) =>
         Set.Where(r => r.StartupId == startupId && r.InvestorId == investorId && r.Type == type && r.Status == RequestStatus.Rejected && r.ExpiresAtUtc > nowUtc)
            .OrderByDescending(r => r.ExpiresAtUtc).FirstOrDefaultAsync(ct);
@@ -70,6 +79,8 @@ public sealed class ConnectionRepository(RiseUpDbContext db) : Repository<Connec
     public Task<InvitationDailyCounter?> GetCounterAsync(int investorId, DateOnly dhakaDate, CancellationToken ct = default) =>
         Db.InvitationDailyCounters.FirstOrDefaultAsync(c => c.InvestorId == investorId && c.DhakaDate == dhakaDate, ct);
     public async Task AddCounterAsync(InvitationDailyCounter counter, CancellationToken ct = default) => await Db.InvitationDailyCounters.AddAsync(counter, ct);
+    public Task<PitchDraft?> GetDraftByKeyAsync(int startupId, string key, CancellationToken ct) =>
+        Db.PitchDrafts.FirstOrDefaultAsync(d => d.StartupId == startupId && d.SendKey == key, ct);
     public Task<PitchDraft?> GetDraftAsync(int draftId, CancellationToken ct = default) => Db.PitchDrafts.FirstOrDefaultAsync(d => d.Id == draftId, ct);
     public async Task<IReadOnlyList<PitchDraft>> ListDraftsAsync(int startupId, CancellationToken ct = default) =>
         await Db.PitchDrafts.AsNoTracking().Where(d => d.StartupId == startupId).OrderByDescending(d => d.Id).ToListAsync(ct);

@@ -30,9 +30,12 @@ public sealed class ModerationFacade(IGovernanceRepository governance, IConversa
         return Result.Success(report.Id, "Report sent to Moderators. Reported content is reviewed by a person, not AI.");
     }
 
-    public async Task<IReadOnlyList<ReportDto>> ListReportsAsync(Actor moderator, CancellationToken ct = default) =>
+    public Task<int> CountOpenReportsAsync(Actor moderator, CancellationToken ct) =>
+        moderator.IsAdmin(AdminRole.Moderator) ? governance.CountOpenReportsAsync(ct) : Task.FromResult(0);
+
+    public async Task<IReadOnlyList<ReportDto>> ListReportsAsync(Actor moderator, int page = 1, bool history = false, CancellationToken ct = default) =>
         !moderator.IsAdmin(AdminRole.Moderator) ? [] :
-        (await governance.ListReportsAsync(null, ct)).Select(r => new ReportDto(r.Id, r.Kind, r.TargetReference, r.Reason, r.Status, r.CreatedAtUtc, r.ResolutionNote)).ToList();
+        (await governance.ListReportsAsync(history ? null : ReportStatus.Open, (Math.Clamp(page, 1, int.MaxValue / 50) - 1) * 50, ct)).Select(r => new ReportDto(r.Id, r.Kind, r.TargetReference, r.Reason, r.Status, r.CreatedAtUtc, r.ResolutionNote)).ToList();
 
     public async Task<Result<string>> InspectReportedMessageAsync(Actor moderator, int reportId, string reason, CancellationToken ct = default)
     {

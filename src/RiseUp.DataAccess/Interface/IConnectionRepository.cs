@@ -17,6 +17,7 @@ public interface IConnectionRepository : IRepository<ConnectionRequest>
 {
     Task<PitchActivity> GetPitchActivityAsync(int investorId, DateTime since, DateTime now, CancellationToken ct);
     Task<ConnectionRequest?> GetLatestForPairAsync(int startupId, int investorId, CancellationToken ct);
+    Task ExpirePairAsync(int startupId, int investorId, DateTime now, CancellationToken ct);
     Task<ConnectionRequest?> GetPendingForPairAsync(int startupId, int investorId, CancellationToken ct = default);
     Task<ConnectionRequest?> GetActiveCooldownAsync(int startupId, int investorId, RequestType type, DateTime nowUtc, CancellationToken ct = default);
     Task<IReadOnlyList<ConnectionRequest>> ListForStartupAsync(int startupId, CancellationToken ct = default);
@@ -35,6 +36,7 @@ public interface IConnectionRepository : IRepository<ConnectionRequest>
     void RemoveBlock(BlockRelationship block);
     Task<InvitationDailyCounter?> GetCounterAsync(int investorId, DateOnly dhakaDate, CancellationToken ct = default);
     Task AddCounterAsync(InvitationDailyCounter counter, CancellationToken ct = default);
+    Task<PitchDraft?> GetDraftByKeyAsync(int startupId, string key, CancellationToken ct);
     Task<PitchDraft?> GetDraftAsync(int draftId, CancellationToken ct = default);
     Task<IReadOnlyList<PitchDraft>> ListDraftsAsync(int startupId, CancellationToken ct = default);
     Task AddDraftAsync(PitchDraft draft, CancellationToken ct = default);
