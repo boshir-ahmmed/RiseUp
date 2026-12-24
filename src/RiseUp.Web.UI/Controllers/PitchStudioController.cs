@@ -57,12 +57,15 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
 
     // ------------------------------------------------------------ send (note → AI Model 1 only; 1 credit on delivery)
     [HttpPost("/pitches/send"), EnableRateLimiting("requests")]
-    public async Task<IActionResult> Send(int investorId, string text, string idempotencyKey, int? draftId, int[]? documentIds, bool documentsChosen, CancellationToken ct)
+    public async Task<IActionResult> Send(int investorId, string text, string idempotencyKey, int? draftId, int[]? documentIds, CancellationToken ct)
     {
-        var result = await requests.SendPitchAsync(Actor, new SendPitchRequest(investorId, text ?? "", idempotencyKey, draftId, documentsChosen ? documentIds ?? [] : null), ct);
+        var result = ModelState.IsValid
+            ? await requests.SendPitchAsync(Actor, new SendPitchRequest(investorId, text ?? "", idempotencyKey, draftId, documentIds ?? []), ct)
+            : Result.Failure<int>(ErrorCodes.Validation, "Check the investor, note and selected documents. No credit was charged.");
         Flash(result);
         if (result.IsSuccess) return Redirect("/pitches?tab=sent");
-        return await Studio("send", investorId, draftId, ct, text ?? "", documentsChosen ? documentIds ?? [] : null, idempotencyKey);
+        if (result.Error.Code == ErrorCodes.Conflict) return await Studio("send", null, draftId, ct, sendKey: idempotencyKey);
+        return await Studio("send", investorId, draftId, ct, text ?? "", documentIds ?? [], idempotencyKey);
     }
 
     [HttpPost("/pitches/draft")]

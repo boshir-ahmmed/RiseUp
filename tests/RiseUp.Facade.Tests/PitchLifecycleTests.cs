@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using RiseUp.Entities.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using RiseUp.Entities.Common;
 using RiseUp.Entities.Connections;
@@ -69,5 +71,72 @@ public class PitchLifecycleTests
         Assert.True((await Decline(investor, 300)).IsSuccess);
         Assert.Equal(ErrorCodes.NotPending, (await Decline(investor, 5)).Error.Code);
         Assert.Equal(300, (await h.Db(db => db.ConnectionRequests.SingleAsync(r => r.Id == pitch.Id))).DecisionNote!.Length);
+    }
+
+    private sealed class Reviewer(SafetyOutcome outcome) : IContentSafetyModel
+    {
+        public Func<Task> DuringReview { get; set; } = () => Task.CompletedTask;
+        public async Task<ContentSafetyResult> CheckAsync(string purpose, string text, CancellationToken ct = default)
+        {
+            await DuringReview();
+            return new(outcome, null, "review-fixture");
+        }
+    }
+
+    private const string Note = "We are expanding our freight network and seeking a seed partner for our next depot.";
+
+    [Theory]
+    [InlineData(SafetyOutcome.Approve)]
+    [InlineData(SafetyOutcome.Reject)]
+    [InlineData(SafetyOutcome.Unavailable)]
+    public async Task DraftEditedDuringReviewSurvivesWithoutAChargeOrStaleDecision(SafetyOutcome outcome)
+    {
+        var reviewer = new Reviewer(outcome);
+        await using var h = await TestHost.CreateAsync(configure: services => services.AddSingleton<IContentSafetyModel>(reviewer));
+        var owner = await h.Founder();
+        var investor = await h.Imran();
+        var id = (await h.Run<IConnectionRequestFacade, Result<int>>(f => f.SaveDraftAsync(owner, investor.InvestorId, Note, null))).Value;
+        const string updated = "We have new numbers from the latest depot. Please review the new plan.";
+        reviewer.DuringReview = async () =>
+        {
+            var edit = await h.Run<IConnectionRequestFacade, Result<int>>(f => f.SaveDraftAsync(owner, investor.InvestorId, updated, id));
+            Assert.True(edit.IsSuccess);
+        };
+        var before = await h.Db(db => db.TokenLedger.CountAsync());
+        var send = await h.Run<IConnectionRequestFacade, Result<int>>(f => f.SendPitchAsync(owner,
+            new(investor.InvestorId!.Value, Note, "edited-draft", id)));
+        Assert.Equal(ErrorCodes.Conflict, send.Error.Code);
+        var draft = await h.Db(db => db.PitchDrafts.SingleAsync(d => d.Id == id));
+        Assert.Equal(updated, draft.Text);
+        Assert.Equal(ModerationState.None, draft.State);
+        Assert.Equal(before, await h.Db(db => db.TokenLedger.CountAsync()));
+        Assert.False(await h.Db(db => db.ConnectionRequests.AnyAsync(r => r.StartupId == owner.StartupId && r.InvestorId == investor.InvestorId)));
+    }
+
+    [Fact]
+    public async Task SelectedFilesMustStillBeAvailableAndAnEmptySelectionSharesNone()
+    {
+        var reviewer = new Reviewer(SafetyOutcome.Approve);
+        await using var h = await TestHost.CreateAsync(configure: services => services.AddSingleton<IContentSafetyModel>(reviewer));
+        var owner = await h.Founder();
+        var investor = await h.Imran();
+        var package = await h.Db(db => db.PitchPackages.Include(p => p.Documents).SingleAsync(p => p.StartupId == owner.StartupId));
+        var selected = package.Documents.First();
+        var before = await h.Db(db => db.TokenLedger.CountAsync());
+        reviewer.DuringReview = () => h.Db(async db =>
+        {
+            (await db.MediaAssets.SingleAsync(a => a.Id == selected.MediaId)).ScanStatus = ScanStatus.Pending;
+            return await db.SaveChangesAsync();
+        });
+        Task<Result<int>> Send(int[]? ids) => h.Run<IConnectionRequestFacade, Result<int>>(f =>
+            f.SendPitchAsync(owner, new(investor.InvestorId!.Value, Note, "review-files", null, ids)));
+        Assert.Equal(ErrorCodes.Validation, (await Send([selected.Id])).Error.Code);
+        reviewer.DuringReview = () => Task.CompletedTask;
+        Assert.Equal(ErrorCodes.Validation, (await Send([int.MaxValue])).Error.Code);
+        Assert.Equal(before, await h.Db(db => db.TokenLedger.CountAsync()));
+        var sent = await Send(null);
+        Assert.True(sent.IsSuccess, sent.Error.Message);
+        Assert.Empty((await h.Db(db => db.ConnectionRequests.SingleAsync(r => r.Id == sent.Value))).AttachedDocuments);
+        Assert.Equal(before + 1, await h.Db(db => db.TokenLedger.CountAsync()));
     }
 }
