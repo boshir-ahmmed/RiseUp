@@ -71,7 +71,7 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         var key = Hidden(form, "idempotencyKey");
         var pitch = new Dictionary<string, string>
         {
-            ["investorId"] = "2", ["text"] = note, ["idempotencyKey"] = key, ["documentsChosen"] = "true"
+            ["investorId"] = "2", ["text"] = note, ["idempotencyKey"] = key
         };
         Assert.Equal("/pitches?tab=sent", await Submit(founder, form, "/pitches/send", pitch));
         using var retry = await founder.PostAsync("/pitches/send", new FormUrlEncodedContent(pitch));
@@ -82,6 +82,7 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
         Assert.Equal(-1, (await db.TokenLedger.SingleAsync(t => t.IdempotencyKey == $"pitch:1:{key}")).Amount);
         var request = await db.ConnectionRequests.AsNoTracking().SingleAsync(r => r.Message == note);
+        Assert.Empty(request.AttachedDocuments);
         var room = $"/pitch-room/{request.Id}";
         var inbox = await investor.GetStringAsync("/requests?show=pending");
         Assert.Contains(note, inbox);
@@ -326,5 +327,22 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.Contains(">Unblock</button>", page);
         await Submit(investor, page, action, new() { ["blocked"] = "false" });
         Assert.Contains(action, await founder.GetStringAsync(chat));
+    }
+
+    [Fact]
+    public async Task IncompleteDecisionNeverDeclinesAPitch()
+    {
+        using var investor = await Login(Investor);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        var id = await db.ConnectionRequests.Where(r => r.IdempotencyKey == "seed:r4").Select(r => r.Id).SingleAsync();
+        foreach (var path in new[] { "/requests", $"/pitch-room/{id}" })
+        {
+            var page = await investor.GetStringAsync(path);
+            var action = path == "/requests" ? $"/requests/{id}/respond" : $"{path}/respond";
+            await Submit(investor, page, action, new());
+            await Submit(investor, page, action, new() { ["accept"] = "undecided" });
+            Assert.Equal(Entities.Common.RequestStatus.Pending, await db.ConnectionRequests.Where(r => r.Id == id).Select(r => r.Status).SingleAsync());
+        }
     }
 }

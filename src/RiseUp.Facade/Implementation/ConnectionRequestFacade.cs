@@ -48,9 +48,13 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
     public Task<Result<int>> SaveDraftAsync(Actor actor, int? investorId, string text, int? draftId, CancellationToken ct = default) =>
         SaveDraftCoreAsync(actor, investorId, text, draftId, null, ct);
 
+    private async Task<bool> OwnsStartupAsync(Actor actor, CancellationToken ct) =>
+        actor.IsFounder && actor.StartupId is int sid && await startups.GetByIdAsync(sid, ct) is { IsDeleted: false } startup &&
+        startup.OwnerAccountId == actor.AccountId;
+
     private async Task<Result<int>> SaveDraftCoreAsync(Actor actor, int? investorId, string text, int? draftId, string? sendKey, CancellationToken ct)
     {
-        if (!actor.IsFounder || actor.StartupId is null) return Guard.Forbidden("Only the Main Startup Owner can write pitches.");
+        if (actor.StartupId is null || !await OwnsStartupAsync(actor, ct)) return Guard.Forbidden("Only the Main Startup Owner can write pitches.");
         if (string.IsNullOrWhiteSpace(text) || text.Length > BusinessRules.PitchMax) return new Error(ErrorCodes.Validation, $"Pitch text is required (max {BusinessRules.PitchMax:N0} characters).");
         var draft = draftId is int id ? await requests.GetDraftAsync(id, ct)
             : sendKey is not null ? await requests.GetDraftByKeyAsync(actor.StartupId.Value, sendKey, ct) : null;
@@ -68,7 +72,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
     }
 
     public async Task<IReadOnlyList<DraftDto>> ListDraftsAsync(Actor actor, CancellationToken ct = default) =>
-        !actor.IsFounder || actor.StartupId is null ? [] :
+        actor.StartupId is null || !await OwnsStartupAsync(actor, ct) ? [] :
         (await requests.ListDraftsAsync(actor.StartupId.Value, ct)).Select(d => new DraftDto(d.Id, d.InvestorId, d.Text, d.State, d.ReasonCode, d.SendKey)).ToList();
 
     /// <summary>
@@ -80,21 +84,22 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
     {
         if (!actor.IsFounder || actor.StartupId is null) return Guard.Forbidden("Only the Main Startup Owner can pitch.");
         if (string.IsNullOrWhiteSpace(request.IdempotencyKey)) return new Error(ErrorCodes.Validation, "Missing idempotency key.");
-        // Idempotent replay (double click / retried POST): return the original request, never debit twice.
+        // A retried POST for an already delivered pitch must never debit twice.
         var replayKey = $"pitch:{actor.StartupId}:{request.IdempotencyKey}";
         if (replayKey.Length > 100) return new Error(ErrorCodes.Validation, "Invalid pitch reference.");
         if (await wallets.LedgerKeyExistsAsync(replayKey, ct)) return new Error(ErrorCodes.PendingRequestExists, "This pitch was already delivered.");
 
         var draftResult = await SaveDraftCoreAsync(actor, request.InvestorId, request.Text, request.DraftId, request.IdempotencyKey, ct);
         if (draftResult.IsFailure) return draftResult;
-        var draft = (await requests.GetDraftAsync(draftResult.Value, ct))!;
+        var draft = await requests.GetDraftAsync(draftResult.Value, ct);
+        if (draft is null) return new Error(ErrorCodes.Conflict, "Reopen Pitch Studio to check the latest draft.");
 
         var startup = (await startups.GetByIdAsync(actor.StartupId.Value, ct))!;
         var investor = await investors.GetByIdAsync(request.InvestorId, ct);
         if (startup is null || startup.OwnerAccountId != actor.AccountId) return Guard.Forbidden();
         if (await PitchEligibilityAsync(startup, investor, ct) is { } pre) return pre;
 
-        draft.State = ModerationState.PendingCheck;
+        var selected = (request.DocumentIds ?? []).Distinct().Order().ToArray();
         ContentSafetyResult safety;
         try
         {
@@ -107,27 +112,48 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
             logger.LogWarning("AI Model 1 failed for pitch draft {DraftId}: {Error}", draft.Id, ex.GetType().Name);
             safety = new ContentSafetyResult(SafetyOutcome.Unavailable, null, "unknown");
         }
-        if (safety.Outcome == SafetyOutcome.Unavailable)
+        // Moderation runs without database locks. Re-read the submitted draft inside the
+        // serializable transaction before applying any result, including a rejection.
+        await using var tx = await uow.BeginTransactionAsync(ct);
+        var latest = await requests.ReadDraftSnapshotAsync(draft.Id, ct);
+        if (latest is null || latest.StartupId != startup.Id || latest.SendKey != request.IdempotencyKey ||
+            latest.InvestorId != request.InvestorId || latest.Text != request.Text)
+            return new Error(ErrorCodes.Conflict, "The draft changed during review. Check the latest version before sending.");
+
+        if (safety.Outcome is not (SafetyOutcome.Approve or SafetyOutcome.Reject) ||
+            string.IsNullOrWhiteSpace(safety.ModelVersion) || safety.ModelVersion.Length > 40 || safety.ReasonCode?.Length > 60)
         {
             draft.State = ModerationState.AiUnavailable;
             await uow.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             return new Error(ErrorCodes.AiTemporarilyUnavailable, "The safety check is unavailable. Your draft is saved, nothing was sent and no credit was charged.");
         }
         if (safety.Outcome == SafetyOutcome.Reject)
         {
             draft.State = ModerationState.Rejected; draft.ReasonCode = safety.ReasonCode;
             await uow.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             return new Error(ErrorCodes.ContentRejected, SafetyFeedback.For(safety.ReasonCode) + " No credit was charged.");
         }
 
-        await using var tx = await uow.BeginTransactionAsync(ct);
         // Recheck at commit time: state may have changed while the model was running (master prompt §9).
         // Read snapshots outside the EF identity map after the external moderation call.
         var current = (await startups.GetManyAsync([startup.Id], ct)).SingleOrDefault();
         if (current is null || current.OwnerAccountId != actor.AccountId) return Guard.Forbidden();
         startup = current;
         investor = (await investors.GetManyAsync([request.InvestorId], ct)).SingleOrDefault();
-        if (await PitchEligibilityAsync(startup, investor, ct) is { } recheck) { draft.State = ModerationState.None; await uow.SaveChangesAsync(ct); await tx.CommitAsync(ct); return recheck; }
+        if (await PitchEligibilityAsync(startup, investor, ct) is { } recheck) return recheck;
+
+        // An omitted selection means no optional files. Never silently substitute or drop a file.
+        var package = await pitchPackages.GetPackageAsync(startup.Id, ct);
+        if (selected.Length > 0)
+        {
+            var files = package?.Documents.Where(d => selected.Contains(d.Id)).Select(d => d.MediaId).ToArray() ?? [];
+            if (files.Length != selected.Length ||
+                (await media.GetManyAsync(files, ct)).Count(a => a.Kind == MediaKind.PitchDocument &&
+                    a.OwnerStartupId == startup.Id && a.ScanStatus == ScanStatus.Clean) != selected.Length)
+                return new Error(ErrorCodes.Validation, "A selected document is no longer available. Review your attachments and send again. No credit was charged.");
+        }
 
         await requests.ExpirePairAsync(startup.Id, request.InvestorId, clock.UtcNow, ct);
         var wallet = (await wallets.GetByStartupAsync(startup.Id, ct))!;
@@ -139,16 +165,8 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
             Type = RequestType.Pitch, StartupId = startup.Id, InvestorId = investor!.Id, Message = request.Text.Trim(), SentAtUtc = now,
             ExpiresAtUtc = now.Add(BusinessRules.RequestWindow), Status = RequestStatus.Pending, TokenBucket = bucket,
             AiDecisionVersion = safety.ModelVersion, IdempotencyKey = replayKey,
+            PackageVersion = package?.PackageVersion, AttachedDocumentIds = string.Join(',', selected),
         };
-        // v3: snapshot the package version and the documents the founder chose (only clean documents from their own package).
-        if (await pitchPackages.GetPackageAsync(startup.Id, ct) is { } package)
-        {
-            var clean = (await media.GetManyAsync(package.Documents.Select(d => d.MediaId).ToList(), ct)).Where(a => a.ScanStatus == ScanStatus.Clean).Select(a => a.Id).ToHashSet();
-            var allowed = package.Documents.Where(d => clean.Contains(d.MediaId)).Select(d => d.Id).ToHashSet();
-            var chosen = request.DocumentIds is null ? allowed : request.DocumentIds.Where(allowed.Contains).ToHashSet();
-            pitch.PackageVersion = package.PackageVersion;
-            pitch.AttachedDocumentIds = string.Join(',', chosen.OrderBy(x => x));
-        }
         await requests.AddAsync(pitch, ct);
         await wallets.AddLedgerAsync(new TokenLedgerEntry { StartupId = startup.Id, Description = $"Pitch delivered → {investor.DisplayName}", Bucket = bucket, Amount = -1, Reference = $"pitch:{request.IdempotencyKey}", IdempotencyKey = replayKey, ActorAccountId = actor.AccountId }, ct);
         requests.RemoveDraft(draft);
@@ -171,10 +189,14 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
     public async Task<Result<int>> SendInvitationAsync(Actor actor, int startupId, string? note, string idempotencyKey, CancellationToken ct = default)
     {
         if (!actor.IsInvestor) return Guard.Forbidden("Only verified investors can send invitations.");
-        var investor = await investors.GetByIdAsync(actor.InvestorId!.Value, ct);
-        if (investor is null || !investor.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.NotVerified, "Only verified investors can send invitations.");
-        if (investor.NoFeePledgeAcceptedAtUtc is null) return new Error(ErrorCodes.Validation, "Accept the investor no-fee pledge in settings before inviting founders.");
+        var key = $"invite:{actor.InvestorId}:{idempotencyKey}";
+        if (string.IsNullOrWhiteSpace(idempotencyKey) || key.Length > 100)
+            return new Error(ErrorCodes.Validation, "Invalid invitation reference. Refresh the page and try again.");
         await using var tx = await uow.BeginTransactionAsync(ct);
+        var investor = (await investors.GetManyAsync([actor.InvestorId!.Value], ct)).SingleOrDefault();
+        if (investor is null || investor.AccountId != actor.AccountId) return Guard.Forbidden();
+        if (!investor.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.NotVerified, "Only verified investors can send invitations.");
+        if (investor.NoFeePledgeAcceptedAtUtc is null) return new Error(ErrorCodes.Validation, "Accept the investor no-fee pledge in settings before inviting founders.");
         var startup = (await startups.GetManyAsync([startupId], ct)).SingleOrDefault();
         if (startup is null || !startup.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.StartupNotVerified, "Invitations can only be sent to verified startups.");
         if (startup.PublicationStatus != PublicationStatus.Published)
@@ -194,7 +216,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         var invitation = new ConnectionRequest
         {
             Type = RequestType.Invitation, StartupId = startup.Id, InvestorId = investor.Id, Message = note?.Trim() ?? "", SentAtUtc = now,
-            ExpiresAtUtc = now.Add(BusinessRules.RequestWindow), Status = RequestStatus.Pending, IdempotencyKey = $"invite:{investor.Id}:{idempotencyKey}",
+            ExpiresAtUtc = now.Add(BusinessRules.RequestWindow), Status = RequestStatus.Pending, IdempotencyKey = key,
         };
         await requests.AddAsync(invitation, ct);
         await activity.NotifyAccountAsync(startup.OwnerAccountId, $"{investor.DisplayName} sent you an invitation.", "/requests", ct);
@@ -221,24 +243,35 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
     /// </summary>
     public async Task<Result> RespondAsync(Actor actor, int requestId, bool accept, string? note, CancellationToken ct = default)
     {
-        if (note?.Length > 500) return Result.Failure(ErrorCodes.Validation, "Keep the optional decision note within 500 characters.");
+        note = note?.Trim();
+        if (note?.Length > 300) return Result.Failure(ErrorCodes.Validation, "Keep the optional decision note within 300 characters.");
         await using var tx = await uow.BeginTransactionAsync(ct);
         var r = await requests.GetByIdAsync(requestId, ct);
         if (r is null) return Result.Failure(Guard.NotFound("Request"));
-        var isRecipient = r.Type == RequestType.Pitch ? actor.IsInvestor && actor.InvestorId == r.InvestorId
-                                                      : actor.IsFounder && actor.StartupId == r.StartupId;   // FR-084: owner, not team
+        var startup = await startups.GetByIdAsync(r.StartupId, ct);
+        var investor = await investors.GetByIdAsync(r.InvestorId, ct);
+        if (startup is null || investor is null) return Result.Failure(Guard.NotFound("Request"));
+        var isRecipient = r.Type == RequestType.Pitch
+            ? actor.IsInvestor && actor.InvestorId == investor.Id && actor.AccountId == investor.AccountId && !investor.IsDeleted && !investor.IsSuspended
+            : actor.IsFounder && actor.StartupId == startup.Id && actor.AccountId == startup.OwnerAccountId && !startup.IsDeleted && !startup.IsSuspended;
         if (!isRecipient) return Result.Failure(Guard.Forbidden("Only the recipient can decide this request."));
         var now = clock.UtcNow;
-        if (r.Status == RequestStatus.Pending && now >= r.ExpiresAtUtc) { r.Status = RequestStatus.Expired; r.DecidedAtUtc = r.ExpiresAtUtc; await uow.SaveChangesAsync(ct); await tx.CommitAsync(ct); }
+        if (r.Status == RequestStatus.Pending && r.StatusAt(now) == RequestStatus.Expired)
+        {
+            r.Status = RequestStatus.Expired;
+            r.DecidedAtUtc = r.ExpiresAtUtc;
+            await uow.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
         if (r.Status != RequestStatus.Pending) return Result.Failure(ErrorCodes.NotPending, "This request is no longer pending.");
 
-        var startup = (await startups.GetByIdAsync(r.StartupId, ct))!;
-        var investor = (await investors.GetByIdAsync(r.InvestorId, ct))!;
+        if (accept && await requests.GetBlockAsync(startup.Id, investor.Id, ct) is not null)
+            return Result.Failure(ErrorCodes.Blocked, "This connection is blocked.");
         if (accept && (!startup.IsActiveVerifiedAt(now) || !investor.IsActiveVerifiedAt(now)))
             return Result.Failure(ErrorCodes.NotVerified, "Both parties must have current verification to accept this request.");
         if (accept && r.Type == RequestType.Pitch && !investor.AffiliationVerified)
             return Result.Failure(ErrorCodes.NotVerified, "Your affiliation must be approved before accepting pitches.");
-        r.DecidedAtUtc = now; r.DecisionNote = note?.Trim();
+        r.DecidedAtUtc = now; r.DecisionNote = note;
         if (!accept)
         {
             r.Status = RequestStatus.Rejected;
@@ -320,15 +353,21 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
 
     public async Task<IReadOnlyList<RequestDto>> ListForActorAsync(Actor actor, CancellationToken ct = default)
     {
-        IReadOnlyList<ConnectionRequest> list = actor.IsFounder && actor.StartupId is int sid ? await requests.ListForStartupAsync(sid, ct)
-            : actor.IsInvestor ? await requests.ListForInvestorAsync(actor.InvestorId!.Value, ct) : [];
+        IReadOnlyList<ConnectionRequest> list;
+        if (actor.StartupId is int sid && await OwnsStartupAsync(actor, ct))
+            list = await requests.ListForStartupAsync(sid, ct);
+        else if (actor.IsInvestor && actor.InvestorId is int iid &&
+            await investors.GetByIdAsync(iid, ct) is { IsDeleted: false } investor && investor.AccountId == actor.AccountId)
+            list = await requests.ListForInvestorAsync(iid, ct);
+        else return [];
         var sNames = (await startups.GetManyAsync(list.Select(r => r.StartupId).Distinct().ToList(), ct)).ToDictionary(s => s.Id, s => s.Name);
         var iNames = (await investors.GetManyAsync(list.Select(r => r.InvestorId).Distinct().ToList(), ct)).ToDictionary(i => i.Id, i => i.DisplayName);
+        var now = clock.UtcNow;
         var pendingInfoIds = list.Where(r => actor.IsFounder && r.Type == RequestType.Pitch && r.InfoRequestedAtUtc.HasValue
-            && r.Status == RequestStatus.Pending && r.ExpiresAtUtc > clock.UtcNow).Select(r => r.Id).ToList();
+            && r.StatusAt(now) == RequestStatus.Pending).Select(r => r.Id).ToList();
         var awaitingReply = pendingInfoIds.Count == 0 ? [] : (await pitchPackages.ListPitchesAwaitingInfoAsync(pendingInfoIds, ct)).ToHashSet();
         return list.Select(r => new RequestDto(r.Id, r.Type, r.StartupId, sNames.GetValueOrDefault(r.StartupId, "?"), r.InvestorId, iNames.GetValueOrDefault(r.InvestorId, "?"),
-            r.Message, r.SentAtUtc, r.ExpiresAtUtc, r.Status, r.DecisionNote, r.TokenBucket, r.Status == RequestStatus.Rejected ? r.ExpiresAtUtc : null, r.InfoRequestedAtUtc.HasValue, awaitingReply.Contains(r.Id))).ToList();
+            r.Message, r.SentAtUtc, r.ExpiresAtUtc, r.StatusAt(now), r.DecisionNote, r.TokenBucket, r.Status == RequestStatus.Rejected ? r.ExpiresAtUtc : null, r.InfoRequestedAtUtc.HasValue, awaitingReply.Contains(r.Id))).ToList();
     }
 
     public async Task<int> ExpireDueAsync(CancellationToken ct = default)

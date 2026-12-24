@@ -35,7 +35,7 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
     }
 
     private bool IsOpen(ConnectionRequest request) =>
-        request.Status == RequestStatus.Pending && clock.UtcNow < request.ExpiresAtUtc;
+        request.StatusAt(clock.UtcNow) == RequestStatus.Pending;
 
     private static RoomStatsDto Stats(PitchEngagement? e) => new(e?.OpenedAtUtc, e?.PitchWatchPercent ?? 0, e?.DemoWatchPercent ?? 0, e?.SlidesViewed ?? 0, e?.DocumentsViewedCount ?? 0);
 
@@ -91,15 +91,15 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
             return new PitchInfoItemDto(item.Id, item.CreatedAtUtc, item.Prompt, item.ReplyText, item.AnsweredAtUtc, file?.FileName,
                 file is null ? null : UrlRewrite.Media(file.Id) + "?download=true");
         }).ToList();
-        var pending = r is not null && IsOpen(r);
+        var pending = r is not null && IsOpen(r) && !s.IsSuspended;
         var investor = r is null ? null : await investors.GetByIdAsync(r.InvestorId, ct);
         var conn = r is null ? null : await requests.GetConnectionAsync(r.StartupId, r.InvestorId, ct);
         var shortlisted = role == Role.Investor && await shortlist.GetAsync(r!.InvestorId, r.StartupId, ct) is not null;
         return Result.Success(new PitchRoomDto(r?.Id, r is null, role == Role.Investor, role == Role.Founder, s.Id, s.Name, s.Tagline, s.Industry, s.Stage, s.Location, s.ColorIndex,
             s.LogoMediaId is null ? null : UrlRewrite.Media(s.LogoMediaId), s.IsActiveVerifiedAt(clock.UtcNow), s.IsSuspended, investor?.DisplayName, r?.SentAtUtc, r?.ExpiresAtUtc, r?.Status,
             r?.PackageVersion, r?.Message, r?.InfoRequestedAtUtc, r?.InfoRequestMessage, dto, questions,
-            role == Role.Investor && pending && questions.Count < BusinessRules.PitchQuestionsMax && !s.IsSuspended, Math.Max(0, BusinessRules.PitchQuestionsMax - questions.Count),
-            role == Role.Investor && pending && !s.IsSuspended, role == Role.Founder && pending, role == Role.Founder && r is not null ? Stats(engagement) : null,
+            role == Role.Investor && pending && questions.Count < BusinessRules.PitchQuestionsMax, Math.Max(0, BusinessRules.PitchQuestionsMax - questions.Count),
+            role == Role.Investor && pending, role == Role.Founder && pending, role == Role.Founder && r is not null ? Stats(engagement) : null,
             shortlisted, conn?.ConversationId, infoItems, r?.DecisionNote, await businessEvidence.BusinessStatusAsync(s.Id, ct)));
     }
 
@@ -138,17 +138,19 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
         if (text.Length is 0 or > BusinessRules.PitchQuestionMax) return Result.Failure(ErrorCodes.Validation, $"Questions must be 1–{BusinessRules.PitchQuestionMax} characters.");
         if ((await pitches.ListQuestionsAsync(r.Id, ct)).Count >= BusinessRules.PitchQuestionsMax)
             return Result.Failure(ErrorCodes.LimitReached, $"You can ask up to {BusinessRules.PitchQuestionsMax} questions per pitch.");
+        var s = await startups.GetByIdAsync(r.StartupId, ct);
+        if (s is not { IsDeleted: false, IsSuspended: false }) return Result.Failure(Guard.Forbidden());
         var name = await names.CurrentNameAsync(actor, ct);
         // Deliberately NOT sent to the content-safety model: Q&A is private, report-moderated like chat (FR-107).
         await pitches.AddQuestionAsync(new PitchQuestion { RequestId = r.Id, AskedByAccountId = actor.AccountId!.Value, AskerName = name, Text = text }, ct);
-        var s = await startups.GetByIdAsync(r.StartupId, ct);
-        await activity.NotifyAccountAsync(s!.OwnerAccountId, $"{name} asked a question in your pitch room.", $"/pitch-room/{r.Id}#qa", ct);
-        await uow.SaveChangesAsync(ct);
-        return Result.Success("Question sent to the founder.");
+        await activity.NotifyAccountAsync(s.OwnerAccountId, $"{name} asked a question in your pitch room.", $"/pitch-room/{r.Id}#qa", ct);
+        return await SaveDiscussionAsync(r, "Question sent to the founder.", ct);
     }
 
     public async Task<Result> AnswerAsync(Actor actor, int questionId, string text, CancellationToken ct = default)
     {
+        // Keep the first read of the answer and the parent request in the same transaction.
+        await using var tx = await uow.BeginTransactionAsync(ct);
         var q = await pitches.GetQuestionAsync(questionId, ct);
         if (q is null) return Result.Failure(Guard.NotFound("Question"));
         var (r, role) = await LoadAsync(actor, q.RequestId, ct);
@@ -157,12 +159,15 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
         if (q.Answer is not null) return Result.Failure(ErrorCodes.Conflict, "This question was already answered.");
         text = (text ?? "").Trim();
         if (text.Length is 0 or > BusinessRules.PitchAnswerMax) return Result.Failure(ErrorCodes.Validation, $"Answers must be 1–{BusinessRules.PitchAnswerMax} characters.");
-        q.Answer = text; q.AnsweredAtUtc = clock.UtcNow;
         var investor = await investors.GetByIdAsync(r.InvestorId, ct);
         var s = await startups.GetByIdAsync(r.StartupId, ct);
-        await activity.NotifyAccountAsync(investor?.AccountId, $"{s?.Name} answered your question.", $"/pitch-room/{r.Id}#question-{q.Id}", ct);
-        await uow.SaveChangesAsync(ct);
-        return Result.Success("Answer posted.");
+        if (s is not { IsDeleted: false, IsSuspended: false } || investor is not { IsDeleted: false, IsSuspended: false })
+            return Result.Failure(Guard.Forbidden());
+        q.Answer = text; q.AnsweredAtUtc = clock.UtcNow;
+        await activity.NotifyAccountAsync(investor.AccountId, $"{s.Name} answered your question.", $"/pitch-room/{r.Id}#question-{q.Id}", ct);
+        var result = await SaveDiscussionAsync(r, "Answer posted.", ct);
+        if (result.IsSuccess) await tx.CommitAsync(ct);
+        return result;
     }
 
     public async Task<Result> RequestMoreInfoAsync(Actor actor, int requestId, string message, CancellationToken ct = default)
@@ -181,7 +186,7 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
         r.InfoRequestMessage = prompts[^1];
         var name = await names.CurrentNameAsync(actor, ct);
         await activity.NotifyAccountAsync(startup.OwnerAccountId, $"{name} requested more information on your pitch.", $"/pitch-room/{r.Id}#information", ct);
-        return await SaveInformationAsync(r, "Request sent to the founder.", ct);
+        return await SaveDiscussionAsync(r, "Request sent to the founder.", ct);
     }
 
     public async Task<Result> ReplyToInfoAsync(Actor actor, int requestId, int itemId, string? text, UploadedFile? file, CancellationToken ct = default)
@@ -210,10 +215,10 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
         item.AnsweredAtUtc = clock.UtcNow;
         var investor = await investors.GetByIdAsync(r.InvestorId, ct);
         await activity.NotifyAccountAsync(investor?.AccountId, $"{startup.Name} replied to your information request.", $"/pitch-room/{r.Id}#info-{item.Id}", ct);
-        return await SaveInformationAsync(r, "Reply sent to the investor.", ct);
+        return await SaveDiscussionAsync(r, "Reply sent to the investor.", ct);
     }
 
-    private async Task<Result> SaveInformationAsync(ConnectionRequest request, string message, CancellationToken ct)
+    private async Task<Result> SaveDiscussionAsync(ConnectionRequest request, string message, CancellationToken ct)
     {
         // Include the parent in the same optimistic write as the items, attachment and notification.
         if (clock.UtcNow >= request.ExpiresAtUtc) return Result.Failure(ErrorCodes.NotPending, "This pitch has expired.");
@@ -225,13 +230,15 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
 
     public async Task<IReadOnlyList<SentPitchDto>> ListSentAsync(Actor actor, CancellationToken ct = default)
     {
-        if (!actor.IsFounder || actor.StartupId is null) return [];
+        if (!actor.IsFounder || actor.StartupId is not int sid ||
+            await startups.GetByIdAsync(sid, ct) is not { IsDeleted: false } startup || startup.OwnerAccountId != actor.AccountId) return [];
         var list = (await requests.ListForStartupAsync(actor.StartupId.Value, ct)).Where(r => r.Type == RequestType.Pitch).ToList();
         var ids = list.Select(r => r.Id).ToList();
         var engagement = await pitches.ListEngagementsAsync(ids, ct);
         var questions = await pitches.CountQuestionsAsync(ids, ct);
         var names = (await investors.GetManyAsync(list.Select(r => r.InvestorId).Distinct().ToList(), ct)).ToDictionary(i => i.Id, i => i.DisplayName);
-        return list.Select(r => new SentPitchDto(r.Id, r.InvestorId, names.GetValueOrDefault(r.InvestorId, "Investor"), r.SentAtUtc, r.ExpiresAtUtc, r.Status, r.PackageVersion,
+        var now = clock.UtcNow;
+        return list.Select(r => new SentPitchDto(r.Id, r.InvestorId, names.GetValueOrDefault(r.InvestorId, "Investor"), r.SentAtUtc, r.ExpiresAtUtc, r.StatusAt(now), r.PackageVersion,
             r.AttachedDocuments.Count(), Stats(engagement.GetValueOrDefault(r.Id)), questions.GetValueOrDefault(r.Id).Total, questions.GetValueOrDefault(r.Id).Unanswered,
             r.InfoRequestedAtUtc is not null)).ToList();
     }

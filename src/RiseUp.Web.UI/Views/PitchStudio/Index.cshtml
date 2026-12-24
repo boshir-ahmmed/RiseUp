@@ -149,7 +149,7 @@ else if (Model.Tab == "send")
         <div class="card"><div class="card-h"><h3>@(draft is null ? "Send your pitch package" : "Edit draft")</h3><span class="tiny muted">1 credit · only if delivered</span></div>
             <form class="card-b stack" method="post" action="/pitches/send" asp-antiforgery="true">
                 @if (ready && p.Completeness < 60) { <div class="notice n-warn">Your package is @p.Completeness% complete. You can send now or <a href="/pitches">continue editing your package</a>.</div> }
-                <input type="hidden" name="idempotencyKey" value="@Model.IdempotencyKey" /><input type="hidden" name="draftId" value="@draft?.Id" /><input type="hidden" name="documentsChosen" value="true" />
+                <input type="hidden" name="idempotencyKey" value="@Model.IdempotencyKey" /><input type="hidden" name="draftId" value="@draft?.Id" />
                 <div class="field profile-lookup" data-profiles="investors" data-recipient>
                     <label for="pitch-investor">To (verified investor)</label>
                     <select id="pitch-investor" class="input" name="investorId" required>
@@ -162,7 +162,7 @@ else if (Model.Tab == "send")
                 </div>
                 <label class="field"><span>Your note to the investor</span><textarea class="input" name="text" rows="6" maxlength="3000" data-count="3000" required placeholder="Why this investor, and what you'd like from the conversation. Your videos, deck and ask are attached automatically.">@(Model.SubmittedNote ?? draft?.Text)</textarea></label>
                 <div><span class="small" style="font-weight:600">Attach pitch documents</span><p class="tiny muted">Drafts save your recipient and note. Check the selected files again before sending.</p>
-                    @foreach (var d in p.Documents) { <label class="check mt8"><input type="checkbox" name="documentIds" value="@d.Id" checked="@(d.Scan == ScanStatus.Clean && (Model.SelectedDocuments?.Contains(d.Id) ?? true))" disabled="@(d.Scan != ScanStatus.Clean)" /> <span>@d.FileName <span class="tiny muted">· @d.Label@(d.Scan != ScanStatus.Clean ? " · still scanning" : "")</span></span></label> }
+                    @foreach (var d in p.Documents) { <label class="check mt8"><input type="checkbox" name="documentIds" value="@d.Id" checked="@(d.Scan == ScanStatus.Clean && Model.SelectedDocuments?.Contains(d.Id) == true)" disabled="@(d.Scan != ScanStatus.Clean)" /> <span>@d.FileName <span class="tiny muted">· @d.Label@(d.Scan != ScanStatus.Clean ? " · still scanning" : "")</span></span></label> }
                     @if (p.Documents.Count == 0) { <div class="tiny muted mt8">No pitch documents in your package yet.</div> }</div>
                 <div class="card card-b small" style="background:var(--canvas);box-shadow:none"><strong>The investor receives:</strong> @(p.Pitch?.Scan != ScanStatus.Clean ? "no cleared pitch video" : "pitch video ✓") · @(p.Demo?.Scan != ScanStatus.Clean ? "no cleared demo" : "product demo ✓") · @(p.DeckFile?.Scan == ScanStatus.Clean ? "PDF deck" : p.Slides.Count > 0 ? $"deck ({p.Slides.Count} slides) ✓" : "no deck") · ask: @Ui.Bdt(p.Ask.AmountBdt) @p.Ask.InstrumentLabel · Q&amp;A inside the pitch room</div>
                 <div class="row" style="justify-content:flex-end"><button class="btn btn-outline" formaction="/pitches/draft" formnovalidate>Save draft</button><button class="btn btn-primary" disabled="@(!ready)" data-review-pitch>Review &amp; send · 1 credit</button></div>
