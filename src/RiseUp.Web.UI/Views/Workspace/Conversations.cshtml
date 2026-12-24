@@ -36,7 +36,14 @@ else
                 <details class="chat-details"><summary>Conversation details</summary><div class="chat-tools row">
                         @if (!sel.Summary.Closed && !actor.IsTeamMember) {<a class="btn btn-ghost btn-sm" href="@(actor.IsInvestor ? "/startups/" + sel.Summary.StartupId : "/investors/" + sel.Summary.InvestorId)">View profile</a>}
                         <form method="post" action="/conversations/@sel.Summary.Id/mute" class="inline" asp-antiforgery="true"><input type="hidden" name="muted" value="@((!sel.Summary.Muted).ToString().ToLowerInvariant())" /><button class="btn btn-ghost btn-sm">@(sel.Summary.Muted ? "Unmute" : "Mute")</button></form>
-                        @if (!sel.Summary.Closed && !actor.IsTeamMember) {<form method="post" action="/conversations/@sel.Summary.Id/block" class="inline" asp-antiforgery="true"><input type="hidden" name="blocked" value="@((sel.Summary.DisabledReason?.Contains("blocked") != true).ToString().ToLowerInvariant())" /><button class="btn btn-ghost btn-sm">@(sel.Summary.DisabledReason?.Contains("blocked") == true ? "Unblock" : "Block")</button></form>}
+                        @if (!sel.Summary.Closed && !actor.IsTeamMember &&
+                            (sel.Summary.BlockedBy is null || sel.Summary.BlockedBy == (actor.IsInvestor ? MemberKind.Investor : MemberKind.Owner)))
+                        {
+                            <form method="post" action="/conversations/@sel.Summary.Id/block" class="inline" asp-antiforgery="true">
+                                <input type="hidden" name="blocked" value="@(sel.Summary.BlockedBy is null ? "true" : "false")" />
+                                <button class="btn btn-ghost btn-sm">@(sel.Summary.BlockedBy is null ? "Block" : "Unblock")</button>
+                            </form>
+                        }
                     </div>
                 @if (sel.ContactEmail is not null) { <div class="tiny chat-contact">Contact · @sel.ContactEmail · @(sel.ContactPhone ?? "—")</div> }
                 @if (!sel.Summary.Closed && actor.IsFounder && Model.Team.Any(t => t.Status == TeamAccountStatus.Active))

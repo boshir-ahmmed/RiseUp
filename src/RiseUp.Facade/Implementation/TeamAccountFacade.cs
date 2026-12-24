@@ -10,22 +10,26 @@ using RiseUp.Framework.Time;
 
 namespace RiseUp.Facade.TeamAccounts;
 
-public sealed class TeamAccountFacade(ITeamAccountRepository team, IConversationRepository conversations, TeamGroupMembership membership,
+public sealed class TeamAccountFacade(IStartupRepository startups, ITeamAccountRepository team, IConversationRepository conversations, TeamGroupMembership membership,
     IPasswordHasher hasher, IUnitOfWork uow, IClock clock, IValidator<CreateTeamAccountRequest> validator) : ITeamAccountFacade
 {
     public async Task<Result> ApproveListingAsync(Actor actor, bool approve, CancellationToken ct)
     {
         if (!actor.IsTeamMember || actor.TeamAccountId is not int id) return Result.Failure(Guard.Forbidden());
         var member = await team.GetByIdAsync(id, ct);
-        if (member is not { Status: TeamAccountStatus.Active }) return Result.Failure(Guard.Forbidden());
+        if (member is not { Status: TeamAccountStatus.Active } || member.StartupId != actor.StartupId) return Result.Failure(Guard.Forbidden());
         member.ListingApprovedAtUtc = approve ? clock.UtcNow : null;
         await uow.SaveChangesAsync(ct);
         return Result.Success(approve ? "Your public team listing is approved." : "Your public team listing is private.");
     }
 
+    private async Task<bool> IsOwnerAsync(Actor owner, int startupId, CancellationToken ct) =>
+        owner.IsFounder && await startups.GetByIdAsync(startupId, ct) is { IsDeleted: false } startup &&
+        startup.OwnerAccountId == owner.AccountId;
+
     private async Task<TeamAccount?> OwnedAsync(Actor owner, int id, CancellationToken ct)
     {
-        if (!owner.IsFounder || owner.StartupId is null) return null;
+        if (owner.StartupId is not int sid || !await IsOwnerAsync(owner, sid, ct)) return null;
         var t = await team.GetByIdAsync(id, ct);
         return t is not null && t.StartupId == owner.StartupId && t.Status != TeamAccountStatus.Deleted ? t : null;
     }
@@ -41,9 +45,9 @@ public sealed class TeamAccountFacade(ITeamAccountRepository team, IConversation
 
     public async Task<IReadOnlyList<TeamAccountDto>> ListAsync(Actor owner, CancellationToken ct = default)
     {
-        if (!owner.IsFounder || owner.StartupId is null) return [];
-        var convs = await conversations.ListForStartupAsync(owner.StartupId.Value, ct);
-        return (await team.ListForStartupAsync(owner.StartupId.Value, readOnly: true, ct)).Select(t =>
+        if (owner.StartupId is not int sid || !await IsOwnerAsync(owner, sid, ct)) return [];
+        var convs = await conversations.ListForStartupAsync(sid, ct);
+        return (await team.ListForStartupAsync(sid, readOnly: true, ct)).Select(t =>
         {
             var held = convs.Where(c => HasMember(c, t.Id)).Select(c => c.Id).ToList();
             var choices = t.Status == TeamAccountStatus.Deactivated ? SavedChoices(t) : GroupChoices(t.GroupMode, convs, held);
@@ -107,16 +111,16 @@ public sealed class TeamAccountFacade(ITeamAccountRepository team, IConversation
 
     public async Task<Result<OneTimeCredential>> CreateAsync(Actor owner, CreateTeamAccountRequest request, CancellationToken ct = default)
     {
-        if (!owner.IsFounder || owner.StartupId is null) return Guard.Forbidden("Only the Main Startup Owner can create team accounts.");
+        if (owner.StartupId is not int sid || !await IsOwnerAsync(owner, sid, ct)) return Guard.Forbidden("Only the Main Startup Owner can create team accounts.");
         if (await Guard.ValidateAsync(validator, request, ct) is { } invalid) return invalid;
         await using var tx = await uow.BeginTransactionAsync(ct);
-        if (await team.CountOccupyingSlotsAsync(owner.StartupId.Value, ct) >= BusinessRules.MaxTeamAccounts)
+        if (await team.CountOccupyingSlotsAsync(sid, ct) >= BusinessRules.MaxTeamAccounts)
             return new Error(ErrorCodes.TeamLimitReached, "All 5 team slots are used. Delete an account to free a slot.");
         if (await team.UsernameOrEmailTakenAsync(request.Username, request.Email.Trim(), ct)) return new Error(ErrorCodes.Conflict, "Username or email already in use.");
-        var groups = await conversations.ListForStartupAsync(owner.StartupId.Value, ct);
+        var groups = await conversations.ListForStartupAsync(sid, ct);
         if (!ValidGroups(request, groups)) return new Error(ErrorCodes.Validation, "Choose groups belonging to your startup.");
         var generated = string.IsNullOrEmpty(request.Password) ? SecureTokens.NewPassword() : null;
-        var t = new TeamAccount { StartupId = owner.StartupId.Value, PasswordHash = hasher.Hash(generated ?? request.Password!), Status = TeamAccountStatus.Active };
+        var t = new TeamAccount { StartupId = sid, PasswordHash = hasher.Hash(generated ?? request.Password!), Status = TeamAccountStatus.Active };
         SetDetails(t, request);
         await team.AddAsync(t, ct);
         try

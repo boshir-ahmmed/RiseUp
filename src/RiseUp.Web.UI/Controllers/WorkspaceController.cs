@@ -284,7 +284,7 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     [Authorize(Policy = Policies.FounderOrInvestor), HttpGet("/" + UrlRewrite.Library)]
     public async Task<IActionResult> Library(CancellationToken ct) => View(new LibraryViewModel(
         Actor.IsFounder ? await documents.ListOwnAsync(Actor, ct) : await documents.ListSharedWithMeAsync(Actor, ct),
-        Actor.IsFounder ? (await conversations.ListAsync(Actor, ct)).Select(c => (c.InvestorId, c.Title)).ToList() : []));
+        Actor.IsFounder ? (await conversations.ListAsync(Actor, ct)).Where(c => !c.Closed && c.BlockedBy is null).Select(c => (c.InvestorId, c.Title)).ToList() : []));
 
     [Authorize(Policy = Policies.Founder), HttpGet("/library/scan-status")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]

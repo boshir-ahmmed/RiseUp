@@ -28,11 +28,23 @@ public sealed class DocumentRepository(RiseUpDbContext db, RiseUp.Framework.Time
     public async Task<IReadOnlyList<DocumentAccessGrant>> ListActiveGrantsForStartupAsync(int startupId, CancellationToken ct) =>
         await Db.DocumentAccessGrants.AsNoTracking().Where(g => g.RevokedAtUtc == null &&
             Set.Any(d => d.Id == g.DocumentId && d.StartupId == startupId)).ToListAsync(ct);
+    private IQueryable<PrivateDocument> ShareableWith(int investorId) =>
+        Set.AsNoTracking().Where(d => d.ScanStatus == ScanStatus.Clean &&
+            Db.Connections.Any(c => c.StartupId == d.StartupId && c.InvestorId == investorId) &&
+            !Db.Blocks.Any(b => b.StartupId == d.StartupId && b.InvestorId == investorId) &&
+            Db.Startups.Any(s => s.Id == d.StartupId && !s.IsDeleted && !s.IsSuspended));
+
+    public Task<bool> CanShareAsync(int documentId, int investorId, CancellationToken ct) =>
+        ShareableWith(investorId).AnyAsync(d => d.Id == documentId, ct);
+
+    private IQueryable<PrivateDocument> SharedWith(int investorId) =>
+        ShareableWith(investorId).Where(d => Db.DocumentAccessGrants.Any(g => g.DocumentId == d.Id && g.InvestorId == investorId && g.RevokedAtUtc == null));
+
+    public Task<bool> IsSharedAsync(int documentId, int investorId, CancellationToken ct) =>
+        SharedWith(investorId).AnyAsync(d => d.Id == documentId, ct);
+
     public async Task<IReadOnlyList<PrivateDocument>> ListSharedAsync(int investorId, CancellationToken ct) =>
-        await Set.AsNoTracking().Where(d => d.ScanStatus == ScanStatus.Clean &&
-            Db.Startups.Any(s => s.Id == d.StartupId && !s.IsDeleted && !s.IsSuspended) &&
-            Db.DocumentAccessGrants.Any(g => g.DocumentId == d.Id && g.InvestorId == investorId && g.RevokedAtUtc == null))
-            .OrderByDescending(d => d.Id).ToListAsync(ct);
+        await SharedWith(investorId).OrderByDescending(d => d.Id).ToListAsync(ct);
     public Task<bool> HasNdaAsync(int startupId, int investorId, string version, CancellationToken ct) =>
         Db.Set<NdaAcceptance>().AnyAsync(a => a.StartupId == startupId && a.InvestorId == investorId && a.AgreementVersion == version, ct);
     public async Task AddNdaAsync(NdaAcceptance acceptance, CancellationToken ct) => await Db.Set<NdaAcceptance>().AddAsync(acceptance, ct);

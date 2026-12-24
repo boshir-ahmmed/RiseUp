@@ -22,8 +22,7 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
 
     private async Task<bool> CanReceiveAsync(Actor actor, PrivateDocument document, CancellationToken ct) =>
         document.ScanStatus == ScanStatus.Clean && await IsVerifiedInvestorAsync(actor, ct) &&
-        await startups.GetByIdAsync(document.StartupId, ct) is { IsDeleted: false, IsSuspended: false } &&
-        await documents.GetActiveGrantAsync(document.Id, actor.InvestorId!.Value, ct) is not null;
+        await documents.IsSharedAsync(document.Id, actor.InvestorId!.Value, ct);
 
     public async Task<Result<NdaDocumentDto>> NdaPromptAsync(Actor actor, int documentId, CancellationToken ct)
     {
@@ -155,6 +154,8 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
         if (startup is null || startup.IsSuspended) return Result.Failure(Guard.Forbidden());
         var investor = await investors.GetByIdAsync(investorId, ct);
         if (investor is null || !investor.IsActiveVerifiedAt(clock.UtcNow)) return Result.Failure(ErrorCodes.InvestorNotVerified, "Documents can only be shared with verified investors.");
+        if (!await documents.CanShareAsync(documentId, investorId, ct))
+            return Result.Failure(ErrorCodes.NotConnected, "Sharing requires a connection with no active block.");
         if (await documents.GetActiveGrantAsync(documentId, investorId, ct) is null)
         {
             await documents.AddGrantAsync(new Entities.Startups.DocumentAccessGrant { DocumentId = documentId, InvestorId = investorId, GrantedAtUtc = clock.UtcNow }, ct);

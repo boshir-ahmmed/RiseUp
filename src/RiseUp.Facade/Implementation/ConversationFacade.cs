@@ -14,43 +14,31 @@ namespace RiseUp.Facade.Conversations;
 /// Membership is verified on EVERY read, send, edit and delete (master prompt §10). Team access derives from
 /// currently active membership rows, so removal revokes history immediately (FR-052). No AI ever reads chats (FR-107).
 /// </summary>
-public sealed class ConversationFacade(IConversationRepository conversations, IConnectionRepository connections, IStartupRepository startups,
+public sealed class ConversationFacade(ConversationAccess access, IConversationRepository conversations, IConnectionRepository connections, IStartupRepository startups,
     IInvestorRepository investors, ITeamAccountRepository team, IUserAccountRepository accounts, IUnitOfWork uow, IClock clock,
     ActivityRecorder activity, IProfileRepository profiles, NameDirectory names, TeamGroupMembership groupMembership, Media.MediaIntake intake) : IConversationFacade
 {
-    private MemberKind? KindFor(Actor actor, Conversation c)
-    {
-        if (actor.IsFounder && actor.StartupId == c.StartupId) return MemberKind.Owner;
-        if (actor.IsInvestor && actor.InvestorId == c.InvestorId) return MemberKind.Investor;
-        if (actor.IsTeamMember && c.Members.Any(m => m.Kind == MemberKind.Team && m.TeamAccountId == actor.TeamAccountId && m.RemovedAtUtc == null)) return MemberKind.Team;
-        return null;
-    }
-
-    private async Task<(Conversation? Conversation, MemberKind? Kind)> LoadAsync(Actor actor, int id, CancellationToken ct)
-    {
-        var c = await conversations.GetWithMembersAsync(id, ct);
-        if (c is null) return (null, null);
-        var kind = KindFor(actor, c);
-        if (kind == MemberKind.Team)
-        {
-            var t = await team.GetByIdAsync(actor.TeamAccountId!.Value, ct);
-            if (t is null || t.Status != TeamAccountStatus.Active) kind = null;
-        }
-        return (c, kind);
-    }
-
-    public async Task<bool> CanAccessAsync(Actor actor, int conversationId, CancellationToken ct = default) => (await LoadAsync(actor, conversationId, ct)).Kind is not null;
+    public async Task<bool> CanAccessAsync(Actor actor, int conversationId, CancellationToken ct = default) => (await access.LoadAsync(actor, conversationId, ct)).Kind is not null;
 
     private const string ClosedReason = "The other party deleted their account. The remaining history is read-only.";
 
     /// <summary>FR-092/108/147/149: blocks and punitive suspensions disable messaging; ordinary lapse does not.</summary>
-    private async Task<string?> DisabledReasonAsync(Conversation c, CancellationToken ct, ConversationParties? parties = null)
+    private static string? DisabledReason(ConversationParties parties, MemberKind? blockedBy)
     {
-        parties ??= await ConversationParties.LoadAsync(c, startups, investors, ct);
         if (parties.Closed) return ClosedReason;
-        if (await connections.GetBlockAsync(c.StartupId, c.InvestorId, ct) is not null) return "Messaging is paused because one party blocked the other.";
+        if (blockedBy is not null) return "Messaging is paused because one party blocked the other.";
         if (parties.Startup?.IsSuspended == true || parties.Investor?.IsSuspended == true) return "Messaging is disabled while an account is suspended.";
         return null;
+    }
+
+    private async Task<MemberKind?> BlockedByAsync(Conversation c, CancellationToken ct) =>
+        (await connections.GetBlockAsync(c.StartupId, c.InvestorId, ct))?.BlockedBy;
+
+    private async Task<ConversationSummaryDto> SummaryAsync(Actor actor, Conversation c, ConversationParties parties, string? preview, CancellationToken ct)
+    {
+        var blockedBy = await BlockedByAsync(c, ct);
+        return new(c.Id, parties.Title(actor), c.StartupId, c.InvestorId, preview, MemberRow(actor, c)?.Muted ?? false,
+            DisabledReason(parties, blockedBy), parties.Closed, blockedBy);
     }
 
     public async Task<IReadOnlyList<ConversationSummaryDto>> ListAsync(Actor actor, CancellationToken ct = default)
@@ -58,13 +46,14 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
         IReadOnlyList<Conversation> list = actor.IsFounder && actor.StartupId is int sid ? await conversations.ListForStartupAsync(sid, ct)
             : actor.IsInvestor ? await conversations.ListForInvestorAsync(actor.InvestorId!.Value, ct)
             : actor.IsTeamMember ? await conversations.ListForTeamAccountAsync(actor.TeamAccountId!.Value, ct) : [];
-        if (actor.IsTeamMember && (await team.GetByIdAsync(actor.TeamAccountId!.Value, ct))?.Status != TeamAccountStatus.Active) return [];
+        var member = actor.IsTeamMember ? await team.GetByIdAsync(actor.TeamAccountId!.Value, ct) : null;
         var companies = (await startups.GetManyAsync(list.Select(c => c.StartupId).Distinct().ToList(), ct)).ToDictionary(s => s.Id);
         var people = (await investors.GetManyAsync(list.Select(c => c.InvestorId).Distinct().ToList(), ct)).ToDictionary(i => i.Id);
         var result = new List<ConversationSummaryDto>();
         foreach (var c in list)
         {
             var parties = new ConversationParties(companies.GetValueOrDefault(c.StartupId), people.GetValueOrDefault(c.InvestorId));
+            if (ConversationAccess.KindFor(actor, c, parties, member) is null) continue;
             var last = await conversations.LatestUserMessageAsync(c.Id, ct);
             string? preview = null;
             if (last is not null)
@@ -74,8 +63,7 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
                 var author = closed ? "Deleted user" : last.AuthorName;
                 preview = last.DeletedAtUtc is not null ? "Message deleted" : $"{author}: {(last.Body.Length > 0 ? last.Body : last.Attachment?.FileName)}";
             }
-            result.Add(new ConversationSummaryDto(c.Id, parties.Title(actor), c.StartupId, c.InvestorId, preview,
-                MemberRow(actor, c)?.Muted ?? false, await DisabledReasonAsync(c, ct, parties), parties.Closed));
+            result.Add(await SummaryAsync(actor, c, parties, preview, ct));
         }
         return result;
     }
@@ -91,7 +79,7 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
 
     private async Task<Result<ConversationDto>> ReadAsync(Actor actor, int conversationId, int? page, int? beforeId, CancellationToken ct)
     {
-        var (c, kind) = await LoadAsync(actor, conversationId, ct);
+        var (c, kind, parties) = await access.LoadAsync(actor, conversationId, ct);
         if (c is null || kind is null) return Guard.Forbidden("You are not a participant in this conversation.");
         var now = clock.UtcNow;
         IReadOnlyList<Message> messages;
@@ -105,7 +93,6 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
             messages = recent.Take(pageSize).Reverse().ToList();
             if (recent.Count > pageSize) older = messages[0].Id;
         }
-        var parties = await ConversationParties.LoadAsync(c, startups, investors, ct);
         var (startup, investor) = parties;
         var roster = (await team.ListForStartupAsync(c.StartupId, readOnly: true, ct)).ToDictionary(t => t.Id);
         var photoA = await profiles.PhotoIdsForAccountsAsync(messages.Where(m => m.AuthorAccountId != null).Select(m => m.AuthorAccountId!.Value).Distinct().ToList(), ct);
@@ -141,14 +128,14 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
             var otherId = kind == MemberKind.Owner ? investor?.AccountId : startup?.OwnerAccountId;
             if (otherId is int oid && await accounts.GetByIdAsync(oid, ct) is { DeletedAtUtc: null } other) { email = other.Email; phone = other.Phone; }
         }
-        var summary = new ConversationSummaryDto(c.Id, parties.Title(actor), c.StartupId, c.InvestorId, null, MemberRow(actor, c)?.Muted ?? false, await DisabledReasonAsync(c, ct, parties), parties.Closed);
+        var summary = await SummaryAsync(actor, c, parties, null, ct);
         return Result.Success(new ConversationDto(summary, members, dtos, email, phone, older));
     }
 
     public async Task<IReadOnlyList<ChatPeer>> TypingPeersAsync(Actor actor, int conversationId, CancellationToken ct = default)
     {
-        var (c, kind) = await LoadAsync(actor, conversationId, ct);
-        if (c is null || kind is null || await DisabledReasonAsync(c, ct) is not null) return [];
+        var (c, kind, parties) = await access.LoadAsync(actor, conversationId, ct);
+        if (c is null || kind is null || DisabledReason(parties, await BlockedByAsync(c, ct)) is not null) return [];
         var activeTeam = (await team.ListForStartupAsync(c.StartupId, readOnly: true, ct))
             .Where(t => t.Status == TeamAccountStatus.Active).ToDictionary(t => t.Id);
         var peers = new List<ChatPeer>();
@@ -168,9 +155,9 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
     {
         if (body.Length > BusinessRules.MessageMax || (string.IsNullOrWhiteSpace(body) && attachment is null))
             return new Error(ErrorCodes.Validation, "Write a message, attach a file, or both. Text can be up to 2,000 characters.");
-        var (c, kind) = await LoadAsync(actor, conversationId, ct);
+        var (c, kind, parties) = await access.LoadAsync(actor, conversationId, ct);
         if (c is null || kind is null) return Guard.Forbidden("You are not a participant in this conversation.");
-        if (await DisabledReasonAsync(c, ct) is { } reason) return new Error(ErrorCodes.MessagingDisabled, reason);
+        if (DisabledReason(parties, await BlockedByAsync(c, ct)) is { } reason) return new Error(ErrorCodes.MessagingDisabled, reason);
         var now = clock.UtcNow;
         var authorName = await names.CurrentNameAsync(actor, ct);
         var m = new Message { ConversationId = c.Id, AuthorKind = kind.Value, AuthorAccountId = actor.AccountId, AuthorTeamAccountId = actor.TeamAccountId, AuthorName = authorName, Body = body.Trim(), SentAtUtc = now };
@@ -197,10 +184,10 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
     {
         var m = await conversations.GetMessageAsync(messageId, ct);
         if (m is null || (expectedConversationId.HasValue && expectedConversationId != m.ConversationId)) return Result.Failure(Guard.NotFound("Message"));
-        var (c, kind) = await LoadAsync(actor, m.ConversationId, ct);
+        var (c, kind, parties) = await access.LoadAsync(actor, m.ConversationId, ct);
         var mine = (m.AuthorAccountId != null && m.AuthorAccountId == actor.AccountId) || (m.AuthorTeamAccountId != null && m.AuthorTeamAccountId == actor.TeamAccountId);
         if (c is null || kind is null || !mine || m.DeletedAtUtc is not null) return Result.Failure(Guard.Forbidden("You can only edit your own messages."));
-        if ((await ConversationParties.LoadAsync(c, startups, investors, ct)).Closed)
+        if (parties.Closed)
             return Result.Failure(ErrorCodes.MessagingDisabled, ClosedReason);
         if (clock.UtcNow - m.SentAtUtc >= BusinessRules.MessageEditWindow) return Result.Failure(ErrorCodes.EditWindowClosed, "Messages can only be edited for 15 minutes.");
         if ((string.IsNullOrWhiteSpace(body) && m.AttachmentId is null) || body.Length > BusinessRules.MessageMax) return Result.Failure(ErrorCodes.Validation, "Add message text or keep the attached file. Text can be up to 2,000 characters.");
@@ -216,10 +203,10 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
     {
         var m = await conversations.GetMessageAsync(messageId, ct);
         if (m is null || (expectedConversationId.HasValue && expectedConversationId != m.ConversationId)) return Result.Failure(Guard.NotFound("Message"));
-        var (c, kind) = await LoadAsync(actor, m.ConversationId, ct);
+        var (c, kind, parties) = await access.LoadAsync(actor, m.ConversationId, ct);
         var mine = (m.AuthorAccountId != null && m.AuthorAccountId == actor.AccountId) || (m.AuthorTeamAccountId != null && m.AuthorTeamAccountId == actor.TeamAccountId);
         if (c is null || kind is null || !mine) return Result.Failure(Guard.Forbidden("You can only delete your own messages."));
-        if ((await ConversationParties.LoadAsync(c, startups, investors, ct)).Closed)
+        if (parties.Closed)
             return Result.Failure(ErrorCodes.MessagingDisabled, ClosedReason);
         m.DeletedAtUtc = clock.UtcNow;
         await activity.AuditAsync(actor, "Deleted own message for everyone", $"conversation:{c.Id}/message:{m.Id}", "author request", ct: ct);
@@ -231,9 +218,9 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
     public async Task<Result> SetTeamMembersAsync(Actor owner, int conversationId, IReadOnlyCollection<int> teamAccountIds, CancellationToken ct = default)
     {
         await using var tx = await uow.BeginTransactionAsync(ct);
-        var c = await conversations.GetWithMembersAsync(conversationId, ct);
-        if (c is null || !owner.IsFounder || owner.StartupId != c.StartupId) return Result.Failure(Guard.Forbidden("Only the Main Startup Owner can manage members."));
-        if ((await ConversationParties.LoadAsync(c, startups, investors, ct)).Closed)
+        var (c, kind, parties) = await access.LoadAsync(owner, conversationId, ct);
+        if (c is null || kind != MemberKind.Owner) return Result.Failure(Guard.Forbidden("Only the Main Startup Owner can manage members."));
+        if (parties.Closed)
             return Result.Failure(ErrorCodes.MessagingDisabled, ClosedReason);
         var eligible = (await team.ListForStartupAsync(c.StartupId, readOnly: false, ct)).Where(t => t.Status == TeamAccountStatus.Active).ToDictionary(t => t.Id);
         var selected = teamAccountIds.ToHashSet();
@@ -254,9 +241,13 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
     /// <summary>FR-091–093: blocking pauses messaging and prevents new requests; the connection itself is never closed.</summary>
     public async Task<Result> SetBlockedAsync(Actor actor, int conversationId, bool blocked, CancellationToken ct = default)
     {
-        var (c, kind) = await LoadAsync(actor, conversationId, ct);
-        if (c is null || kind is null or MemberKind.Team) return Result.Failure(Guard.Forbidden());
+        var (c, kind, parties) = await access.LoadAsync(actor, conversationId, ct);
+        if (c is null || kind is not (MemberKind.Owner or MemberKind.Investor)) return Result.Failure(Guard.Forbidden());
+        if (parties.Closed)
+            return Result.Failure(ErrorCodes.MessagingDisabled, ClosedReason);
         var existing = await connections.GetBlockAsync(c.StartupId, c.InvestorId, ct);
+        if (existing is not null && existing.BlockedBy != kind)
+            return Result.Failure(Guard.Forbidden("Only the party who placed this block can change it."));
         if (blocked && existing is null)
         {
             await connections.AddBlockAsync(new BlockRelationship { StartupId = c.StartupId, InvestorId = c.InvestorId, BlockedBy = kind.Value }, ct);
@@ -265,12 +256,12 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
         }
         if (!blocked && existing is not null) connections.RemoveBlock(existing);
         await uow.SaveChangesAsync(ct);
-        return Result.Success(blocked ? "Blocked. Messaging is paused and new requests are prevented." : "Unblocked. Messaging resumes if no other restriction applies.");
+        return Result.Success(blocked ? "Blocked. Messaging and shared document access are paused. You can still revoke grants in the library." : "Unblocked. Messaging and existing document grants resume if eligible.");
     }
 
     public async Task<Result> SetMutedAsync(Actor actor, int conversationId, bool muted, CancellationToken ct = default)
     {
-        var (c, kind) = await LoadAsync(actor, conversationId, ct);
+        var (c, kind, _) = await access.LoadAsync(actor, conversationId, ct);
         if (c is null || kind is null) return Result.Failure(Guard.Forbidden());
         var row = MemberRow(actor, c);
         if (row is not null) row.Muted = muted;

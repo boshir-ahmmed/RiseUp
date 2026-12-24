@@ -14,24 +14,14 @@ namespace RiseUp.Facade.Pitching;
 /// Meeting scheduling inside a connected conversation: the owner or investor proposes up to 3 future slots (within 90 days),
 /// the OTHER side confirms one. Team members can see meetings but not schedule them. The call itself happens outside RiseUp.
 /// </summary>
-public sealed class MeetingFacade(IMeetingRepository meetings, IConversationRepository conversations, IConnectionRepository connections,
+public sealed class MeetingFacade(ConversationAccess access, IMeetingRepository meetings, IConversationRepository conversations, IConnectionRepository connections,
     IStartupRepository startups, IInvestorRepository investors, NameDirectory names, IUnitOfWork uow, IClock clock, ActivityRecorder activity) : IMeetingFacade
 {
-    private async Task<(Conversation? C, MemberKind? Kind)> AccessAsync(Actor actor, int conversationId, CancellationToken ct)
-    {
-        var c = await conversations.GetWithMembersAsync(conversationId, ct);
-        if (c is null) return (null, null);
-        if (actor.IsFounder && actor.StartupId == c.StartupId) return (c, MemberKind.Owner);
-        if (actor.IsInvestor && actor.InvestorId == c.InvestorId) return (c, MemberKind.Investor);
-        if (actor.IsTeamMember && c.Members.Any(m => m.TeamAccountId == actor.TeamAccountId && m.RemovedAtUtc == null)) return (c, MemberKind.Team);
-        return (c, null);
-    }
-
-    private async Task<string?> BlockedAsync(Conversation c, CancellationToken ct)
+    private async Task<string?> BlockedAsync(Conversation c, ConversationParties parties, CancellationToken ct)
     {
         if (await connections.GetConnectionAsync(c.StartupId, c.InvestorId, ct) is null) return "Meetings are available only between connected parties.";
         if (await connections.GetBlockAsync(c.StartupId, c.InvestorId, ct) is not null) return "Scheduling is paused because one party blocked the other.";
-        var s = await startups.GetByIdAsync(c.StartupId, ct); var i = await investors.GetByIdAsync(c.InvestorId, ct);
+        var (s, i) = parties;
         if (s is null || i is null || s.IsDeleted || i.IsDeleted || s.IsSuspended || i.IsSuspended) return "Scheduling is disabled for this conversation.";
         return null;
     }
@@ -45,9 +35,8 @@ public sealed class MeetingFacade(IMeetingRepository meetings, IConversationRepo
 
     public async Task<IReadOnlyList<MeetingDto>> ListAsync(Actor actor, int conversationId, CancellationToken ct = default)
     {
-        var (c, kind) = await AccessAsync(actor, conversationId, ct);
+        var (c, kind, parties) = await access.LoadAsync(actor, conversationId, ct);
         if (c is null || kind is null) return [];
-        var parties = await ConversationParties.LoadAsync(c, startups, investors, ct);
         return (await meetings.ListForConversationAsync(c.Id, ct)).Select(m => new MeetingDto(m.Id,
             parties.AuthorClosed(m.ProposedByKind) ? "Deleted user" : m.ProposedByName,
             m.ProposedByKind == kind, m.Slots.ToList(), m.Agenda, m.Status,
@@ -57,10 +46,10 @@ public sealed class MeetingFacade(IMeetingRepository meetings, IConversationRepo
 
     public async Task<Result<int>> ProposeAsync(Actor actor, int conversationId, IReadOnlyList<DateTime> slotsUtc, string? agenda, CancellationToken ct = default)
     {
-        var (c, kind) = await AccessAsync(actor, conversationId, ct);
+        var (c, kind, parties) = await access.LoadAsync(actor, conversationId, ct);
         if (c is null || kind is null) return Guard.Forbidden("You are not a participant in this conversation.");
         if (kind == MemberKind.Team) return Guard.Forbidden("Only the startup owner and the investor can schedule meetings.");
-        if (await BlockedAsync(c, ct) is { } blocked) return new Error(ErrorCodes.NotConnected, blocked);
+        if (await BlockedAsync(c, parties, ct) is { } blocked) return new Error(ErrorCodes.NotConnected, blocked);
         var now = clock.UtcNow;
         var slots = slotsUtc.Select(s => DateTime.SpecifyKind(s, DateTimeKind.Utc)).Distinct().OrderBy(s => s).ToList();
         if (slots.Count is 0 or > BusinessRules.MeetingSlotsMax) return new Error(ErrorCodes.Validation, $"Offer 1–{BusinessRules.MeetingSlotsMax} time slots.");
@@ -87,11 +76,11 @@ public sealed class MeetingFacade(IMeetingRepository meetings, IConversationRepo
     {
         var m = await meetings.GetByIdAsync(meetingId, ct);
         if (m is null) return Result.Failure(Guard.NotFound("Meeting"));
-        var (c, kind) = await AccessAsync(actor, m.ConversationId, ct);
+        var (c, kind, parties) = await access.LoadAsync(actor, m.ConversationId, ct);
         if (c is null || kind is null or MemberKind.Team) return Result.Failure(Guard.Forbidden());
         if (kind == m.ProposedByKind) return Result.Failure(Guard.Forbidden("The other side confirms the meeting."));
         if (m.Status != MeetingStatus.Proposed) return Result.Failure(ErrorCodes.NotPending, "This meeting is no longer open.");
-        if (await BlockedAsync(c, ct) is { } blocked) return Result.Failure(ErrorCodes.NotConnected, blocked);
+        if (await BlockedAsync(c, parties, ct) is { } blocked) return Result.Failure(ErrorCodes.NotConnected, blocked);
         slotUtc = DateTime.SpecifyKind(slotUtc, DateTimeKind.Utc);
         if (!m.Slots.Contains(slotUtc)) return Result.Failure(ErrorCodes.Validation, "Pick one of the proposed slots.");
         if (slotUtc <= clock.UtcNow) return Result.Failure(ErrorCodes.Validation, "That slot is in the past. Ask for new times.");
@@ -108,10 +97,10 @@ public sealed class MeetingFacade(IMeetingRepository meetings, IConversationRepo
     {
         var m = await meetings.GetByIdAsync(meetingId, ct);
         if (m is null) return Result.Failure(Guard.NotFound("Meeting"));
-        var (c, kind) = await AccessAsync(actor, m.ConversationId, ct);
+        var (c, kind, parties) = await access.LoadAsync(actor, m.ConversationId, ct);
         if (c is null || kind != m.ProposedByKind) return Result.Failure(Guard.Forbidden("Only the person who proposed the meeting can cancel it."));
         if (m.Status == MeetingStatus.Cancelled) return Result.Success("Already cancelled.");
-        if ((await ConversationParties.LoadAsync(c, startups, investors, ct)).Closed)
+        if (parties.Closed)
             return Result.Failure(ErrorCodes.NotConnected, "This conversation is read-only.");
         if (!CanCancel(m)) return Result.Failure(ErrorCodes.NotPending, "This meeting has already started or expired.");
         var description = m.Status == MeetingStatus.Confirmed ? "confirmed meeting" : "meeting proposal";
@@ -126,9 +115,9 @@ public sealed class MeetingFacade(IMeetingRepository meetings, IConversationRepo
     {
         var m = await meetings.GetByIdAsync(meetingId, ct);
         if (m is null || m.Status != MeetingStatus.Confirmed) return Guard.NotFound("Confirmed meeting");
-        var (c, kind) = await AccessAsync(actor, m.ConversationId, ct);
+        var (c, kind, parties) = await access.LoadAsync(actor, m.ConversationId, ct);
         if (c is null || kind is null) return Guard.Forbidden();
-        var s = await startups.GetByIdAsync(c.StartupId, ct); var i = await investors.GetByIdAsync(c.InvestorId, ct);
+        var (s, i) = parties;
         return Result.Success((m.ConfirmedSlotUtc!.Value, $"RiseUp meeting: {s?.Name} × {i?.DisplayName}", m.Agenda));
     }
 
