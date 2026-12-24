@@ -4,6 +4,20 @@ const assert = require('node:assert/strict');
 const base = new URL(process.argv[2] || 'http://127.0.0.1:5194');
 assert.ok(['127.0.0.1', 'localhost'].includes(base.hostname));
 
+async function checkStickyHeader(page) {
+    const header = page.locator('.workspace-frame > .tb');
+    await page.evaluate(() => window.scrollTo({ top: innerHeight, behavior: 'instant' }));
+    assert.ok(await page.evaluate(() => scrollY > 200), 'The page needs enough content to scroll');
+    assert.equal((await header.boundingBox()).y, 0, 'Desktop header scrolled out of reach');
+    for (const selector of ['#tbq', 'a[href="/conversations"]', 'a[href="/notifications"]', '.tb-mebtn']) {
+        // Hit-test before clicking so Playwright cannot scroll a missing control back into view.
+        assert.ok(await header.locator(selector).evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        }), `Header control obscured: ${selector}`);
+    }
+}
+
 async function check() {
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' });
     const errors = [];
@@ -34,9 +48,14 @@ async function check() {
             assert.ok(await p.locator('.check-links').isVisible());
             assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
             console.log(width, cards.length, 'posts, one column');
+            if (width > 1000) await checkStickyHeader(p);
             if (![1440, 390].includes(width)) continue;
 
             if (width === 1440) {
+                await p.locator('.tb-mebtn').click();
+                assert.ok(await p.locator('#memenu').isVisible());
+                await p.keyboard.press('Escape');
+                assert.ok(await p.locator('#memenu').isHidden());
                 assert.ok(await p.locator('.network-welcome a.btn').isVisible());
                 assert.equal(await p.locator('.network-topics').count(), 1);
                 await p.locator('.desktop-sidebar a[href="/pitches"]').click();
@@ -50,6 +69,9 @@ async function check() {
                 await p.waitForURL('**/pitches?tab=guide');
                 await p.locator('a[href="/pitches#deck"]').click();
                 await p.waitForURL('**/pitches#deck');
+                await p.locator('#deck').waitFor();
+                assert.ok(await p.evaluate(() => document.querySelector('#deck').getBoundingClientRect().top >=
+                    document.querySelector('.tb').getBoundingClientRect().bottom), 'Pitch deck hidden behind header');
                 const slides = p.locator('.slide-edit');
                 const count = await slides.count();
                 await p.getByRole('button', { name: '+ Add slide', exact: true }).click();
@@ -79,7 +101,12 @@ async function check() {
             assert.equal(await p.locator('.tool-groups a:visible').count(), 1);
             await p.locator('.tool-groups a:visible').click();
             await p.waitForURL('**/pitches?tab=sent');
-            await p.goto('/conversations');
+            if (width === 1440) {
+                await p.locator('.tb-nav a[href="/notifications"]').click();
+                await p.waitForURL('**/notifications');
+                await p.locator('.tb-nav a[href="/conversations"]').click();
+                await p.waitForURL('**/conversations');
+            } else await p.goto('/conversations');
             await p.locator('.chat-links a[href="#meetings"]').click();
             assert.ok(await p.locator('#meetings').isVisible());
             await p.locator('#meetings summary').click();

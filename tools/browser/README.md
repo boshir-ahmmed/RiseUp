@@ -13,6 +13,6 @@ dotnet run --project src/RiseUp.Web.UI --no-launch-profile -- --environment Deve
 node tools/browser/check-workspace.cjs http://127.0.0.1:5214 --desktop
 ```
 
-Set `CHROMIUM_PATH` if Chromium is installed outside `/usr/bin/chromium`. Use a fresh demo with the seeded package, credits, accepting investor and connected conversation. The desktop check covers the one-column feed at five widths, Pitch Studio editor and checklist, funding validation, pre-send review, All tools, conversations and verification. The HTTP and service tests in `tests/` exercise delivery, authorization and persistence.
+Set `CHROMIUM_PATH` if Chromium is installed outside `/usr/bin/chromium`. Use a fresh demo with the seeded package, credits, accepting investor and connected conversation. The desktop check covers the one-column feed and sticky header at five widths, account menu, Messages and Alerts, Pitch Studio editor and checklist, funding validation, pre-send review, All tools, conversations and verification. The HTTP and service tests in `tests/` exercise delivery, authorization and persistence.
 
 Use `dotnet test -c Release` with the .NET 10 SDK and Poppler installed. Run the application tests separately from browser checks on resource-constrained hosts. The private evidence renderer has a bounded execution time.
