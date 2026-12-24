@@ -2,7 +2,7 @@
 
 Status of all 253 binding requirements (master prompt Appendix A). **Tested** = covered by an automated test
 (test names in `tests/`); **Implemented** = built and exercised manually/E2E; **Partial / Blocked / Not verified** = honest gaps.
-Summary after the [connected workflow review](docs/connected-workflow-review.md) includes **Tested** 151, **Implemented** 70, **Partial** 24, **Supported** 3, **Not verified** 3, **Deployment concern** 1, **Documented** 1. See [audit review](docs/claude-audit-review.md) for scope and remaining gaps.
+Summary after the [connected workflow](docs/connected-workflow-review.md) and [confidential library](docs/confidential-library-review.md) reviews includes **Tested** 153, **Implemented** 68, **Partial** 24, **Supported** 3, **Not verified** 3, **Deployment concern** 1, **Documented** 1. See [audit review](docs/claude-audit-review.md) for scope and remaining gaps.
 
 
 ## 1.1 User requirements
@@ -99,7 +99,7 @@ Summary after the [connected workflow review](docs/connected-workflow-review.md)
 | FR-027 | Visitors shall see only the public startup profile; restricted funding requirements, investment information and business metrics shall be visible t… | Tested | T23 + smoke VisitorHtml… |
 | FR-028 | Startup owners may maintain logo, cover, gallery and appropriate pitch-deck and support-document metadata, subject to file security controls. | Partial | Logo/cover uploads, pitch package and document metadata implemented; general startup gallery management remains incomplete. |
 | FR-029 | The startup profile shall support JPG/PNG/WebP logos up to 2 MB, covers up to 5 MB, and at most 10 gallery images of up to 5 MB each. | Partial | Logo/cover upload controls implemented; ten-image gallery management remains incomplete. |
-| FR-030 | The confidential library shall support one PDF/PPTX pitch deck of up to 20 MB and up to 10 supporting PDF documents of up to 10 MB each. | Implemented |  |
+| FR-030 | The confidential library shall support one PDF/PPTX pitch deck of up to 20 MB and up to 10 supporting PDF documents of up to 10 MB each. | Tested | UploadLimitsAndMetadataMatchTheDatabase, OwnerCanRemoveAnOldLibraryDeckAndUploadItsReplacement (PPTX limits tested at facade level). |
 | FR-031 | Owners may record prior investor claims with investor, year, round and supporting evidence where available. | Partial | Connected company/investor investment record proposal and PDF evidence UI exist. Historical off-platform claim entry is not implemented; do not publish unconfirmed claims. |
 | FR-032 | Prior investor claims may be confirmed through a participating Verified Investor, suitable official firm email or supporting investment records. | Tested | InvestmentFacade confirmation workflow, fresh approval for revisions, PDF review and separate mutual publication/amount consent; InvestmentTests. Official-email-only confirmation is not treated as consent. |
 | FR-033 | Unconfirmed prior-investor claims shall be visibly distinguished from independently confirmed claims. | Implemented | confirmed/unconfirmed labels |
@@ -172,9 +172,9 @@ Summary after the [connected workflow review](docs/connected-workflow-review.md)
 | FR-100 | Message authors shall be able to edit their own text messages for 15 minutes after sending, with an edited indicator. | Tested | T24 |
 | FR-101 | Message authors shall be able to delete their own messages for everyone, with a deletion marker and authorized audit record. | Tested | T24 |
 | FR-102 | Archiving, muting or inactivity shall not automatically erase existing conversation history or attachments. | Tested | ArchivedChatRetainsPrivateAttachmentForParticipants, MuteAndRemovalDuringScanExcludeRecipientsWithoutLosingTheFile. Long-term inactivity untested. |
-| FR-103 | Main Startup Owners shall maintain a confidential startup document library separate from chat attachments. | Implemented |  |
-| FR-104 | Verified Investors shall access confidential library files only when the Main Startup Owner explicitly grants access to that investor. | Tested | T22 |
-| FR-105 | Owners shall be able to revoke an investor's library permissions; access shall not arise automatically from verification or group membership. | Tested | T22 |
+| FR-103 | Main Startup Owners shall maintain a confidential startup document library separate from chat attachments. | Tested | OnlyOwnerCanRemoveSharedFileAndCleanupRetriesWithoutRestoringAccess, ConfidentialLibraryRequiresExplicitGrantAndRevokeChoices |
+| FR-104 | Verified Investors shall access confidential library files only when the Main Startup Owner explicitly grants access to that investor. | Tested | T22, ActiveSessionCannotUseEarlierVerificationOrEarlierDocumentCategory, FinancialLibraryPreviewRequiresCurrentAgreementAndReturnsWatermarkedPdf |
+| FR-105 | Owners shall be able to revoke an investor's library permissions; access shall not arise automatically from verification or group membership. | Tested | T22, RevocationWhilePreparingACopyDiscardsTheCopyAndWritesNoDownload |
 | FR-106 | Authorized administrators may inspect private-chat content only in response to a report and with an auditable reason, not through routine browsing. | Tested | T34 |
 | FR-107 | Comments, replies and private-chat messages shall use user reports and administrator moderation rather than routine AI content review. | Tested | T25 |
 | FR-108 | Changes in verification validity shall not automatically end already established group chats, except when an independent suspension or blocking res… | Tested | T16 |

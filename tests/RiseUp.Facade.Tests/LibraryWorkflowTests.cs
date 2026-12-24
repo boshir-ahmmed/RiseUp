@@ -175,4 +175,39 @@ public class LibraryWorkflowTests
         h.Clock.Advance(TimeSpan.FromMinutes(5));
         Assert.Equal(1, await Run(f => f.ProcessScanQueueAsync()));
     }
+
+    [Fact]
+    public async Task ActiveSessionCannotUseEarlierVerificationOrEarlierDocumentCategory()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var owner = await h.Founder();
+        var investor = await h.Investor();
+        var recipient = investor.InvestorId!.Value;
+        Task<T> Run<T>(Func<IDocumentFacade, Task<T>> call) => h.Run(call);
+        var file = await h.UploadAsync("%PDF-1.4 sample"u8.ToArray(), "analysis.pdf", "application/pdf");
+        var id = (await Run(f => f.RegisterUploadAsync(owner, file.FileName, DocumentKind.Supporting, file.SizeBytes, file.StorageKey))).Value;
+        await Run(f => f.ProcessScanQueueAsync());
+        var team = await h.Team();
+        var unrelatedOwner = await h.PendingFounder();
+        Assert.True((await Run(f => f.GrantAsync(team, id, recipient))).IsFailure);
+        Assert.True((await Run(f => f.GrantAsync(unrelatedOwner, id, recipient))).IsFailure);
+        Assert.True((await Run(f => f.GrantAsync(owner, id, recipient))).IsSuccess);
+        Assert.True((await Run(f => f.OpenAsync(team, id, default))).IsFailure);
+
+        using var active = h.Services.CreateScope();
+        var library = active.ServiceProvider.GetRequiredService<IDocumentFacade>();
+        Assert.True((await library.AuthorizeDownloadAsync(investor, id)).IsSuccess);
+        Assert.True((await Run(f => f.SetKindAsync(owner, id, DocumentKind.Financial, default))).IsSuccess);
+        Assert.Equal("nda_required", (await library.AuthorizeDownloadAsync(investor, id)).Error.Code);
+        await h.Db(async db =>
+        {
+            (await db.InvestorProfiles.SingleAsync(i => i.Id == recipient)).VerifiedUntilUtc = h.Clock.UtcNow;
+            return await db.SaveChangesAsync();
+        });
+        Assert.Empty(await library.ListSharedWithMeAsync(investor));
+        Assert.True((await library.NdaPromptAsync(investor, id, default)).IsFailure);
+        Assert.True((await library.AcceptNdaAsync(investor, id, NdaAgreement.Version, default)).IsFailure);
+        Assert.Equal(ErrorCodes.ForbiddenDocument, (await library.AuthorizeDownloadAsync(investor, id)).Error.Code);
+        Assert.True((await Run(f => f.RevokeAsync(owner, id, recipient))).IsSuccess);
+    }
 }
