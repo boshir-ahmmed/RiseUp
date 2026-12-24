@@ -17,6 +17,7 @@ public interface IDocumentFacade
     Task<IReadOnlyList<DocumentDto>> ListOwnAsync(Actor owner, CancellationToken ct = default);
     Task<IReadOnlyList<DocumentDto>> ListSharedWithMeAsync(Actor investor, CancellationToken ct = default);
     Task<Result<int>> RegisterUploadAsync(Actor owner, string fileName, DocumentKind kind, long sizeBytes, string storageKey, CancellationToken ct = default);
+    Task<Result> DeleteAsync(Actor owner, int documentId, CancellationToken ct = default);
     Task<Result> GrantAsync(Actor owner, int documentId, int investorId, CancellationToken ct = default);
     Task<Result> RevokeAsync(Actor owner, int documentId, int investorId, CancellationToken ct = default);
     /// <summary>Called on EVERY download; returns the private storage key only when authorised (FR-104/105).</summary>

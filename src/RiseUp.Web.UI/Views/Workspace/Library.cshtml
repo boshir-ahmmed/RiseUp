@@ -39,7 +39,19 @@ else
                         </form>
                     }
                     @if (Model.ConnectedInvestors.Count == 0) {<span class="tiny muted">Grants can be given to investors you're connected with.</span>}
-                </div></div>
+                </div>
+                <span data-owner-download hidden="@(d.Scan != ScanStatus.Clean)">
+                    <a class="btn btn-outline btn-sm" href="/library/@d.Id/download">Download</a>
+                </span>
+                <details class="mt8">
+                    <summary>Delete document</summary>
+                    <form method="post" action="/library/@d.Id/delete" asp-antiforgery="true">
+                        <p>Deleting this file ends all investor access. Copies already downloaded cannot be recalled.</p>
+                        <label><input type="checkbox" name="confirmed" value="true" required /> Permanently delete @d.FileName</label>
+                        <button class="btn btn-outline btn-sm">Delete permanently</button>
+                    </form>
+                </details>
+            </div>
         }
     </div>
 }

@@ -15,6 +15,11 @@ namespace RiseUp.Entities.Abstractions;
 
 public interface IDocumentRepository : IRepository<PrivateDocument>
 {
+    Task<bool> SetScanResultAsync(int id, ScanStatus result, DateTime checkedAt, CancellationToken ct);
+    Task<OutboxEvent> QueueRemovalAsync(string key, CancellationToken ct);
+    Task<IReadOnlyList<OutboxEvent>> PendingRemovalsAsync(CancellationToken ct);
+    Task<PrivateDocument?> ReadCurrentAsync(int id, CancellationToken ct);
+    Task<Startup?> GetLibraryForUpdateAsync(int startupId, CancellationToken ct);
     Task<IReadOnlyList<PrivateDocument>> ListForStartupAsync(int startupId, CancellationToken ct = default);
     Task<IReadOnlyList<PrivateDocument>> ListPendingScanAsync(int take, CancellationToken ct = default);
     Task<DocumentAccessGrant?> GetActiveGrantAsync(int documentId, int investorId, CancellationToken ct = default);

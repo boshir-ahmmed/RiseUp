@@ -13,6 +13,8 @@ async function refresh() {
       const label = row.querySelector('[data-scan-status]');
       label.textContent = item.scan === 'Pending' ? 'Scanning — sharing unlocks after a clean result' : 'Scan: ' + item.scan;
       label.className = 'badge ' + (item.scan === 'Clean' ? 'b-ver' : item.scan === 'Pending' ? 'b-pend' : 'b-warn');
+      const download = row.querySelector('[data-owner-download]');
+      if (download) download.hidden = item.scan !== 'Clean';
       row.querySelectorAll('[data-grant]').forEach(button => { button.disabled = item.scan !== 'Clean'; });
     }
   } catch { /* Keep the current state; server authorization still protects every grant. */ }

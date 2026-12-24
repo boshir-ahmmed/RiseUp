@@ -305,6 +305,7 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
 
     // ------------------------------------------------------------ confidential library
     [Authorize(Policy = Policies.FounderOrInvestor), HttpGet("/" + UrlRewrite.Library)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Library(CancellationToken ct) => View(new LibraryViewModel(
         Actor.IsFounder ? await documents.ListOwnAsync(Actor, ct) : await documents.ListSharedWithMeAsync(Actor, ct),
         Actor.IsFounder ? (await conversations.ListAsync(Actor, ct)).Where(c => !c.Closed && c.BlockedBy is null).Select(c => (c.InvestorId, c.Title)).ToList() : []));
@@ -315,30 +316,49 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
         Json((await documents.ListOwnAsync(Actor, ct)).Select(d => new { d.Id, Scan = d.Scan.ToString() }));
 
     [Authorize(Policy = Policies.Founder), HttpPost("/library/upload"), RequestSizeLimit(21 * 1024 * 1024)]
-    public async Task<IActionResult> Upload(IFormFile file, DocumentKind kind, CancellationToken ct)
+    public async Task<IActionResult> Upload(IFormFile? file, [FromForm] DocumentKind? kind, CancellationToken ct)
     {
+        if (!ModelState.IsValid || kind is null || !Enum.IsDefined(kind.Value)) return BadRequest();
         if (file is null || file.Length == 0) { Flash(Result.Failure(ErrorCodes.Validation, "Choose a file.")); return RedirectToAction(nameof(Library)); }
         if (!await FileSignatures.LooksLikeAsync(file, [".pdf", ".pptx"]))
         { Flash(Result.Failure(ErrorCodes.Validation, "The file content does not match an allowed PDF/PPTX signature.")); return RedirectToAction(nameof(Library)); }
         await using var stream = file.OpenReadStream();
         var key = await storage.SaveAsync(stream, file.FileName, ct);
-        var result = await documents.RegisterUploadAsync(Actor, file.FileName, kind, file.Length, key, ct);
-        if (result.IsFailure) await storage.DeleteAsync(key, ct);
-        Flash(result);
+        var registered = false;
+        try
+        {
+            var result = await documents.RegisterUploadAsync(Actor, file.FileName, kind.Value, file.Length, key, ct);
+            registered = result.IsSuccess;
+            Flash(result);
+        }
+        finally
+        {
+            if (!registered) await storage.DeleteAsync(key, CancellationToken.None);
+        }
+        return RedirectToAction(nameof(Library));
+    }
+
+    [Authorize(Policy = Policies.Founder), HttpPost("/library/{id:int}/delete")]
+    public async Task<IActionResult> DeleteDocument(int id, [FromForm] bool confirmed, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || !confirmed) return BadRequest();
+        Flash(await documents.DeleteAsync(Actor, id, ct));
         return RedirectToAction(nameof(Library));
     }
 
     [Authorize(Policy = Policies.Founder), HttpPost("/library/{id:int}/category")]
-    public async Task<IActionResult> DocumentCategory(int id, DocumentKind kind, CancellationToken ct)
+    public async Task<IActionResult> DocumentCategory(int id, [FromForm] DocumentKind? kind, CancellationToken ct)
     {
-        Flash(await documents.SetKindAsync(Actor, id, kind, ct));
+        if (!ModelState.IsValid || kind is null || !Enum.IsDefined(kind.Value)) return BadRequest();
+        Flash(await documents.SetKindAsync(Actor, id, kind.Value, ct));
         return RedirectToAction(nameof(Library));
     }
 
     [Authorize(Policy = Policies.Founder), HttpPost("/library/{id:int}/grant")]
-    public async Task<IActionResult> Grant(int id, int investorId, bool grant, CancellationToken ct)
+    public async Task<IActionResult> Grant(int id, [FromForm] int investorId, [FromForm] bool? grant, CancellationToken ct)
     {
-        Flash(grant ? await documents.GrantAsync(Actor, id, investorId, ct) : await documents.RevokeAsync(Actor, id, investorId, ct));
+        if (!ModelState.IsValid || investorId <= 0 || grant is null) return BadRequest();
+        Flash(grant.Value ? await documents.GrantAsync(Actor, id, investorId, ct) : await documents.RevokeAsync(Actor, id, investorId, ct));
         return RedirectToAction(nameof(Library));
     }
 
@@ -365,10 +385,12 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     }
 
     [Authorize(Policy = Policies.Investor), HttpPost("/library/{id:int}/nda")]
-    public async Task<IActionResult> AcceptNda(int id, string version, bool accepted, bool preview, CancellationToken ct)
+    public async Task<IActionResult> AcceptNda(int id, [FromForm] string version, [FromForm] bool accepted, [FromForm] bool preview, CancellationToken ct)
     {
-        if (!accepted) return BadRequest();
-        Flash(await documents.AcceptNdaAsync(Actor, id, version, ct));
+        if (!ModelState.IsValid || !accepted || version != NdaAgreement.Version) return BadRequest();
+        var result = await documents.AcceptNdaAsync(Actor, id, version, ct);
+        Flash(result);
+        if (result.IsFailure) return RedirectToAction(nameof(Library));
         return Redirect($"/library/{id}/{(preview ? "preview" : "download")}");
     }
 

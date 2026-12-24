@@ -11,6 +11,7 @@ using RiseUp.Entities.Payments;
 using RiseUp.Facade;
 using RiseUp.Facade.Common;
 using RiseUp.Facade.ConnectionRequests;
+using RiseUp.Facade.ConfidentialDocuments;
 using RiseUp.Facade.Identity;
 using RiseUp.Facade.Investments;
 using RiseUp.Facade.Investors;
@@ -210,6 +211,22 @@ public class SqlServerCommerceTests
             var cancelled = await Run<IMeetingFacade, Result>(f => f.CancelAsync(recipient, meeting.Value, chatId, default));
             Assert.True(cancelled.IsSuccess, cancelled.Error.Message);
             Assert.Equal(MeetingStatus.Cancelled, await db.Meetings.Select(m => m.Status).SingleAsync());
+
+            // Separate contexts compete for the last deck slot and retry the same grant.
+            Task<Result<int>> AddDeck() => Run<IDocumentFacade, Result<int>>(f => f.RegisterUploadAsync(
+                actor, new string('a', 196) + ".pdf", DocumentKind.PitchDeck, 100, Guid.NewGuid().ToString("N")));
+            var uploads = await Task.WhenAll(AddDeck(), AddDeck());
+            var documentId = Assert.Single(uploads, result => result.IsSuccess).Value;
+            Assert.Equal(ErrorCodes.Conflict, Assert.Single(uploads, result => result.IsFailure).Error.Code);
+            var deck = await db.PrivateDocuments.SingleAsync();
+            deck.ScanStatus = ScanStatus.Clean;
+            await db.SaveChangesAsync();
+            Task<Result> ShareDeck() => Run<IDocumentFacade, Result>(f => f.GrantAsync(actor, documentId, investor.Id));
+            Assert.All(await Task.WhenAll(ShareDeck(), ShareDeck()), r => Assert.True(r.IsSuccess, r.Error.Message));
+            Assert.Equal(1, await db.DocumentAccessGrants.CountAsync());
+            Assert.Equal(1, await db.Notifications.CountAsync(n => n.Link == $"/library#document-{documentId}"));
+            Assert.True((await Run<IDocumentFacade, Result>(f => f.RevokeAsync(actor, documentId, investor.Id))).IsSuccess);
+            Assert.Empty(await Run<IDocumentFacade, IReadOnlyList<DocumentDto>>(f => f.ListSharedWithMeAsync(recipient)));
 
             var investment = await Run<IInvestmentFacade, Result>(f => f.ProposeAsync(recipient, startup.Id, investor.Id, 0,
                 1200000.75m, DateOnly.FromDateTime(DateTime.UtcNow), null, default));
