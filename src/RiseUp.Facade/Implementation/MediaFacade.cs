@@ -21,7 +21,7 @@ public sealed class MediaFacade(IMediaRepository media, IFileStorage storage, IM
     {
         var asset = await media.GetByIdAsync(mediaId, ct);
         if (asset is null || asset.DeletedAtUtc is not null) return Guard.NotFound("File");
-        var ownerView = actor.IsFounder && asset.OwnerStartupId is int sid && actor.StartupId == sid;
+        var ownerView = await OwnsStartupAsync(actor, asset, ct);
         if (actor.IsInvestor && actor.AccountId is int account && asset.OwnerAccountId == account &&
             asset.Kind is MediaKind.PostImage or MediaKind.PostVideo or MediaKind.VideoPoster)
             ownerView = true;
@@ -40,7 +40,7 @@ public sealed class MediaFacade(IMediaRepository media, IFileStorage storage, IM
     {
         var asset = await media.GetByIdAsync(mediaId, ct);
         if (asset is not { Kind: MediaKind.PitchDeck, ScanStatus: ScanStatus.Clean, DeletedAtUtc: null, ContentType: "application/pdf" }) return Guard.NotFound("Deck");
-        var owner = actor.IsFounder && actor.StartupId == asset.OwnerStartupId;
+        var owner = await OwnsStartupAsync(actor, asset, ct);
         if (!await CanViewAsync(actor, asset, owner, _ => { }, ct)) return Guard.NotFound("Deck");
         await using var source = await storage.OpenAsync(asset.StorageKey, ct);
         if (source is null) return Guard.NotFound("Deck");
@@ -76,18 +76,18 @@ public sealed class MediaFacade(IMediaRepository media, IFileStorage storage, IM
                 if (asset.ScanStatus != ScanStatus.Clean) return false;
                 var request = await pitches.FindInfoAttachmentRequestAsync(asset.Id, ct);
                 setDownload(true);
-                return request is { Type: RequestType.Pitch } && (owner && actor.StartupId == request.StartupId
-                    || actor.IsInvestor && actor.InvestorId == request.InvestorId);
+                if (request is not { Type: RequestType.Pitch } || asset.OwnerStartupId != request.StartupId) return false;
+                return owner || (request.AllowsPitchMediaAt(clock.UtcNow) && actor.InvestorId == request.InvestorId &&
+                    await IsCurrentInvestorAsync(actor, ct) && await startups.GetByIdAsync(request.StartupId, ct) is { IsDeleted: false, IsSuspended: false });
             }
             case MediaKind.PitchDocument:
             {
                 if (owner) { setDownload(true); return true; }
                 var doc = await pitches.FindDocumentByMediaAsync(asset.Id, ct);
-                if (doc is null || asset.OwnerStartupId is not int s || !await IsRecipientAsync(actor, s, ct)) return false;
-                var attached = (await pitches.ListPitchesForPairAsync(s, actor.InvestorId!.Value, ct))
-                    .Where(r => r.Status is RequestStatus.Pending or RequestStatus.Accepted).Any(r => r.AttachedDocuments.Contains(doc.Id));
+                if (doc is null || asset.OwnerStartupId is not int s ||
+                    await startups.GetByIdAsync(s, ct) is not { IsDeleted: false, IsSuspended: false }) return false;
                 setDownload(doc.AllowDownload);
-                return attached;
+                return await IsRecipientAsync(actor, s, ct, doc.Id);
             }
         }
         if (asset.Kind == MediaKind.VideoPoster && await postsByMedia.FindPostByMediaAsync(asset.Id, ct) is { } post) return owner || (post.IsLive && await IsVisiblePublisherAsync(post, ct));
@@ -110,13 +110,20 @@ public sealed class MediaFacade(IMediaRepository media, IFileStorage storage, IM
         post.InvestorId is int iid ? (await investors.GetByIdAsync(iid, ct))?.IsActiveVerifiedAt(clock.UtcNow) == true :
         post.StartupId is int sid && await startups.GetByIdAsync(sid, ct) is { IsSuspended: false, IsDeleted: false, PublicationStatus: PublicationStatus.Published };
 
-    /// <summary>An investor with a pending or accepted pitch from this startup.</summary>
-    private async Task<bool> IsRecipientAsync(Actor actor, int startupId, CancellationToken ct)
+    private async Task<bool> OwnsStartupAsync(Actor actor, MediaAsset asset, CancellationToken ct) =>
+        actor.IsFounder && asset.OwnerStartupId is int id && actor.StartupId == id &&
+        await startups.GetByIdAsync(id, ct) is { IsDeleted: false } startup && startup.OwnerAccountId == actor.AccountId;
+
+    private async Task<bool> IsCurrentInvestorAsync(Actor actor, CancellationToken ct) =>
+        actor.IsInvestor && await investors.GetByIdAsync(actor.InvestorId!.Value, ct) is { IsDeleted: false, IsSuspended: false } investor &&
+        investor.AccountId == actor.AccountId;
+
+    private async Task<bool> IsRecipientAsync(Actor actor, int startupId, CancellationToken ct, int? documentId = null)
     {
-        if (!actor.IsInvestor) return false;
-        var me = await investors.GetByIdAsync(actor.InvestorId!.Value, ct);
-        if (me is null || me.IsDeleted || me.IsSuspended) return false;
-        return (await pitches.ListPitchesForPairAsync(startupId, me.Id, ct)).Any(r => r.Status is RequestStatus.Pending or RequestStatus.Accepted);
+        if (!await IsCurrentInvestorAsync(actor, ct)) return false;
+        var requests = await pitches.ListPitchesForPairAsync(startupId, actor.InvestorId!.Value, ct);
+        return requests.Any(r => r.AllowsPitchMediaAt(clock.UtcNow) &&
+            (documentId is null || r.AttachedDocuments.Contains(documentId.Value)));
     }
 
     public async Task<int> ProcessScanQueueAsync(CancellationToken ct = default)

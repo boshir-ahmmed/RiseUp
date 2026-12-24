@@ -391,6 +391,10 @@ public class V3V4FeatureTests
         Assert.Equal("forecast.pdf", download.Value!.FileName);
         await download.Value.Content.DisposeAsync();
         h.Clock.Advance(TimeSpan.FromDays(15));
+        Assert.Equal(ErrorCodes.NotFound, (await h.Run<IMediaFacade, Result<MediaStream>>(x => x.OpenAsync(investor, mediaId, true))).Error.Code);
+        var expired = (await h.Run<IPitchRoomFacade, Result<PitchRoomDto>>(x => x.GetAsync(investor, pitch))).Value!;
+        Assert.Null(expired.Package);
+        Assert.Null(expired.InfoItems[1].FileUrl);
         Assert.Equal(ErrorCodes.NotPending, (await Reply(founder, items[2].Id, "Late reply")).Error.Code);
     }
 
@@ -479,6 +483,35 @@ public class V3V4FeatureTests
         Assert.Equal("ok", await Open(sadia, viewOnly.MediaId));
         Assert.Equal(ErrorCodes.ForbiddenDocument, await Open(sadia, viewOnly.MediaId, download: true));
         Assert.Equal(ErrorCodes.NotFound, await Open(imran, viewOnly.MediaId));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PrivatePitchFilesAtDeadlineRequireAcceptanceEvenBeforeExpiryJob(bool? accept)
+    {
+        await using var h = await TestHost.CreateAsync();
+        var founder = await h.SignIn("hello@takaledger.example");
+        var investor = await h.Investor();
+        var request = await h.Db(db => db.ConnectionRequests.SingleAsync(r => r.IdempotencyKey == "seed:r4"));
+        var package = await h.Db(db => db.PitchPackages.Include(p => p.Documents).SingleAsync(p => p.StartupId == founder.StartupId));
+        if (accept is bool decision)
+            Assert.True((await h.Run<IConnectionRequestFacade, Result>(f => f.RespondAsync(investor, request.Id, decision, "Reviewed the business plan."))).IsSuccess);
+        h.Clock.UtcNow = request.ExpiresAtUtc;
+
+        async Task<bool> Read(Actor actor, int id)
+        {
+            var result = await h.Run<IMediaFacade, Result<MediaStream>>(f => f.OpenAsync(actor, id, false));
+            if (result.IsSuccess) await result.Value!.Content.DisposeAsync();
+            return result.IsSuccess;
+        }
+        foreach (var id in new[] { package.PitchVideoId!.Value, package.Documents.Single(d => !d.AllowDownload).MediaId })
+        {
+            Assert.Equal(accept == true, await Read(investor, id));
+            Assert.True(await Read(founder, id));
+        }
+        Assert.True(await Read(Actor.Anonymous, package.TeaserVideoId!.Value));
     }
 
     [Fact]

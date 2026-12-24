@@ -25,8 +25,12 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
     {
         var r = await requests.GetByIdAsync(requestId, ct);
         if (r is null || r.Type != RequestType.Pitch) return (null, Role.None);
-        if (actor.IsInvestor && actor.InvestorId == r.InvestorId) return (r, Role.Investor);
-        if (actor.IsFounder && actor.StartupId == r.StartupId) return (r, Role.Founder);
+        if (actor.IsInvestor && actor.InvestorId == r.InvestorId &&
+            await investors.GetByIdAsync(r.InvestorId, ct) is { IsDeleted: false, IsSuspended: false } investor &&
+            investor.AccountId == actor.AccountId) return (r, Role.Investor);
+        if (actor.IsFounder && actor.StartupId == r.StartupId &&
+            await startups.GetByIdAsync(r.StartupId, ct) is { IsDeleted: false } startup &&
+            startup.OwnerAccountId == actor.AccountId) return (r, Role.Founder);
         return (r, Role.None);
     }
 
@@ -52,15 +56,17 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
         var startupId = r?.StartupId ?? actor.StartupId!.Value;
         var s = await startups.GetByIdAsync(startupId, ct);
         if (s is null || s.IsDeleted) return Guard.NotFound("Startup");
-        var package = await pitches.GetPackageAsync(startupId, ct);
-        if (package is null && requestId == 0) package = new PitchPackage { StartupId = startupId };
+        if (role == Role.Founder && s.OwnerAccountId != actor.AccountId) return Guard.Forbidden();
         var now = clock.UtcNow;
+        var canViewFiles = role == Role.Founder || (!s.IsSuspended && r?.AllowsPitchMediaAt(now) == true);
+        var package = canViewFiles ? await pitches.GetPackageAsync(startupId, ct) : null;
+        if (package is null && requestId == 0) package = new PitchPackage { StartupId = startupId };
         PitchEngagement? engagement = null;
         if (r is not null)
         {
             if (r.Status == RequestStatus.Pending && now >= r.ExpiresAtUtc) { r.Status = RequestStatus.Expired; r.DecidedAtUtc = r.ExpiresAtUtc; }
             engagement = await pitches.GetEngagementAsync(r.Id, ct);
-            if (role == Role.Investor && engagement?.OpenedAtUtc is null)
+            if (role == Role.Investor && canViewFiles && engagement?.OpenedAtUtc is null)
             {
                 if (engagement is null) { engagement = new PitchEngagement { RequestId = r.Id }; await pitches.AddEngagementAsync(engagement, ct); }
                 engagement.OpenedAtUtc = now;
@@ -81,7 +87,7 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
         var questions = r is null ? [] : (await pitches.ListQuestionsAsync(r.Id, ct)).Select(q => new RoomQuestionDto(q.Id, q.AskerName, q.Text, q.CreatedAtUtc, q.Answer, q.AnsweredAtUtc)).ToList();
         var infoItems = r is null ? [] : (await pitches.ListInfoItemsAsync(r.Id, ct)).Select(item =>
         {
-            var file = item.ReplyMedia is { ScanStatus: ScanStatus.Clean, DeletedAtUtc: null } ? item.ReplyMedia : null;
+            var file = canViewFiles && item.ReplyMedia is { ScanStatus: ScanStatus.Clean, DeletedAtUtc: null } ? item.ReplyMedia : null;
             return new PitchInfoItemDto(item.Id, item.CreatedAtUtc, item.Prompt, item.ReplyText, item.AnsweredAtUtc, file?.FileName,
                 file is null ? null : UrlRewrite.Media(file.Id) + "?download=true");
         }).ToList();
@@ -101,7 +107,7 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
     {
         var (r, role) = await LoadAsync(actor, requestId, ct);
         if (r is null || role != Role.Investor) return Result.Success();   // founders/previews are never tracked
-        if (r.Status is not (RequestStatus.Pending or RequestStatus.Accepted)) return Result.Success();
+        if (!r.AllowsPitchMediaAt(clock.UtcNow)) return Result.Success();
         var e = await pitches.GetEngagementAsync(r.Id, ct);
         if (e is null) { e = new PitchEngagement { RequestId = r.Id, OpenedAtUtc = clock.UtcNow }; await pitches.AddEngagementAsync(e, ct); }
         switch (input.Kind)
