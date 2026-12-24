@@ -128,6 +128,17 @@ public class FunctionalFlowTests(RiseUpFactory factory) : IClassFixture<RiseUpFa
         }
     }
 
+    [Fact]
+    public async Task StartupLocationFilterMatchesCityAndOffersClear()
+    {
+        using var client = factory.CreateClient();
+        var html = await client.GetStringAsync("/startups?Text=Nodi&Location=Dhak");
+        Assert.Contains("name=\"Location\" value=\"Dhak\"", html);
+        Assert.Contains(">Nodi Freight</a>", html);
+        Assert.Contains("href=\"/startups\">Clear", html);
+        Assert.Contains("No startups match", await client.GetStringAsync("/startups?Location=%25"));
+    }
+
     [Theory]
     [InlineData("farhan@nodifreight.example", "/pitches?tab=send", "/shortlist")]
     [InlineData("sadia@padmavc.example", "/settings#investment-preferences", "/wallet")]

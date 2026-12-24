@@ -42,7 +42,12 @@ public sealed class StartupRepository(RiseUpDbContext db, RiseUp.Framework.Time.
         }
         if (!string.IsNullOrWhiteSpace(q.Industry)) query = query.Where(s => s.Industry == q.Industry);
         if (q.Stage is not null) query = query.Where(s => s.Stage == q.Stage);
-        if (!string.IsNullOrWhiteSpace(q.Location)) query = query.Where(s => s.Location == q.Location);
+        var location = DirectorySearchPattern.Literal(q.Location ?? "");
+        if (location.Length > 0)
+        {
+            var containsLocation = $"%{location}%";
+            query = query.Where(s => EF.Functions.Like(s.Location, containsLocation, "~"));
+        }
         var total = await query.CountAsync(ct);
         query = q.Sort switch
         {

@@ -2,6 +2,7 @@
 @model WalletViewModel
 @{
     ViewData["Title"] = "Wallet";
+    var canBuy = Model.Mode != PaymentMode.Disabled && Model.Packages.Count > 0;
     var returnedOrder = Model.Orders.FirstOrDefault(o => o.OrderNumber == Context.Request.Query["order"].ToString());
     string OrderMessage(OrderDto o) => o.Status switch
     {
@@ -15,7 +16,9 @@
 }
 <partial name="_PageHeader" model='("Wallet", (string?)"Pitches use welcome credits first. Promotions use purchased credits only.")' />
 <nav class="task-links" aria-label="Credit activity">
+    @if (canBuy) { <a class="desktop-only" href="#buy">Buy credits</a> }
     <a href="#orders">Payment orders</a>
+    <a class="desktop-only" href="#history">Credit history</a>
     <a href="/pitches?tab=send">Send a pitch</a>
     <a href="/my-posts#campaigns">Post promotions</a>
     <a href="/my-posts?tab=reels#campaigns">Reel promotions</a>
@@ -25,10 +28,10 @@
     <div class="card kpi"><div class="l">Purchased credits</div><div class="v">@Model.Wallet.PurchasedBalance</div><div class="tiny muted">Pitches &amp; promotions · never expire</div></div>
     <div class="card kpi"><div class="l">Payment provider</div><strong>@(Model.Mode switch { PaymentMode.Live => "SSLCOMMERZ", PaymentMode.HostedTest => "SSLCOMMERZ test store", PaymentMode.Simulator => "Development simulator", _ => "Purchases closed" })</strong></div>
 </div>
-@if (Model.Mode != PaymentMode.Disabled && Model.Packages.Count > 0)
+@if (canBuy)
 {
-    <form class="card card-b stack mt24" method="post" action="/wallet/buy" asp-antiforgery="true">
-        <h3>Buy RiseUp Credits</h3>
+    <form id="buy" class="card card-b stack mt24" method="post" action="/wallet/buy" asp-antiforgery="true">
+        <h3 class="sr">Buy RiseUp Credits</h3>
         <fieldset class="package-picker"><legend>Choose a credit package</legend>
             <div class="package-options">@foreach (var p in Model.Packages)
             {
@@ -64,6 +67,6 @@
     @if (Model.Orders.Count == 0) { <div class="empty">No orders</div> }
     else { <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Order</th><th>Package</th><th>Status</th><th>Provider ref</th></tr></thead><tbody>@foreach (var o in Model.Orders) {<tr><td><a href="@Url.Action("Wallet", "Workspace", new { order = o.OrderNumber })#orders">@o.OrderNumber</a><div class="tiny muted">@Ui.Dhaka(o.CreatedAtUtc)</div></td><td>@o.Tokens credits · @Ui.Bdt(o.PriceBdt)</td><td><span class="badge @Ui.StatusClass(o.Status.ToString())">@o.Status</span></td><td class="small">@(o.ProviderTransactionId ?? "—")</td></tr>}</tbody></table></div> }
 </div>
-<div class="card mt24"><div class="card-h"><h3>Credit history</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>When</th><th>Entry</th><th>Bucket</th><th style="text-align:right">Amount</th></tr></thead><tbody>
+<div class="card mt24" id="history"><div class="card-h"><h3>Credit history</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>When</th><th>Entry</th><th>Bucket</th><th style="text-align:right">Amount</th></tr></thead><tbody>
     @foreach (var l in Model.Wallet.Ledger) {<tr><td class="small">@Ui.Dhaka(l.AtUtc)</td><td class="small">@l.Description<div class="tiny muted"><code>@l.Reference</code></div></td><td><span class="badge b-gray">@l.Bucket</span></td><td style="text-align:right;font-weight:650;color:@(l.Amount < 0 ? "var(--danger)" : "var(--teal-d)")">@(l.Amount > 0 ? "+" : "")@l.Amount</td></tr>}
 </tbody></table></div></div>

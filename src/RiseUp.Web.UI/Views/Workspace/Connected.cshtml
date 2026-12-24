@@ -9,8 +9,9 @@
         || (c.Location?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)).ToArray();
     ViewData["Title"] = title;
 }
-<partial name="_WorkspaceTabs" model='"/discover/connected"' />
-<partial name="_PageHeader" model='(title, (string?)null)' />
+<partial name="_DirectoryTabs" model='"/discover/connected"' />
+<div class="compact-workspace-tabs"><partial name="_WorkspaceTabs" model='"/discover/connected"' /></div>
+<partial name="_PageHeader" model='(title, (string?)"Open a conversation, plan a meeting or review an investment record.")' />
 @if (Model.Count == 0)
 {
     <div class="card empty">

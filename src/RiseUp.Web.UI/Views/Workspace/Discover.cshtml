@@ -3,13 +3,15 @@
     var investor = CurrentActor.From(User).IsInvestor;
     var directory = investor ? "/startups" : "/investors";
     var localProfiles = Model.AllMatches.Select(m => new { m.Id, m.Name, detail = m.Subtitle, photo = m.PhotoUrl ?? (investor ? Ui.DefaultStartupLogo : Ui.DefaultAvatar), kind = investor ? "startups" : "investors", href = $"{directory}/{m.Id}", m.Reasons });
-    ViewData["Title"] = investor ? "Discover startups" : "Discover investors";
+    ViewData["Title"] = investor ? "Recommended startups" : "Recommended investors";
 }
-<partial name="_WorkspaceTabs" model='"/discover"' />
+<partial name="_DirectoryTabs" model='"/discover"' />
+<div class="compact-workspace-tabs"><partial name="_WorkspaceTabs" model='"/discover"' /></div>
 <header class="page-h"><div><h1>@ViewData["Title"]</h1><p>Explore verified profiles matched to your @(investor ? "investment preferences" : "startup").</p></div>
-    <a class="btn btn-outline" href="@directory">Browse directory</a></header>
-<form method="get" action="/discover" class="match-filter card card-b">
-    <div class="field profile-lookup" data-profiles="matches" data-matches="@System.Text.Json.JsonSerializer.Serialize(localProfiles, System.Text.Json.JsonSerializerOptions.Web)"><label for="match-query">Find within your matches</label><input id="match-query" class="input" type="search" name="q" value="@Model.Query" placeholder="Name, industry or location" /></div>
+    <a class="compact-workspace-tabs btn btn-outline" href="@directory">Browse directory</a>
+    <a class="desktop-only btn btn-outline" href="@(investor ? "/settings#investment-preferences" : "/settings#startup-editor")">@(investor ? "Edit preferences" : "Edit startup profile")</a></header>
+<form method="get" action="/discover" role="search" class="match-filter card card-b">
+    <div class="field profile-lookup" data-profiles="matches" data-matches="@System.Text.Json.JsonSerializer.Serialize(localProfiles, System.Text.Json.JsonSerializerOptions.Web)"><label for="match-query">Find within your matches</label><input id="match-query" class="input" type="search" name="q" value="@Model.Query" maxlength="100" placeholder="Name, industry or match reason" /></div>
     <button class="btn btn-dark">Search</button>@if (Model.Query.Length > 0) { <a href="/discover">Clear</a> }
 </form>
 <div class="row between mt16"><h2>@Model.Matches.Count @(Model.Matches.Count == 1 ? "match" : "matches")</h2>
