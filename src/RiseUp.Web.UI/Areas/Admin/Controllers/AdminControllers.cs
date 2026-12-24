@@ -123,8 +123,8 @@ public sealed class FinanceController(IPaymentFacade payments, IWalletFacade wal
         Back(await payments.ReconcileAsync(Actor, orderNumber, providerTransactionId, reason ?? "", ct), nameof(Index));
 
     [HttpPost("/admin/finance/adjust")]
-    public async Task<IActionResult> Adjust(int startupId, TokenBucket bucket, int amount, string reason, CancellationToken ct) =>
-        Back(await wallets.AdjustAsync(Actor, startupId, bucket, amount, reason ?? "", ct), nameof(Index));
+    public async Task<IActionResult> Adjust(int startupId, TokenBucket bucket, int amount, string reason, Guid adjustmentId, CancellationToken ct) =>
+        Back(await wallets.AdjustAsync(Actor, startupId, bucket, amount, reason ?? "", adjustmentId, ct), nameof(Index));
 }
 
 [Area("Admin"), Authorize(Policy = Policies.SuperAdmin)]

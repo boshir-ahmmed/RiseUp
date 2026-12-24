@@ -18,6 +18,10 @@
         <div style="padding:16px 20px;border-bottom:1px solid #EEF2F6">
             <div class="row between"><div><strong>@r.Kind</strong> <span class="tiny muted">#@r.Id · @r.Target · @Ui.Ago(r.AtUtc)</span></div><span class="badge @Ui.StatusClass(r.Status.ToString())">@r.Status</span></div>
             <p class="small mt8 mb0"><partial name="_ReadMore" model="(r.Reason, 120)" /></p>
+            @if (r.Status != ReportStatus.Open && !string.IsNullOrWhiteSpace(r.Resolution))
+            {
+                <p class="small mt8 mb0"><strong>Resolution</strong> <partial name="_ReadMore" model="(r.Resolution, 120)" /></p>
+            }
             @if (TempData[$"inspected:{r.Id}"] is string inspected) { <div class="notice n-info small mt8">“@inspected”</div> }
             @if (r.Status == ReportStatus.Open)
             {

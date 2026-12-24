@@ -1,0 +1,288 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using RiseUp.DataAccess;
+using RiseUp.DataAccess.Seed;
+
+namespace RiseUp.Web.SmokeTests;
+
+/// <summary>Each journey gets a fresh demo database. All business changes go through MVC forms.</summary>
+public sealed class CrossRoleJourneyTests : IAsyncDisposable
+{
+    private readonly RiseUpFactory factory = new();
+    private const string Founder = "farhan@nodifreight.example";
+    private const string Investor = "sadia@padmavc.example";
+
+    public ValueTask DisposeAsync() => factory.DisposeAsync();
+
+    private HttpClient Browser() => factory.CreateClient(new()
+    {
+        BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false
+    });
+
+    private async Task<HttpClient> Login(string email, string password = DemoDataSeeder.DemoPassword)
+    {
+        var browser = Browser();
+        var next = await Submit(browser, await browser.GetStringAsync("/login"), "/login",
+            new() { ["Identifier"] = email, ["Password"] = password });
+        if (next.StartsWith("/account/mfa", StringComparison.Ordinal))
+        {
+            // The development adapter accepts six digits for seeded administrators only.
+            await Submit(browser, await browser.GetStringAsync(next), "/account/mfa", new() { ["Code"] = "123456" });
+        }
+        return browser;
+    }
+
+    private static string Capture(string html, string pattern)
+    {
+        var match = Regex.Match(html, pattern);
+        Assert.True(match.Success, $"Expected a rendered control matching {pattern}.");
+        return match.Groups[1].Value;
+    }
+
+    private static string Hidden(string html, string name) =>
+        Capture(html, $@"name=""{name}""[^>]*value=""([^""]+)""");
+
+    private static async Task<string> Submit(HttpClient browser, string html, string action, Dictionary<string, string> fields)
+    {
+        Assert.Contains($"action=\"{action}\"", html);
+        fields["__RequestVerificationToken"] = Hidden(html, "__RequestVerificationToken");
+        using var response = await browser.PostAsync(action, new FormUrlEncodedContent(fields));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        return response.Headers.Location!.ToString();
+    }
+
+    private async Task<int> Balance()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        return await db.Wallets.Where(w => w.StartupId == 1).Select(w => w.WelcomeBalance + w.PurchasedBalance).SingleAsync();
+    }
+
+    [Fact]
+    public async Task PitchRetryChargesOnceAndInvestorCanReviewEachReplyBeforeConnecting()
+    {
+        using var founder = await Login(Founder);
+        using var investor = await Login("imran@angel.example");
+        var balance = await Balance();
+        var form = await founder.GetStringAsync("/pitches?tab=send&to=2");
+        const string note = "We are expanding freight routes and seeking a seed partner for our next depot.";
+        var key = Hidden(form, "idempotencyKey");
+        var pitch = new Dictionary<string, string>
+        {
+            ["investorId"] = "2", ["text"] = note, ["idempotencyKey"] = key, ["documentsChosen"] = "true"
+        };
+        Assert.Equal("/pitches?tab=sent", await Submit(founder, form, "/pitches/send", pitch));
+        using var retry = await founder.PostAsync("/pitches/send", new FormUrlEncodedContent(pitch));
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Contains("already delivered", await retry.Content.ReadAsStringAsync());
+        Assert.Equal(balance - 1, await Balance());
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        Assert.Equal(-1, (await db.TokenLedger.SingleAsync(t => t.IdempotencyKey == $"pitch:1:{key}")).Amount);
+        var request = await db.ConnectionRequests.AsNoTracking().SingleAsync(r => r.Message == note);
+        var room = $"/pitch-room/{request.Id}";
+        var inbox = await investor.GetStringAsync("/requests?show=pending");
+        Assert.Contains(note, inbox);
+        Assert.Contains($"href=\"{room}\"", inbox);
+
+        await Submit(investor, await investor.GetStringAsync(room), room + "/more-info",
+            new() { ["text"] = "Monthly deliveries?\r\nActive depots?" });
+        Assert.Contains(room + "#information", await founder.GetStringAsync("/requests?show=pending"));
+        foreach (var (question, answer) in new[] { ("Monthly deliveries?", "850 deliveries"), ("Active depots?", "Six depots") })
+        {
+            var page = await founder.GetStringAsync(room);
+            var item = Assert.Single(page.Split("</article>"), a => a.Contains(question));
+            var reply = Capture(item, $@"action=""({room}/information/\d+/reply)""");
+            await Submit(founder, page, reply, new() { ["text"] = answer });
+            Assert.Contains(answer, await investor.GetStringAsync(room));
+        }
+        Assert.DoesNotContain(room, await founder.GetStringAsync("/requests?show=pending"));
+        var review = await investor.GetStringAsync(room);
+        Assert.Contains("2 of 2 answered", review);
+        var chat = await Submit(investor, review, room + "/respond", new() { ["accept"] = "true" });
+        Assert.Matches(@"^/conversations/\d+$", chat);
+        await Submit(investor, await investor.GetStringAsync(chat), chat + "/messages", new() { ["body"] = "Let us visit the depot." });
+        Assert.Contains("Let us visit the depot.", await founder.GetStringAsync(chat));
+        Assert.Equal(balance - 1, await Balance());
+    }
+
+    [Fact]
+    public async Task InvitationRetryUsesOneSlotAndFounderAcceptanceOpensTheSameConnectionForBoth()
+    {
+        using var founder = await Login(Founder);
+        using var investor = await Login("tanvir@deltagp.example");
+        var balance = await Balance();
+        const string note = "Could we discuss your route growth?";
+        var profile = await investor.GetStringAsync("/startups/1");
+        var invitation = new Dictionary<string, string> { ["idempotencyKey"] = Hidden(profile, "idempotencyKey"), ["note"] = note };
+        Assert.Contains("10 of 10", await investor.GetStringAsync("/requests"));
+        await Submit(investor, profile, "/startups/1/invite", invitation);
+        await Submit(investor, profile, "/startups/1/invite", invitation);
+        Assert.Contains("9 of 10", await investor.GetStringAsync("/requests"));
+        var inbox = await founder.GetStringAsync("/requests?show=pending");
+        var row = Assert.Single(inbox.Split("</article>"), a => a.Contains(note));
+        var accept = Capture(row, @"action=""(/requests/\d+/respond)""");
+        var chat = await Submit(founder, row, accept, new() { ["accept"] = "true" });
+        Assert.Matches(@"^/conversations/\d+$", chat);
+        Assert.Contains("/investments/1/5", await investor.GetStringAsync("/startups/1"));
+        Assert.Contains(chat, await founder.GetStringAsync("/investors/5"));
+        Assert.DoesNotContain(note, await founder.GetStringAsync("/requests?show=pending"));
+        await Submit(founder, await founder.GetStringAsync(chat), chat + "/messages", new() { ["body"] = "Our route volumes doubled." });
+        Assert.Contains("Our route volumes doubled.", await investor.GetStringAsync(chat));
+        Assert.Equal(balance, await Balance());
+    }
+
+    [Fact]
+    public async Task InvestmentRequiresSeparateMutualConsentForListingAndAmountOnBothProfiles()
+    {
+        using var founder = await Login(Founder);
+        using var investor = await Login(Investor);
+        using var guest = Browser();
+        const string room = "/investments/1/1";
+        async Task CheckProfiles(bool listed, bool amountVisible)
+        {
+            foreach (var path in new[] { "/startups/1", "/investors/1" })
+            {
+                var profile = WebUtility.HtmlDecode(await guest.GetStringAsync(path));
+                var section = Capture(profile, @"id=""confirmed-investments"">([\s\S]*?)</section>");
+                Assert.Equal(listed, section.Contains("Confirmed by both parties"));
+                Assert.Equal(amountVisible, section.Contains("৳12,34,567.89"));
+            }
+        }
+
+        var form = await investor.GetStringAsync(room);
+        await Submit(investor, form, room + "/propose", new()
+        {
+            ["previousId"] = Hidden(form, "previousId"), ["amount"] = "1234567.89", ["asOf"] = Hidden(form, "asOf")
+        });
+        Assert.Contains("Awaiting confirmation", await investor.GetStringAsync(room));
+        var review = await founder.GetStringAsync(room);
+        var revision = Capture(review, $@"action=""({room}/\d+)/decide""");
+        await Submit(founder, review, revision + "/decide", new() { ["publish"] = "true" });
+        Assert.Contains("Confirmed investment", await investor.GetStringAsync(room));
+        await CheckProfiles(false, false);
+        async Task Consent(HttpClient party, bool list, bool amount)
+        {
+            var fields = new Dictionary<string, string>();
+            if (list) fields["publish"] = "true";
+            if (amount) fields["showAmount"] = "true";
+            await Submit(party, await party.GetStringAsync(room), revision + "/publication", fields);
+        }
+
+        await Consent(investor, true, true);
+        await CheckProfiles(false, false);
+        await Consent(founder, true, false);
+        await CheckProfiles(true, false);
+        await Consent(founder, true, true);
+        await CheckProfiles(true, true);
+        await Consent(investor, false, false);
+        await CheckProfiles(false, false);
+    }
+
+    [Fact]
+    public async Task OwnerCanAssignExistingAndFutureChatsThenDeactivateAndRestoreAMember()
+    {
+        using var founder = await Login(Founder);
+        using var investor = await Login(Investor);
+        var form = await founder.GetStringAsync("/team");
+        const string email = "route.lead@nodifreight.example";
+        const string password = "Dispatch#2026";
+        var group = Hidden(form, "GroupIds");
+        var chat = "/conversations/" + group;
+        var member = new Dictionary<string, string>
+        {
+            ["FullName"] = "Route Lead", ["Designation"] = "Logistics Lead", ["Username"] = "route.lead",
+            ["Email"] = email, ["Password"] = password, ["GroupMode"] = "Selected", ["GroupIds"] = group
+        };
+        await Submit(founder, form, "/team", member);
+        var members = await founder.GetStringAsync("/team");
+        var row = Assert.Single(members.Split("</article>"), a => a.Contains(email));
+        var id = Capture(row, @"action=""/team/(\d+)/deactivate""");
+        using var team = await Login(email, password);
+        const string message = "I can coordinate the depot visit.";
+        await Submit(team, await team.GetStringAsync(chat), chat + "/messages", new() { ["body"] = message });
+        Assert.Contains(message, await investor.GetStringAsync(chat));
+
+        member["Password"] = "";
+        member["GroupMode"] = "AllExcept";
+        await Submit(founder, await founder.GetStringAsync("/team?edit=" + id), $"/team/{id}/edit", member);
+        Assert.DoesNotContain($"href=\"{chat}\"", await team.GetStringAsync("/conversations"));
+
+        // Accept the seeded invitation after the owner selected All except the original chat.
+        var requests = await founder.GetStringAsync("/requests?show=pending");
+        var accept = Capture(requests, @"action=""(/requests/\d+/respond)""");
+        var future = await Submit(founder, requests, accept, new() { ["accept"] = "true" });
+        Assert.Matches(@"^/conversations/\d+$", future);
+        Assert.NotEqual(chat, future);
+        Assert.Contains($"href=\"{future}\"", await team.GetStringAsync("/conversations"));
+        await Submit(founder, await founder.GetStringAsync("/team"), $"/team/{id}/deactivate", new());
+        using var stale = await team.GetAsync(future);
+        Assert.Equal(HttpStatusCode.Redirect, stale.StatusCode);
+        Assert.Contains("/login", stale.Headers.Location!.ToString());
+        await Submit(founder, await founder.GetStringAsync("/team"), $"/team/{id}/reactivate", new() { ["restore"] = "true" });
+        using var restored = await Login("route.lead", password);
+        var chats = await restored.GetStringAsync("/conversations");
+        Assert.Contains($"href=\"{future}\"", chats);
+        Assert.DoesNotContain($"href=\"{chat}\"", chats);
+    }
+
+    [Fact]
+    public async Task ReportMovesFromInvestorToModeratorHistoryAndSuperAdminAudit()
+    {
+        using var investor = await Login(Investor);
+        var profile = await investor.GetStringAsync("/startups/1");
+        var report = Assert.Single(profile.Split("</form>"), f => f.Contains("action=\"/reports\""));
+        await Submit(investor, report, "/reports", new()
+        {
+            ["kind"] = Hidden(report, "kind"), ["target"] = Hidden(report, "target"), ["reason"] = Hidden(report, "reason")
+        });
+        using var moderator = await Login("moderator@riseup.example");
+        var queue = await moderator.GetStringAsync("/admin/reports");
+        Assert.Contains("startup:1", queue);
+        Assert.Contains("Reported from profile page", queue);
+        var id = Capture(queue, @"action=""/admin/reports/(\d+)/resolve""");
+        const string resolution = "Reviewed the startup profile and found no issue.";
+        await Submit(moderator, queue, $"/admin/reports/{id}/resolve", new() { ["actioned"] = "false", ["note"] = resolution });
+        Assert.DoesNotContain($"/admin/reports/{id}/resolve", await moderator.GetStringAsync("/admin/reports"));
+        using var admin = await Login("super@riseup.example");
+        var audit = await admin.GetStringAsync("/admin/audit");
+        Assert.Contains($"report:{id}", audit);
+        Assert.Contains(resolution, audit);
+        var history = await moderator.GetStringAsync("/admin/reports?history=true");
+        Assert.Contains($"#{id}", history);
+        Assert.Contains("Dismissed", history);
+        Assert.Contains(resolution, history);
+    }
+
+    [Fact]
+    public async Task RetryingTheSameFinanceFormPostsOneAdjustmentAndOneAuditEntry()
+    {
+        using var finance = await Login("finance@riseup.example");
+        using var founder = await Login(Founder);
+        using var admin = await Login("super@riseup.example");
+        var before = await Balance();
+        const string reason = "Credit correction for the April delivery.";
+        var form = await finance.GetStringAsync("/admin/finance");
+        var fields = new Dictionary<string, string>
+        {
+            ["startupId"] = "1", ["bucket"] = "Purchased", ["amount"] = "3", ["reason"] = reason,
+            ["adjustmentId"] = Hidden(form, "adjustmentId")
+        };
+        const string action = "/admin/finance/adjust";
+        await Submit(finance, form, action, fields);
+        await Submit(finance, form, action, fields);
+        Assert.Equal(before + 3, await Balance());
+        Assert.Equal(1, Regex.Count(await founder.GetStringAsync("/wallet"), Regex.Escape(reason)));
+        Assert.Equal(1, Regex.Count(await admin.GetStringAsync("/admin/audit"), Regex.Escape(reason)));
+
+        var fresh = await finance.GetStringAsync("/admin/finance");
+        fields["adjustmentId"] = Hidden(fresh, "adjustmentId");
+        await Submit(finance, fresh, action, fields);
+        Assert.Equal(before + 6, await Balance());
+        fields.Remove("adjustmentId");
+        await Submit(finance, fresh, action, fields);
+        Assert.Equal(before + 6, await Balance());
+    }
+}

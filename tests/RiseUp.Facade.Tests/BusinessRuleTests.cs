@@ -786,12 +786,12 @@ public class BusinessRuleTests
     {
         await using var h = await TestHost.CreateAsync();
         var moderator = await h.Admin("moderator"); var finance = await h.Admin("finance");
-        Assert.Equal(ErrorCodes.Forbidden, (await h.Run<IWalletFacade, Result>(f => f.AdjustAsync(moderator, 1, TokenBucket.Purchased, 5, "should fail"))).Error.Code);
+        Assert.Equal(ErrorCodes.Forbidden, (await h.Run<IWalletFacade, Result>(f => f.AdjustAsync(moderator, 1, TokenBucket.Purchased, 5, "should fail", Guid.NewGuid()))).Error.Code);
         Assert.Empty(await h.Run<IVerificationFacade, IReadOnlyList<ApplicationDto>>(f => f.ListQueueAsync(finance)));
         Assert.Empty(await h.Run<IModerationFacade, IReadOnlyList<ReportDto>>(f => f.ListReportsAsync(finance)));
         var financeWithout2fa = finance with { MfaSatisfied = false };
-        Assert.Equal(ErrorCodes.Forbidden, (await h.Run<IWalletFacade, Result>(f => f.AdjustAsync(financeWithout2fa, 1, TokenBucket.Purchased, 5, "missing second factor"))).Error.Code);
-        Assert.True((await h.Run<IWalletFacade, Result>(f => f.AdjustAsync(finance, 1, TokenBucket.Purchased, 5, "chargeback reversal"))).IsSuccess);
+        Assert.Equal(ErrorCodes.Forbidden, (await h.Run<IWalletFacade, Result>(f => f.AdjustAsync(financeWithout2fa, 1, TokenBucket.Purchased, 5, "missing second factor", Guid.NewGuid()))).Error.Code);
+        Assert.True((await h.Run<IWalletFacade, Result>(f => f.AdjustAsync(finance, 1, TokenBucket.Purchased, 5, "chargeback reversal", Guid.NewGuid()))).IsSuccess);
     }
 
     [Fact]

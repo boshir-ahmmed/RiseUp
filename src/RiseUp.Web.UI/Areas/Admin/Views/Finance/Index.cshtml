@@ -30,6 +30,7 @@
 }
 </section>
 <form class="card card-b mt24 grid g4" method="post" action="/admin/finance/adjust" style="align-items:end" asp-antiforgery="true">
+    <input type="hidden" name="adjustmentId" value="@Guid.NewGuid()" />
     <h3 style="grid-column:1/-1">Manual ledger adjustment</h3>
     <label class="field"><span>Startup id</span><input class="input" type="number" name="startupId" required /></label>
     <label class="field"><span>Bucket</span><select class="input" name="bucket"><option value="@TokenBucket.Purchased">Purchased</option><option value="@TokenBucket.Welcome">Welcome</option></select></label>

@@ -188,7 +188,7 @@ public class ReleaseAuditTests
             await h.Run<IPaymentFacade,int>(f => f.CountReviewOrdersAsync(finance, default)));
         var before = await h.Db(db => db.TokenLedger.CountAsync());
         foreach (var (bucket, amount, reason) in new[] { ((TokenBucket)0, 1, "Adjustment"), (TokenBucket.Purchased, int.MaxValue, "Adjustment"), (TokenBucket.Welcome, 2, new string('x',181)) })
-            Assert.True((await h.Run<IWalletFacade,Result>(f => f.AdjustAsync(finance, id, bucket, amount, reason))).IsFailure);
+            Assert.True((await h.Run<IWalletFacade,Result>(f => f.AdjustAsync(finance, id, bucket, amount, reason, Guid.NewGuid()))).IsFailure);
         Assert.Equal(before, await h.Db(db => db.TokenLedger.CountAsync()));
     }
 }
