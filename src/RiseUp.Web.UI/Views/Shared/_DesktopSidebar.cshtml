@@ -4,6 +4,8 @@
     var a = Model.Actor;
     var s = Model.Shell;
     var saved = Model.Path == "/" && Context.Request.Query["tab"] == "saved";
+    var member = a.IsFounder || a.IsInvestor;
+    var discovery = member && Model.IsOn("/discover");
     var links = new List<TopItem> { new("/", "Feed", "home") };
     if (a.IsAnyAdmin)
     {
@@ -14,13 +16,17 @@
     }
     else
     {
-        links.AddRange([new("/startups", "Startups", "rocket"), new("/investors", "Investors", "team")]);
-        if (a.IsFounder || a.IsInvestor)
+        links.AddRange([new("/startups", "Startups", "rocket"), new("/investors", "Investors", "building")]);
+        if (member)
         {
+            links.AddRange([new("/reels", "Reels", "play"), new("/?tab=saved", "Saved", "save")]);
             links.Add(new("/requests", a.IsFounder ? "Requests" : "Pitches", a.IsFounder ? "inbox" : "layers", s.PendingBadge));
+            links.Add(a.IsFounder ? new("/pitches", "Pitch Studio", "pitch") : new("/shortlist", "Shortlist", "star"));
             links.Add(new("/verification", "Verification", "shield"));
-            if (a.IsFounder) links.Add(new("/pitches", "Pitch Studio", "layers"));
-            links.AddRange([new("/?tab=saved", "Saved", "save"), new("/dashboard", "Dashboard", "dashboard"), new("/my-posts", "My posts", "edit")]);
+            links.Add(new("/dashboard", "Dashboard", "dashboard"));
+            if (a.IsFounder) links.AddRange([new("/team", "Team", "team"), new("/wallet", "Wallet", "wallet")]);
+            links.AddRange([new("/library", a.IsFounder ? "Library" : "Shared files", "folder"),
+                new("/my-posts", "My posts", "edit"), new("/settings", a.IsFounder ? "Startup profile" : "Preferences", "preferences")]);
         }
         else if (a.IsTeamMember)
         {
@@ -33,12 +39,13 @@
     }
     links.Add(new("/tools", "All tools", "tiles"));
 }
-<aside class="desktop-only desktop-sidebar" aria-label="RiseUp">
+<aside class="desktop-only desktop-sidebar @(member ? "member-sidebar" : null)" aria-label="RiseUp">
     <partial name="_Wordmark" />
     <nav aria-label="Workspace shortcuts">
     @foreach (var item in links)
     {
-        var active = saved ? item.Href == "/?tab=saved" : Model.IsOn(item.Href);
+        var active = discovery ? item.Href == (a.IsFounder ? "/investors" : "/startups")
+            : saved ? item.Href == "/?tab=saved" : Model.IsOn(item.Href);
         var attention = item.Href == "/verification" && (!s.IsVerified || (a.IsInvestor && !s.Checks.AffiliationVerified));
         <a href="@item.Href" aria-current="@(active ? "page" : null)">
             <partial name="_Icon" model="item.Icon" /> @item.Label

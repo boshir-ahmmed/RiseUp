@@ -154,6 +154,26 @@ public class ReleaseAuditTests
     }
 
     [Fact]
+    public async Task StartupDirectoryMatchesCityAndTreatsLocationWildcardsLiterally()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var founder = await h.Founder();
+        await h.Db(async db => {
+            (await db.Startups.FindAsync(founder.StartupId!.Value))!.Location = "Dhaka, Bangladesh";
+            return await db.SaveChangesAsync();
+        });
+        Task<PagedResult<StartupCardDto>> Search(string location) =>
+            h.Run<IStartupFacade, PagedResult<StartupCardDto>>(f =>
+                f.SearchAsync(Actor.Anonymous, new("Nodi Freight", null, null, location)));
+
+        Assert.Single((await Search(" Dhaka ")).Items);
+        Assert.Single((await Search("  ")).Items);
+        Assert.Empty((await Search("Chattogram")).Items);
+        Assert.Empty((await Search("%")).Items);
+        Assert.Empty((await Search("Dh_ka")).Items);
+    }
+
+    [Fact]
     public async Task ExpiryIsImmediateAndOwnerActivityDoesNotAddViews()
     {
         await using var h = await TestHost.CreateAsync();

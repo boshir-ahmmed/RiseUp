@@ -21,7 +21,9 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
         var page = new PageRequest(request.Page, request.PageSize);
         var text = request.Text?.Trim();
         if (text?.Length > 100) text = text[..100];
-        var (items, total) = await startups.SearchAsync(new StartupSearch(text, request.Industry, request.Stage, request.Location, request.Sort, page.Skip, page.SafeSize, false), ct);
+        var location = request.Location?.Trim();
+        if (location?.Length > 80) location = location[..80];
+        var (items, total) = await startups.SearchAsync(new StartupSearch(text, request.Industry, request.Stage, location, request.Sort, page.Skip, page.SafeSize, false), ct);
         return new PagedResult<StartupCardDto>(items.Select(s => new StartupCardDto(s.Id, s.Name, s.Tagline, s.Description, s.Industry, s.Stage, s.Location,
             s.VerificationStatus == VerificationStatus.Verified && !s.IsActiveVerifiedAt(clock.UtcNow) ? VerificationStatus.Expired : s.VerificationStatus, s.ViewCount, s.ColorIndex, s.LogoMediaId is null ? null : UrlRewrite.Media(s.LogoMediaId), s.CoverMediaId is int cover ? UrlRewrite.Media(cover) : null)).ToList(),
             total, page.SafePage, page.SafeSize);
