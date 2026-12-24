@@ -33,7 +33,7 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
         if (p.IsFailure) { Flash(p); return Redirect("/dashboard"); }
         var detail = (await startups.GetDetailAsync(Actor, Actor.StartupId!.Value, Actor.ViewerKey, ct)).Value;
         var drafts = await requests.ListDraftsAsync(Actor, ct);
-        if (preserveForm && !string.IsNullOrEmpty(sendKey))
+        if (!string.IsNullOrEmpty(sendKey))
             draft ??= drafts.FirstOrDefault(d => d.SendKey == sendKey)?.Id;
         var recipients = await investors.ListAsync(Actor, ct);
         var selected = to ?? drafts.FirstOrDefault(d => d.Id == draft)?.InvestorId;
@@ -66,10 +66,11 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
     }
 
     [HttpPost("/pitches/draft")]
-    public async Task<IActionResult> SaveDraft(int? investorId, string text, int? draftId, CancellationToken ct)
+    public async Task<IActionResult> SaveDraft(int? investorId, string text, int? draftId, int[]? documentIds, CancellationToken ct)
     {
         var result = await requests.SaveDraftAsync(Actor, investorId, text ?? "", draftId, ct);
         Flash(result);
+        if (result.IsFailure) return await Studio("send", investorId, draftId, ct, text ?? "", documentIds ?? []);
         return Redirect($"/pitches?tab=send&draft={result.Value}");
     }
 

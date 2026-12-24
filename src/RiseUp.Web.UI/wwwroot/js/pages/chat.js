@@ -2,6 +2,25 @@ const root = document.querySelector('[data-conversation]');
 if (root && document.getElementById('msgs')) startChat(root);
 
 function startChat(root) {
+  function showSection(hash) {
+    if (hash !== '#meetings' && hash !== '#chat-members') return;
+    const target = root.querySelector(hash);
+    if (!target) return;
+    const details = root.querySelector('.chat-details');
+    details.open = true;
+    if (target.tagName === 'DETAILS') target.open = true;
+    target.focus({ preventScroll: true });
+    details.scrollTop += target.getBoundingClientRect().top - details.getBoundingClientRect().top;
+  }
+  for (const link of root.querySelectorAll('.chat-links a[href^="#"]')) {
+    link.addEventListener('click', event => {
+      event.preventDefault();
+      history.replaceState(null, '', link.hash);
+      showSection(link.hash);
+    });
+  }
+  window.addEventListener('hashchange', () => showSection(location.hash));
+  showSection(location.hash);
   const id = Number(root.dataset.conversation);
   const list = root.querySelector('#msgs');
   const form = root.querySelector('.chat-in');

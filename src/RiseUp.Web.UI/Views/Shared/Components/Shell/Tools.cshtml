@@ -1,0 +1,64 @@
+@using RiseUp.Web.UI.Components
+@model ShellModel
+@{
+    var a = Model.Actor;
+    var items = Model.Nav.Where(item => item.Href != "/pitches").ToList();
+    items.AddRange(Model.Top.Where(item => item.Href != "/pitches").Select(t => new NavItem("Workspace", t.Href, t.Label, t.Badge)));
+    if (a.IsFounder || a.IsInvestor)
+    {
+        items.AddRange([new("Workspace", "/my-posts#compose-heading", "New post"),
+            new("Workspace", "/my-posts?tab=reels#compose-heading", "New reel"),
+            new("Workspace", "/conversations#meetings", "Meetings in messages")]);
+        if (a.IsFounder)
+        {
+            items.AddRange([new("Startup", "/settings#publication", "Publish startup"),
+                new("Startup", "/settings#traction", "Public traction"),
+                new("Startup", "/team#member-form", "Add team member"),
+                new("Startup", "/wallet#orders", "Payment orders"),
+                new("Startup", "/my-posts#campaigns", "Promotions"),
+                new("Pitch Studio", "/pitches", "Edit pitch package"),
+                new("Pitch Studio", "/pitches?tab=send", "Send a pitch"),
+                new("Pitch Studio", "/pitches?tab=sent", "Sent pitches"),
+                new("Pitch Studio", "/pitches?tab=guide", "Pitch checklist")]);
+        }
+        else { items.Add(new("Account", "/settings#investment-preferences", "Pitch preferences")); }
+    }
+    if (a.IsFounder || a.IsInvestor || a.IsTeamMember)
+        items.Add(new("Workspace", "/conversations?archived=true", "Archived messages"));
+    if (a.IsAuthenticated)
+    {
+        if (a.IsFounder || a.IsTeamMember)
+            items.AddRange([new("Account", "/me/edit#education", "Education"), new("Account", "/me/edit#experience", "Work experience"),
+                new("Account", "/me/edit#links", "Professional links")]);
+        items.Add(new("Account", "/me/edit#photos", "Profile photos"));
+        if (!a.IsAnyAdmin) { items.Add(new("Account", "/me/edit#identity", "Identity and privacy")); }
+        items.Add(new("Account", "/account/change-password", "Change password"));
+    }
+    else
+    {
+        items.AddRange([new("Account", "/login", "Sign in"), new("Account", "/register", "Create account"),
+            new("Account", "/login#resend", "Resend verification email"),
+            new("Account", "/account/forgot-password", "Reset password")]);
+    }
+    items.AddRange([new("Explore", "/startups", "Startups"), new("Explore", "/investors", "Investors"),
+        new("About RiseUp", "/about", "About us"), new("About RiseUp", "/how-it-works", "How it works"),
+        new("About RiseUp", "/pricing", "Pricing"), new("About RiseUp", "/faq", "FAQ"),
+        new("Policies", "/legal/guidelines", "Community guidelines"), new("Policies", "/legal/terms", "Terms"),
+        new("Policies", "/legal/privacy", "Privacy policy"), new("Policies", "/legal/retention", "Data retention")]);
+}
+<div class="tool-groups">
+    @foreach (var group in items.DistinctBy(item => item.Href).GroupBy(item => item.Group))
+    {
+        <section class="card">
+            <h2>@group.Key</h2>
+            @foreach (var item in group)
+            {
+                <a href="@item.Href">
+                    @item.Label
+                    @if (item.Badge > 0) { <strong>@item.Badge new</strong> }
+                    <span aria-hidden="true">→</span>
+                </a>
+            }
+        </section>
+    }
+</div>

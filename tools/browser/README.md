@@ -1,0 +1,18 @@
+# RiseUp desktop checks
+
+Run against a local Development instance with the seeded SQLite accounts. The browser script restricts requests to the selected local origin. It uses the seeded founder and opens the pitch confirmation without sending it.
+
+From the repository root, install the locked browser tools, start RiseUp on a free local port, and run the check in a second terminal.
+
+```sh
+npm ci --prefix tools/browser --ignore-scripts
+dotnet run --project src/RiseUp.Web.UI --no-launch-profile -- --environment Development --urls http://127.0.0.1:5214
+```
+
+```sh
+node tools/browser/check-workspace.cjs http://127.0.0.1:5214 --desktop
+```
+
+Set `CHROMIUM_PATH` if Chromium is installed outside `/usr/bin/chromium`. Use a fresh demo with the seeded package, credits, accepting investor and connected conversation. The desktop check covers the one-column feed at five widths, Pitch Studio editor and checklist, funding validation, pre-send review, All tools, conversations and verification. The HTTP and service tests in `tests/` exercise delivery, authorization and persistence.
+
+Use `dotnet test -c Release` with the .NET 10 SDK and Poppler installed. Run the application tests separately from browser checks on resource-constrained hosts. The private evidence renderer has a bounded execution time.

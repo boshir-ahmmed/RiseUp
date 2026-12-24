@@ -1,16 +1,32 @@
 @model SettingsViewModel
 @{ ViewData["Title"] = "Profile & settings"; var s = Model.Startup; }
 <partial name="_PageHeader" model='("Profile & settings", (string?)null)' />
-<div class="grid g2" style="align-items:start">
+<nav class="task-links" aria-label="Settings sections">
+    @if (s is not null)
+    {
+        <a href="#branding">Logo and cover</a>
+        <a href="#startup-editor">Startup profile</a>
+        <a href="#publication">Publication</a>
+        <a href="#traction">Public traction</a>
+        <a href="/startups/@s.Id">View startup →</a>
+    }
+    else
+    {
+        <a href="#investment-preferences">Investment preferences</a>
+        <a href="#pitch-intake">Receive pitches</a>
+    }
+    <a href="#security">Account security</a>
+</nav>
+<div class="grid @(s is null ? "investor-settings" : "g2")" style="align-items:start">
     @if (s is not null)
     {
         <div class="stack">
-        <div class="card card-b" data-crop-host><h3>Branding</h3><p class="tiny muted">Logo and cover appear on your posts, pitch spotlight, pitch rooms and search results.</p>
+        <div class="card card-b" data-crop-host id="branding"><h3>Branding</h3><p class="tiny muted">Logo and cover appear on your posts, pitch spotlight, pitch rooms and search results.</p>
             <div class="grid g2">
                 <div class="field"><span>Logo</span><div class="row"><partial name="_Brand" model='(s.Name, s.ColorIndex, string.Empty, s.LogoUrl)' /><label class="btn btn-outline btn-sm upl">Upload logo<input type="file" accept="image/jpeg,image/png,image/webp" data-crop="logo" data-action="/settings/startup/logo" /></label>@if (s.LogoUrl is not null) {<form method="post" action="/settings/startup/logo/remove" class="inline" asp-antiforgery="true"><button class="btn btn-ghost btn-sm">Remove</button></form>}</div><div class="help"><span>Square · up to 2 MB</span></div></div>
                 <div class="field"><span>Cover image</span><div class="cover-prev" style="height:64px;@Ui.CoverStyle(s.CoverUrl)"></div><div class="row mt8"><label class="btn btn-outline btn-sm upl">Upload cover<input type="file" accept="image/jpeg,image/png,image/webp" data-crop="cover" data-action="/settings/startup/cover" /></label>@if (s.CoverUrl is not null) {<form method="post" action="/settings/startup/cover/remove" class="inline" asp-antiforgery="true"><button class="btn btn-ghost btn-sm">Remove</button></form>}</div></div>
             </div><div class="err" data-crop-error role="alert"></div></div>
-        <form class="card card-b stack" method="post" action="/settings/startup" asp-antiforgery="true">
+        <form class="card card-b stack" method="post" id="startup-editor" action="/settings/startup" asp-antiforgery="true">
             <h3>Startup profile</h3><p class="tiny muted">Complete the required fields before publishing. Founder identity and business documents are reviewed separately.</p>
             <label class="field"><span>Startup name</span><input class="input" name="Name" value="@s.Name" maxlength="100" required /></label>
             <label class="field"><span>Tagline</span><input class="input" name="Tagline" value="@s.Tagline" maxlength="120" data-count="120" /></label>
@@ -22,14 +38,15 @@
                 <label class="field"><span>Country</span><input class="input" name="Country" value="@s.Country" maxlength="38" /></label>
                 <label class="field"><span>City</span><input class="input" name="City" value="@s.City" maxlength="40" /></label>
                 <label class="field"><span>Product stage</span><select class="input" name="ProductStage"><option value="">Choose a stage</option>@foreach (var stage in Enum.GetValues<ProductStage>()) { <option value="@stage" selected="@(s.ProductStage == stage)">@stage.Label()</option> }</select></label>
-                <label class="field"><span>Publication</span><select class="input" name="PublicationStatus">@foreach (var status in Enum.GetValues<PublicationStatus>()) { <option value="@status" selected="@(s.PublicationStatus == status)">@status</option> }</select></label>
+                <label class="field"><span>Publication</span><select class="input" id="publication" name="PublicationStatus">@foreach (var status in Enum.GetValues<PublicationStatus>()) { <option value="@status" selected="@(s.PublicationStatus == status)">@status</option> }</select></label>
                 <label class="field"><span>Legal structure</span><select class="input" name="LegalStructure">@foreach (var structure in Enum.GetValues<LegalStructure>()) { <option value="@structure" selected="@(s.LegalStructure == structure)">@Ui.Structure(structure)</option> }</select></label>
                 <label><input type="checkbox" name="IsRaising" value="true" checked="@s.IsRaising" /> Currently raising</label>
             </div>
-            <input type="hidden" name="BusinessModel" value="@s.BusinessModel" /><input type="hidden" name="Tags" value="@string.Join(",", s.Tags)" />
+            <label class="field"><span>Business model</span><textarea class="input" name="BusinessModel" rows="2" maxlength="200" data-count="200">@s.BusinessModel</textarea></label>
+            <label class="field"><span>Public tags</span><input class="input" name="Tags" maxlength="300" value="@string.Join(",", s.Tags)" /><small>Separate tags with commas.</small></label>
             <button class="btn btn-primary">Save profile</button>
         </form>
-        <section class="card card-b stack"><h2>Public traction</h2><p>These founder-reported figures appear publicly with their reporting period. They do not affect verification or matching.</p>
+        <section id="traction" class="card card-b stack"><h2>Public traction</h2><p>These founder-reported figures appear publicly with their reporting period. They do not affect verification or matching.</p>
             @foreach (var metric in s.PublicMetrics ?? []) {
                 <form class="row" method="post" action="/settings/metrics" asp-antiforgery="true"><input type="hidden" name="id" value="@metric.Id" /><input type="hidden" name="remove" value="true" /><span>@metric.Name · @metric.Value · @metric.Period?.ToString("MMM yyyy")</span><button class="btn btn-outline btn-sm">Remove</button></form>
             }
@@ -43,12 +60,12 @@
         </div>
     }
     <div class="stack">
-        <a class="btn btn-outline" href="/profile-evidence">Business documents and affiliation</a>
+        @if (s is not null) { <partial name="_AccountChecks" /> }
         <section id="verification" class="card card-b"><h2>Verification</h2><p>Check your application, review the requirements or renew your documents.</p><a class="btn btn-outline" href="/verification">View verification</a></section>
         @if (Model.Investor is not null)
         {
             var mandate = Model.Investor.Card;
-            <form class="card card-b stack" id="investment-preferences" method="post" action="/settings/investment-preferences" asp-antiforgery="true">
+            <partial name="_AccountChecks" /><form class="card card-b stack" id="investment-preferences" method="post" action="/settings/investment-preferences" asp-antiforgery="true">
                 <h2>Investment preferences</h2>
                 <label class="field"><span>Investor type</span><select class="input" name="InvestorType" required><option value="">Choose type</option>@foreach (var type in new[] { mandate.Type, "Angel", "VC", "CVC", "Family office", "Fund", "Other" }.Where(t => !string.IsNullOrWhiteSpace(t)).Distinct()) { <option value="@type" selected="@(mandate.Type == type)">@type</option> }</select></label>
                 <label><input type="checkbox" name="AnyIndustry" value="true" checked="@mandate.AnyIndustry" /> Any industry</label>
@@ -68,7 +85,7 @@
                 </div>
                 <div class="row"><button class="btn btn-primary">Save investment preferences</button><a class="btn btn-outline" href="/investors/@mandate.Id">View investor profile</a></div>
             </form>
-            <div class="card card-b">
+            <div class="card card-b" id="pitch-intake">
                 <partial name="_ReceivePitchesSwitch" model="Model.Investor.Card.ReceivePitches" />
                 <p class="small muted mb0">Turning this off blocks new pitches (founders aren't charged). Pending pitches and chats are unaffected.</p>
             </div>
@@ -78,7 +95,7 @@
             <form class="card card-b stack" method="post" action="/settings/ownership-transfer" asp-antiforgery="true"><h3>Ownership transfer</h3><p class="small muted">Demo only. You can record your consent here. Incoming consent and account transfer are unavailable in this demo.</p>
                 <label class="field"><span>Incoming owner's legal name</span><input class="input" name="incomingName" required /></label><label class="field"><span>Incoming owner's email</span><input class="input" type="email" name="incomingEmail" required /></label><button class="btn btn-outline">Record my consent</button></form>
         }
-        <div class="card card-b"><h3>Account security</h3><a class="btn btn-outline" href="/account/change-password">Change password</a></div>
+        <div class="card card-b" id="security"><h3>Account security</h3><a class="btn btn-outline" href="/account/change-password">Change password</a></div>
         <form class="card card-b stack" method="post" action="/account/delete" style="border-color:#F4C7C3" asp-antiforgery="true"><h3 style="color:var(--danger)">Delete account</h3>
             <p class="small muted">Permanent. @(s is not null ? "Your public startup and posts are removed, team logins permanently closed and their email addresses released, pending requests cancelled, and unused welcome and purchased credits forfeited." : "Pending requests are cancelled and your identity is anonymised in remaining conversations.") Identity documents are erased unless a legal hold applies.</p>
             <label class="field"><span>Type DELETE to confirm</span><input class="input" name="confirmation" required /></label><button class="btn btn-danger">Delete my account</button></form>

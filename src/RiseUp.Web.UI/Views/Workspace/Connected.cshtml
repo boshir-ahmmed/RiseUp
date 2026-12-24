@@ -19,35 +19,36 @@
         <a class="btn btn-primary" href="/discover">Explore recommended @(founder ? "investors" : "startups")</a>
     </div>
 }
-else if (founder)
+else
 {
     <form class="match-filter card card-b" action="/discover/connected" method="get" role="search">
-        <div class="field"><label for="connected-query">Find connected investors</label><input class="input" type="search" id="connected-query" name="q" maxlength="100" value="@query" placeholder="Investor name, firm or location" /></div>
+        <div class="field"><label for="connected-query">Find connected @(founder ? "investors" : "startups")</label><input class="input" type="search" id="connected-query" name="q" maxlength="100" value="@query" placeholder="Name or location" /></div>
         <button class="btn btn-dark">Search</button>
         @if (query.Length > 0) { <a class="btn btn-ghost" href="/discover/connected">Clear</a> }
     </form>
-    @if (results.Length > 0) { <partial name="_InvestorPanel" model="(results.Select(c => c.ProfileId).ToArray(), Array.Empty<MatchItem>(), results)" /> }
-    else { <p class="empty">No connected investors match this search.</p> }
-}
-else
-{
-    <div class="grid g2">
-        @foreach (var profile in Model)
-        {
-            <article class="card card-b match-card">
-                <div class="row">
-                    <img class="@(founder ? "avatar" : "logo")" width="48" height="48" src="@(profile.ImageUrl ?? (founder ? Ui.DefaultAvatar : Ui.DefaultStartupLogo))" data-image-fallback="@(founder ? Ui.DefaultAvatar : Ui.DefaultStartupLogo)" alt="" loading="lazy" />
-                    <div>
-                        <h2 class="mb0">@profile.Name</h2>
-                        @if (profile.ProfileAvailable) { <div class="small muted">@string.Join(" · ", new[] {profile.Detail, profile.Location}.Where(x => !string.IsNullOrWhiteSpace(x)))</div> }
+    @if (results.Length == 0) { <p class="empty">No connections match this search. <a href="/discover/connected">Clear search</a></p> }
+    else if (founder) { <partial name="_InvestorPanel" model="(results.Select(c => c.ProfileId).ToArray(), Array.Empty<MatchItem>(), results)" /> }
+    else
+    {
+        <div class="grid g2 mt16">
+            @foreach (var profile in results)
+            {
+                <article class="card card-b match-card">
+                    <div class="row">
+                        <img class="@(founder ? "avatar" : "logo")" width="48" height="48" src="@(profile.ImageUrl ?? (founder ? Ui.DefaultAvatar : Ui.DefaultStartupLogo))" data-image-fallback="@(founder ? Ui.DefaultAvatar : Ui.DefaultStartupLogo)" alt="" loading="lazy" />
+                        <div>
+                            <h2 class="mb0">@profile.Name</h2>
+                            @if (profile.ProfileAvailable) { <div class="small muted">@string.Join(" · ", new[] {profile.Detail, profile.Location}.Where(x => !string.IsNullOrWhiteSpace(x)))</div> }
+                        </div>
                     </div>
-                </div>
-                <div class="small muted">Connected @Ui.Dhaka(profile.ConnectedAtUtc)</div>
-                <div class="row">
-                    <a class="btn btn-primary btn-sm" href="/conversations/@profile.ConversationId">Open conversation</a>
-                    @if (profile.ProfileAvailable) { <a class="btn btn-outline btn-sm" href="@directory/@profile.ProfileId">View profile</a> <a class="btn btn-outline btn-sm" href="/investments/@profile.ProfileId/@CurrentActor.From(User).InvestorId">Investment record</a> }
-                </div>
-            </article>
-        }
-    </div>
+                    <div class="small muted">Connected @Ui.Dhaka(profile.ConnectedAtUtc)</div>
+                    <div class="row">
+                        <a class="btn btn-primary btn-sm" href="/conversations/@profile.ConversationId">Open conversation</a>
+                        <a class="btn btn-outline btn-sm" href="/conversations/@profile.ConversationId#meetings">Meetings</a>
+                        @if (profile.ProfileAvailable) { <a class="btn btn-outline btn-sm" href="@directory/@profile.ProfileId">View profile</a> <a class="btn btn-outline btn-sm" href="/investments/@profile.ProfileId/@CurrentActor.From(User).InvestorId">Investment record</a> }
+                    </div>
+                </article>
+            }
+        </div>
+    }
 }

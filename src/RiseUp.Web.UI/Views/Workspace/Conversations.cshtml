@@ -1,19 +1,41 @@
 @model ConversationsViewModel
 @{ ViewData["Title"] = "Conversations"; var actor = CurrentActor.From(User); var sel = Model.Selected; }
 <partial name="_PageHeader" model='("Messages", (string?)null)' />
-@if (Model.List.Count == 0)
+@{
+    var archived = sel?.Summary.Archived ?? (bool.TryParse(Context.Request.Query["archived"], out var requested) && requested);
+    var folder = Model.List.Where(c => c.Archived == archived).ToList();
+    var archivedCount = Model.List.Count(c => c.Archived);
+    var archivedUnread = Model.List.Where(c => c.Archived).Sum(c => Model.Unread.GetValueOrDefault(c.Id));
+}
+<nav class="task-links message-folders" aria-label="Message folders">
+    <a href="/conversations" aria-current="@(!archived ? "page" : null)">Inbox (@(Model.List.Count - archivedCount))</a>
+    <a href="/conversations?archived=true" aria-current="@(archived ? "page" : null)">Archived (@archivedCount)@(archivedUnread > 0 ? $" · {archivedUnread} unread" : "")</a>
+    @if (sel is not null)
+    {
+        <form method="post" action="/conversations/@sel.Summary.Id/archive" asp-antiforgery="true">
+            <button class="btn btn-outline btn-sm" name="archived" value="@((!archived).ToString().ToLowerInvariant())">@(archived ? "Move to inbox" : "Archive chat")</button>
+        </form>
+    }
+</nav>
+@if (folder.Count == 0 && (archived || Model.List.Count > 0))
 {
-    <div class="card"><div class="empty">@(actor.IsTeamMember ? "You haven't been assigned to any conversations." : "A private group chat opens when a pitch or invitation is accepted.")</div></div>
+    <div id="meetings" class="card empty">@(archived ? "No archived conversations." : "Your conversations are in Archived.") <a href="@(archived ? "/conversations" : "/conversations?archived=true")">@(archived ? "Open inbox" : "View archive")</a></div>
+}
+else if (Model.List.Count == 0)
+{
+    <div class="card"><div class="empty" id="meetings">@(actor.IsTeamMember ? "You haven't been assigned to any conversations." : "A private group chat opens when a pitch or invitation is accepted.")
+        @if (!actor.IsTeamMember) { <p>Schedule meetings inside a conversation.</p><a class="btn btn-primary" href="/requests">Review requests</a> }
+    </div></div>
 }
 else
 {
     <div class="card chat" data-conversation="@sel?.Summary.Id">
         <button type="button" class="chat-directory-toggle" data-chat-directory aria-controls="chat-list" aria-expanded="false" hidden>
-            <span>Conversations <span class="chat-list-count">@Model.List.Count</span> <small class="chat-unread-hint">Unread messages</small></span><partial name="_Icon" model='"chevron-down"' />
+            <span>Conversations <span class="chat-list-count">@folder.Count</span> <small class="chat-unread-hint">Unread messages</small></span><partial name="_Icon" model='"chevron-down"' />
         </button>
         <nav class="chat-list" id="chat-list" aria-label="Conversations">
-            <h2>Conversations <span class="chat-list-count">@Model.List.Count</span></h2>
-            @foreach (var c in Model.List)
+            <h2>Conversations <span class="chat-list-count">@folder.Count</span></h2>
+            @foreach (var c in folder)
             {
                 var unread = Model.Unread.GetValueOrDefault(c.Id);
                 <a class="chat-item @(c.Id == sel?.Summary.Id ? "on" : "")" data-chat-id="@c.Id" href="/conversations/@c.Id" aria-current="@(c.Id == sel?.Summary.Id ? "page" : null)">
@@ -33,7 +55,22 @@ else
                 <header class="chat-header"><div><h2>@sel.Summary.Title</h2><div class="tiny muted">@string.Join(" · ", sel.Members)</div></div>
                     <span data-live-status class="chat-status" role="status"></span>
                 </header>
-                <details class="chat-details"><summary>Conversation details</summary><div class="chat-tools row">
+                <nav class="chat-links" aria-label="Conversation shortcuts">
+                    <a href="#meetings">Meetings (@(Model.Meetings?.Count ?? 0))</a>
+                    @if (!actor.IsTeamMember)
+                    {
+                        <a href="/library">Documents</a>
+                        @if (sel.Summary.DisabledReason is null)
+                        {
+                            <a href="/investments/@sel.Summary.StartupId/@sel.Summary.InvestorId">Investment record</a>
+                        }
+                    }
+                    @if (!sel.Summary.Closed && actor.IsFounder && Model.Team.Any(t => t.Status == TeamAccountStatus.Active))
+                    {
+                        <a href="#chat-members">Manage team</a>
+                    }
+                </nav>
+                <details class="chat-details"><summary>Profile, contact and chat controls</summary><div class="chat-tools row">
                         @if (!sel.Summary.Closed && !actor.IsTeamMember) {<a class="btn btn-ghost btn-sm" href="@(actor.IsInvestor ? "/startups/" + sel.Summary.StartupId : "/investors/" + sel.Summary.InvestorId)">View profile</a>}
                         <form method="post" action="/conversations/@sel.Summary.Id/mute" class="inline" asp-antiforgery="true"><input type="hidden" name="muted" value="@((!sel.Summary.Muted).ToString().ToLowerInvariant())" /><button class="btn btn-ghost btn-sm">@(sel.Summary.Muted ? "Unmute" : "Mute")</button></form>
                         @if (!sel.Summary.Closed && !actor.IsTeamMember &&
@@ -48,16 +85,18 @@ else
                 @if (sel.ContactEmail is not null) { <div class="tiny chat-contact">Contact · @sel.ContactEmail · @(sel.ContactPhone ?? "—")</div> }
                 @if (!sel.Summary.Closed && actor.IsFounder && Model.Team.Any(t => t.Status == TeamAccountStatus.Active))
                 {
-                    <details style="padding:8px 16px;border-bottom:1px solid var(--border)"><summary class="small">Team members in this conversation</summary>
+                    <details id="chat-members" tabindex="-1"><summary class="small">Team members in this conversation</summary>
                         <form method="post" action="/conversations/@sel.Summary.Id/members" class="row mt8" asp-antiforgery="true">
                             @foreach (var t in Model.Team.Where(t => t.Status == TeamAccountStatus.Active)) { <label class="check"><input type="checkbox" name="teamIds" value="@t.Id" checked="@t.ConversationIds.Contains(sel.Summary.Id)" /> <span>@t.FullName</span></label> }
                             <button class="btn btn-dark btn-sm">Save</button><span class="tiny muted">New members see full history; the investor is notified.</span>
                         </form></details>
                 }
-                <div id="meetings" style="padding:10px 16px;border-top:1px solid var(--border)">
+                <div id="meetings" tabindex="-1">
+                    <h3>Meetings</h3>
+                    @if (Model.Meetings is not { Count: > 0 }) { <p class="small muted">No meetings yet.</p> }
                     @foreach (var mt in Model.Meetings ?? [])
                     {
-                        <div class="meeting"><div class="small"><strong>📅 Meeting @(mt.Status == MeetingStatus.Confirmed ? "confirmed" : mt.Status == MeetingStatus.Cancelled ? "cancelled" : mt.Expired ? "expired" : "proposed")</strong> · by @mt.ProposedByName@if (mt.Agenda.Length > 0) {<span class="muted"> · @mt.Agenda</span>}</div>
+                        <div class="meeting"><div class="small"><strong>Meeting @(mt.Status == MeetingStatus.Confirmed ? "confirmed" : mt.Status == MeetingStatus.Cancelled ? "cancelled" : mt.Expired ? "expired" : "proposed")</strong> · by @mt.ProposedByName@if (mt.Agenda.Length > 0) {<span class="muted"> · @mt.Agenda</span>}</div>
                             @if (mt.Status == MeetingStatus.Confirmed) { <div class="small mt8">@Ui.Dhaka(mt.ConfirmedSlotUtc!.Value) (Dhaka) · <a href="/meetings/@mt.Id/calendar.ics">Add to calendar (.ics)</a></div> }
                             else if (mt.Expired) { <p class="tiny muted">All times have passed. Propose new times to continue.</p> }
                             else if (mt.Status == MeetingStatus.Proposed)
@@ -73,7 +112,7 @@ else
                     }
                     @if (!actor.IsTeamMember && sel.Summary.DisabledReason is null)
                     {
-                        <details><summary class="btn btn-outline btn-sm">📅 Propose a meeting</summary>
+                        <details><summary class="btn btn-outline btn-sm">Propose a meeting</summary>
                             <form method="post" action="/conversations/@sel.Summary.Id/meetings" class="stack mt8" asp-antiforgery="true">
                                 <p class="tiny muted mb0">Offer up to 3 slots (Asia/Dhaka time). The call itself happens on your own video tool — RiseUp does not host calls or handle any investment.</p>
                                 <div class="grid g3">@for (var i = 0; i < 3; i++) {<input class="input" type="datetime-local" name="slots" aria-label="Slot @(i + 1)" required="@(i == 0)" />}</div>

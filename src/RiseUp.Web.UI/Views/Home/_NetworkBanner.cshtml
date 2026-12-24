@@ -1,0 +1,32 @@
+@{
+    var actor = CurrentActor.From(User);
+    var state = await Workspace.ReadAsync(Context);
+    var checks = state.Checks;
+    var member = actor.IsInvestor || actor.IsFounder;
+    var (heading, detail, link, label) = actor switch
+    {
+        { IsAuthenticated: false } => ("Join the network", "Meet founders and investors across Bangladesh.", "/register", "Get started"),
+        { IsTeamMember: true } => ("Team workspace", "Review your identity and team listing permissions.", "/profile-evidence", "View checks"),
+        { IsAnyAdmin: true } => ("Network overview", "Open your assigned queues and review activity.", "/admin", "Admin console"),
+        _ when !state.IsVerified && checks.Identity == VerificationStatus.Pending => ("Identity in review", "You can follow the status of your submission here.", "/verification", "Track review"),
+        _ when !state.IsVerified && checks.Identity == VerificationStatus.Rejected => ("Resubmit your ID", "Review the feedback and update your identity documents.", "/verification", "View feedback"),
+        _ when !state.IsVerified => ("Verify your identity", "Check your documents and submit them for review.", "/verification", "View checks"),
+        { IsInvestor: true } when !checks.AffiliationVerified => ("Verify your affiliation", "Review the evidence required to accept pitches.", "/profile-evidence", "View checks"),
+        { IsInvestor: true } when !checks.IntakeConfigured || !checks.Receiving => ("Review pitch preferences", "Choose which pitches you want to receive.", "/settings#investment-preferences", "Review preferences"),
+        { IsFounder: true } when !checks.Published => ("Publish your startup", "Review your startup page before sending pitches.", "/settings#publication", "Review page"),
+        { IsFounder: true } when !checks.PhoneVerified => ("Verify your phone", "Confirm your number to keep your contact details up to date.", "/me/phone", "Verify phone"),
+        { IsFounder: true } => ("Your startup is published", "Review your identity, business documents and contact details.", "/verification", "View checks"),
+        _ => ("Verification complete", "You can receive and review startup pitches.", "/verification", "View checks")
+    };
+}
+<section class="desktop-only network-banner network-welcome" aria-labelledby="welcome-heading">
+    <div>
+        <h2 id="welcome-heading">@heading</h2>
+        <p>@detail</p>
+        <div class="row">
+            <a class="btn btn-primary" href="@link">@label →</a>
+            @if (member && state.IsVerified) { <a class="identity-link" href="/verification"><partial name="_Icon" model='"shield"' /> Identity verified</a> }
+        </div>
+    </div>
+    <img src="~/images/verification.svg" alt="" />
+</section>

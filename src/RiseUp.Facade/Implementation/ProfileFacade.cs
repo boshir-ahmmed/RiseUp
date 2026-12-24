@@ -36,19 +36,23 @@ public sealed partial class ProfileFacade(IProfileRepository profiles, IUserAcco
         return p;
     }
 
-    private async Task<(string Name, string DefaultHeadline, int Color, bool Verified, string RoleLine, string? StartupName, string? PublicName)> IdentityAsync(Actor actor, CancellationToken ct)
+    private async Task<(string Name, string DefaultHeadline, int Color, bool Verified, string RoleLine, string? StartupName, string? PublicName, WorkspaceChecks Checks)> IdentityAsync(Actor actor, CancellationToken ct)
     {
         if (actor.IsInvestor && await investors.GetByIdAsync(actor.InvestorId!.Value, ct) is { } i)
-            return (i.DisplayName, $"{(i.InvestorType == "Venture fund" ? "Partner" : i.InvestorType)} · {i.Affiliation}", i.ColorIndex, i.IsActiveVerifiedAt(clock.UtcNow), i.Affiliation, null, null);
+            return (i.DisplayName, $"{(i.InvestorType == "Venture fund" ? "Partner" : i.InvestorType)} · {i.Affiliation}", i.ColorIndex, i.IsActiveVerifiedAt(clock.UtcNow), i.Affiliation, null, null,
+                new WorkspaceChecks(AffiliationVerified: i.AffiliationVerified, IntakeConfigured: i.CanAcceptPitches, Receiving: i.ReceivePitches, Identity: i.VerificationStatus));
         if (actor.IsTeamMember && await team.GetByIdAsync(actor.TeamAccountId!.Value, ct) is { } t)
         {
             var s = await startups.GetByIdAsync(t.StartupId, ct);
-            return (t.FullName, $"{t.Designation} · {s?.Name}", 3, false, $"Team member at {s?.Name}", s?.Name, null);
+            return (t.FullName, $"{t.Designation} · {s?.Name}", 3, false, $"Team member at {s?.Name}", s?.Name, null,
+                new WorkspaceChecks(Cofounder: t.IsCofounder, TeamIdentityVerified: t.IdentityVerifiedUntilUtc > clock.UtcNow));
         }
         var account = actor.AccountId is int a ? await accounts.GetByIdAsync(a, ct) : null;
         if (actor.IsFounder && actor.StartupId is int sid && await startups.GetByIdAsync(sid, ct) is { } st)
-            return (account?.FullName ?? actor.Name, $"Founder · {st.Name}", st.ColorIndex, st.IsActiveVerifiedAt(clock.UtcNow), $"Founder of {st.Name}", st.Name, account?.PublicName);
-        return (account?.FullName ?? actor.Name, $"{actor.AdminRole} · RiseUp", 4, false, "RiseUp administration", null, null);
+            return (account?.FullName ?? actor.Name, $"Founder · {st.Name}", st.ColorIndex, st.IsActiveVerifiedAt(clock.UtcNow), $"Founder of {st.Name}", st.Name, account?.PublicName,
+                new WorkspaceChecks(Published: st.PublicationStatus == PublicationStatus.Published,
+                    PhoneVerified: account?.Phone is { Length: > 0 } phone && phone == account.VerifiedPhone, Identity: st.VerificationStatus));
+        return (account?.FullName ?? actor.Name, $"{actor.AdminRole} · RiseUp", 4, false, "RiseUp administration", null, null, new WorkspaceChecks());
     }
 
     private static bool CanEditDetails(Actor actor) => actor.IsAuthenticated && !actor.IsTeamMember;
@@ -74,7 +78,7 @@ public sealed partial class ProfileFacade(IProfileRepository profiles, IUserAcco
         }
         var pending = actor.AccountId is int aid && await profiles.GetPendingNameRequestAsync(aid, ct) is not null;
         return new ShellDto(id.PublicName ?? id.Name, string.IsNullOrWhiteSpace(p?.Headline) ? id.DefaultHeadline : p!.Headline, UrlRewrite.Media(p?.PhotoMediaId) is { Length: > 0 } u ? u : null,
-            UrlRewrite.Media(p?.CoverMediaId) is { Length: > 0 } c ? c : null, id.Color, id.Verified, pending, inbox.UnreadAlerts, inbox.UnreadMessages, badge, stats);
+            UrlRewrite.Media(p?.CoverMediaId) is { Length: > 0 } c ? c : null, id.Color, id.Verified, pending, inbox.UnreadAlerts, inbox.UnreadMessages, badge, stats) { Checks = id.Checks };
     }
 
     public async Task<Result<MyProfileDto>> GetMineAsync(Actor actor, CancellationToken ct = default)

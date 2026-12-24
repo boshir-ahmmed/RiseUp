@@ -24,5 +24,6 @@ public interface IConversationFacade
     Task<Result> DeleteAsync(Actor actor, int messageId, int? expectedConversationId, CancellationToken ct);
     Task<Result> SetTeamMembersAsync(Actor owner, int conversationId, IReadOnlyCollection<int> teamAccountIds, CancellationToken ct = default);
     Task<Result> SetBlockedAsync(Actor actor, int conversationId, bool blocked, CancellationToken ct = default);
+    Task<Result> SetArchivedAsync(Actor actor, int conversationId, bool archived, CancellationToken ct = default);
     Task<Result> SetMutedAsync(Actor actor, int conversationId, bool muted, CancellationToken ct = default);
 }

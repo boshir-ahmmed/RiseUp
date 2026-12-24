@@ -1,6 +1,7 @@
 @model RequestDto
 @{
     var actor = CurrentActor.From(User);
+    var owner = await Workspace.ReadAsync(Context);
     var incoming = (Model.Type == RequestType.Pitch && actor.IsInvestor) || (Model.Type == RequestType.Invitation && actor.IsFounder);
     var counterpart = actor.IsInvestor ? Model.StartupName : Model.InvestorName;
     var href = actor.IsInvestor ? $"/startups/{Model.StartupId}" : $"/investors/{Model.InvestorId}";
@@ -21,7 +22,14 @@
             @if (Model.Type == RequestType.Pitch) { <a class="btn @(incoming && Model.Status == RequestStatus.Pending ? "btn-primary" : "btn-outline") btn-sm" href="/pitch-room/@(Model.Id)@(Model.InfoRequested ? "#information" : "")">@roomLabel</a> }
             @if (incoming && Model.Status == RequestStatus.Pending)
             {
+                @if (!owner.IsVerified || (actor.IsInvestor && !owner.Checks.AffiliationVerified))
+                {
+                    <a class="btn btn-outline btn-sm" href="/verification?pitch=@Model.Id">@(owner.IsVerified ? "Verify affiliation" : "Verify identity") to accept</a>
+                }
+                else
+                {
                 <form method="post" action="/requests/@Model.Id/respond" class="inline" asp-antiforgery="true"><input type="hidden" name="accept" value="true" /><button class="btn @(Model.Type == RequestType.Pitch ? "btn-outline" : "btn-primary") btn-sm">Accept</button></form>
+                }
                 <form method="post" action="/requests/@Model.Id/respond" class="inline" asp-antiforgery="true"><input type="hidden" name="accept" value="false" /><button class="btn btn-outline btn-sm" data-confirm="Decline? A new request will only be possible 14 days after the original send time.">Decline</button></form>
             }
             <details class="small"><summary class="linkbtn">View details</summary>

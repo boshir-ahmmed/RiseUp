@@ -1,0 +1,10 @@
+@model (ReportKind Kind, string Target, string Label)
+<details class="report-content">
+    <summary>@Model.Label</summary>
+    <form class="stack mt8" method="post" action="/reports" asp-antiforgery="true">
+        <input type="hidden" name="kind" value="@Model.Kind" />
+        <input type="hidden" name="target" value="@Model.Target" />
+        <label class="field"><span>Reason for reporting</span><textarea class="input" name="reason" rows="2" maxlength="500" required></textarea></label>
+        <button class="btn btn-outline btn-sm">Send to moderators</button>
+    </form>
+</details>

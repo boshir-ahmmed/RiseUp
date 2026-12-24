@@ -1,0 +1,13 @@
+@{ ViewData["Title"] = "All tools"; }
+<div class="container tools-page">
+    <header class="page-h">
+        <div><h1>All tools</h1><p>Find a page or jump straight to a task.</p></div>
+        <label class="tools-search" hidden>
+            <partial name="_Icon" model='"search"' />
+            <input aria-label="Find a tool" type="search" placeholder="Find a tool…" autocomplete="off" />
+        </label>
+    </header>
+    <p class="tools-empty card card-b" role="status" hidden>No tools match your search. Try another word or clear the search.</p>
+    @await Component.InvokeAsync("Shell", new { part = "Tools" })
+</div>
+@section Scripts { <script src="~/js/pages/tools.js" type="module" asp-append-version="true"></script> }

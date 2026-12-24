@@ -31,6 +31,7 @@ builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.N
 builder.Services.AddDataAccess(builder.Configuration, builder.Environment.IsProduction());
 builder.Services.AddAi(builder.Configuration, builder.Environment.IsProduction());
 builder.Services.AddFacade();
+builder.Services.AddScoped<WorkspaceSession>();
 if (!builder.Environment.IsDevelopment())
     builder.Services.PostConfigure<RiseUp.DataAccess.Services.MfaOptions>(options => options.AllowDemoCodes = false);
 builder.Services.PostConfigure<RiseUp.DataAccess.Seed.SeedOptions>(o => o.DemoMediaPath = Path.Combine(builder.Environment.ContentRootPath, o.DemoMediaPath));

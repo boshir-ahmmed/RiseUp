@@ -13,6 +13,6 @@ public sealed record StartupDetailDto(int Id, string Name, string Tagline, strin
     string? OwnerPhotoUrl = null, string? OwnerLogoUrl = null, int? PendingPitchRequestId = null, bool InvitationPending = false, string? FounderPublicName = null, IReadOnlyList<Profiles.TeamCard>? Team = null, bool PhoneVerified = false, string Country = "", string City = "", ProductStage? ProductStage = null,
     PublicationStatus PublicationStatus = PublicationStatus.Draft, bool IsRaising = false,
     LegalStructure LegalStructure = LegalStructure.Unregistered,
-    IReadOnlyList<StartupMetricDto>? PublicMetrics = null, Verification.BusinessVerification? BusinessVerification = null);
+    IReadOnlyList<StartupMetricDto>? PublicMetrics = null, Verification.BusinessVerification? BusinessVerification = null, int? ConversationId = null);
 
 public sealed record StartupMetricDto(int Id, string Name, string Value, DateOnly? Period, DateTime UpdatedAt);

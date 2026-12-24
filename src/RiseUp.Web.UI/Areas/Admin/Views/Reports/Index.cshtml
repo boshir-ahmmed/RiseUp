@@ -23,6 +23,19 @@
                 <p class="small mt8 mb0"><strong>Resolution</strong> <partial name="_ReadMore" model="(r.Resolution, 120)" /></p>
             }
             @if (TempData[$"inspected:{r.Id}"] is string inspected) { <div class="notice n-info small mt8">“@inspected”</div> }
+            @if (r.Startup is { } startup && (startup.Suspended || r.Status == ReportStatus.Open))
+            {
+                var action = startup.Suspended ? "Restore startup" : "Suspend startup";
+                <form method="post" action="/admin/startups/@startup.Id/suspend" class="account-review" asp-antiforgery="true">
+                    <input type="hidden" name="reportId" value="@r.Id" />
+                    <input type="hidden" name="suspend" value="@((!startup.Suspended).ToString().ToLowerInvariant())" />
+                    <h3>@action · @startup.Name</h3>
+                    <p>@(startup.Suspended ? "Eligible promotions will resume. Cancelled requests stay cancelled." : "Pending requests will be cancelled, chats disabled and promotions paused.") Resolve this report separately.</p>
+                    <label class="field"><span>Policy finding</span><input class="input" name="reason" required minlength="5" maxlength="500" /></label>
+                    <label class="check"><input type="checkbox" name="confirmed" value="true" required /> I confirm this action for @startup.Name (#@startup.Id).</label>
+                    <button class="btn @(startup.Suspended ? "btn-outline" : "btn-danger") btn-sm">@action</button>
+                </form>
+            }
             @if (r.Status == ReportStatus.Open)
             {
                 <div class="row mt8">

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="sculpt" viewBox="0 0 300 230" aria-hidden="true">
+<defs>
+<linearGradient id="glass" x2=".69" y2=".92"><stop stop-color="#fcfff5"/><stop offset=".22" stop-color="#b0f7d7"/><stop offset=".52" stop-color="#5ac699"/><stop offset=".92" stop-color="#008050"/><stop offset="1" stop-color="#55d69b"/></linearGradient>
+<linearGradient id="rim" x2=".95" y2=".38"><stop stop-color="#fff"/><stop offset=".33" stop-color="#a5f2c3"/><stop offset=".46" stop-color="#026a50"/><stop offset=".81" stop-color="#8cd6a9"/><stop offset="1" stop-color="#f5ffff"/></linearGradient>
+<radialGradient id="shine" cx=".32" cy=".28" r=".8"><stop stop-color="white" stop-opacity=".58"/><stop offset=".4" stop-color="#bcffe6" stop-opacity=".05"/><stop offset=".84" stop-color="#007249" stop-opacity=".21"/><stop offset="1" stop-color="#c6ffed" stop-opacity=".65"/></radialGradient>
+<radialGradient id="base"><stop stop-color="#065437" stop-opacity=".46"/><stop offset="1" stop-color="#02835a" stop-opacity="0"/></radialGradient>
+<path id="faceplate" d="M121 11Q125 9 131 11L195 37Q203 40 203 52V98Q203 158 136 202Q126 209 116 202Q49 162 49 98V52Q49 41 58 37Z"/>
+<g id="plate"><use href="#faceplate" x="8" fill="url(#rim)" stroke="#02633c"/><use href="#faceplate" stroke="url(#rim)" stroke-width="3" fill="url(#glass)"/><use href="#faceplate" fill="url(#shine)" transform="translate(6 5) scale(.95)" stroke="#edfff5" stroke-opacity=".62" stroke-width="2"/></g></defs>
+<ellipse cx="155" cy="210" rx="136" ry="17" fill="url(#base)"/>
+<g transform="translate(48 0) skewX(-14) rotate(-8 130 110)"><use href="#plate" transform="translate(83 47) scale(.77)" opacity=".48"/><use href="#plate" transform="translate(42 24) scale(.89)" opacity=".8"/><use href="#plate"/><path d="m91 108 24 24 51-56" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#056b44" stroke-width="14"/><path d="m89 104 24 24 51-56" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="white" stroke-width="13"/></g></svg>

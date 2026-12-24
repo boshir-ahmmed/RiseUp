@@ -8,7 +8,7 @@
     var (action, destination, hint) = status switch
     {
         VerificationStatus.Pending => ("View verification", "/verification", "Check your application and any documents still needed."),
-        VerificationStatus.Verified when actor.IsFounder && Model.Startup?.PublicationStatus != PublicationStatus.Published => ("Publish startup page", "/settings", "Your startup is private. Review and publish its page before sending pitches."),
+        VerificationStatus.Verified when actor.IsFounder && Model.Startup?.PublicationStatus != PublicationStatus.Published => ("Publish startup page", "/settings#publication", "Your startup is private. Review and publish its page before sending pitches."),
         VerificationStatus.Verified when actor.IsFounder => ("Open Pitch Studio", "/pitches", "Prepare your pitch and choose the investors you want to reach."),
         VerificationStatus.Verified when pitchCount > 0 => ("Review pitches", "/requests?show=pending", $"{pitchCount} pending {(pitchCount == 1 ? "pitch needs" : "pitches need")} your attention."),
         VerificationStatus.Verified => ("Discover startups", "/discover", "Explore startups that match your investment preferences."),
@@ -26,10 +26,7 @@
 {
     <section class="card card-b mt16"><h2>Your startup is private</h2><ol><li><a href="/verification">Verify your founder identity</a> to send pitches.</li><li><a href="/settings">Review and publish your startup page</a> so investors can visit it.</li><li><a href="/pitches">Prepare a pitch</a>. Videos, business documents and traction figures are optional.</li></ol><p class="small muted">Approved posts become publicly visible after you publish your startup page.</p></section>
 }
-@if (actor.IsInvestor)
-{
-    <section class="card card-b mt16"><h2>Set up your investor account</h2><ol><li><a href="/verification">Verify your identity</a> and <a href="/profile-evidence">submit your affiliation for review</a>.</li><li><a href="/settings#investment-preferences">Set your investment preferences</a>: sectors, stages and ticket range.</li><li><a href="/settings">Enable receiving pitches</a> after verification. You can browse startups while setting up.</li></ol></section>
-}
+<partial name="_AccountChecks" />
 <div class="grid g4">
     @if (actor.IsFounder)
     {

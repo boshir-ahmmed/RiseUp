@@ -24,9 +24,13 @@ document.addEventListener('click', async e => {
     const r = await post(`/posts/${save.dataset.save}/save`);
     if (!r.ok) return toast(r.title || 'Sign in to save posts.', false);
     const on = r.value === true;
-    save.classList.toggle('on', on);
-    save.setAttribute('aria-pressed', String(on));
-    const label = save.querySelector('span'); if (label) label.textContent = on ? 'Saved' : 'Save';
+    for (const control of document.querySelectorAll('[data-save]')) {
+      if (control.dataset.save !== save.dataset.save) continue;
+      control.classList.toggle('on', on);
+      control.setAttribute('aria-pressed', String(on));
+      const label = control.querySelector('span');
+      if (label) label.textContent = on ? 'Saved' : 'Save';
+    }
     toast(r.message || (on ? 'Saved.' : 'Removed from saved.'));
   }
 });

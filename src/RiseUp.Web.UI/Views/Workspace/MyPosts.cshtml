@@ -1,6 +1,7 @@
 @model MyPostsViewModel
 @{
     ViewData["Title"] = "Post & Reels";
+    var verified = (await Workspace.ReadAsync(Context)).IsVerified;
     var investor = CurrentActor.From(User).IsInvestor;
     var reels = Model.Tab == "reels";
     var noun = reels ? "reel" : "post";
@@ -16,7 +17,8 @@
     var balance = Model.Wallet?.PurchasedBalance ?? 0;
     var campaigns = Model.Promotions.Where(c => items.Any(p => p.Id == c.PostId)).ToList();
 }
-@if (!Model.StartupPublished) { <div class="notice n-info">Your approved posts stay private until you <a href="/settings">publish your startup page</a>.</div> }
+@if (!verified) { <div class="notice n-info mb16"><a href="/verification">Verify your identity</a> to save drafts and publish.</div> }
+@if (!investor && !Model.StartupPublished) { <div class="notice n-info">Your approved posts stay private until you <a href="/settings#publication">publish your startup page</a>.</div> }
 @functions {
     static string InvestorPrompt(PostCategory category) => category switch
     {
@@ -36,6 +38,12 @@
     <nav class="studio-tabs content-tabs" aria-label="Publication format">
         <a href="/my-posts?tab=posts" class="@(!reels ? "on" : null)" aria-current="@(!reels ? "page" : null)"><partial name="_Icon" model='"edit"' /> Posts</a>
         <a href="/my-posts?tab=reels" class="@(reels ? "on" : null)" aria-current="@(reels ? "page" : null)"><partial name="_Icon" model='"vid"' /> Reels</a>
+    </nav>
+    <nav class="task-links" aria-label="Publishing sections">
+        <a href="#compose-heading">Create or edit</a>
+        <a href="#preview-heading">Preview</a>
+        <a href="#publications">Your @Model.Tab (@items.Count)</a>
+        @if (!investor) { <a href="#campaigns">Promotions (@campaigns.Count)</a> }
     </nav>
     <div class="compose-grid">
         <section class="studio-panel preview-panel" aria-labelledby="preview-heading">
@@ -81,12 +89,12 @@
                     <input type="hidden" name="clientDuration" />
                 }
                 <small class="muted">Your title and @(reels ? "caption" : "content") go through a safety check before publication.</small>
-                <div class="compose-actions"><button class="btn btn-primary" name="intent" value="publish">Publish @noun</button>
-                    @if (!liveEdit) { <button class="btn btn-outline" name="intent" value="draft" formnovalidate>Save draft</button> }</div>
+                <div class="compose-actions"><button disabled="@(!verified)" class="btn btn-primary" name="intent" value="publish">Publish @noun</button>
+                    @if (!liveEdit) { <button class="btn btn-outline" disabled="@(!verified)" name="intent" value="draft" formnovalidate>Save draft</button> }</div>
             </form>
         </section>
     </div>
-    <section class="studio-panel library-panel">
+    <section class="studio-panel library-panel" id="publications">
         <header class="studio-panel-head"><h2>Your @Model.Tab</h2><span class="muted small">@items.Count total</span></header>
         @if (items.Count == 0) { <p class="empty">Your @Model.Tab and saved drafts will appear here.</p> }
         @foreach (var p in items)
@@ -129,7 +137,7 @@
     </section>
     @if (reels && Model.Teaser is { } teaser)
     {
-        <section class="studio-panel legacy-teaser"><h2>Pitch Studio teaser</h2>
+        <section class="studio-panel legacy-teaser" id="teaser"><h2>Pitch Studio teaser</h2>
             <div class="row"><video src="@teaser.Url" poster="@teaser.PosterUrl" controls muted playsinline data-feedvideo preload="none" aria-label="Your existing teaser"></video>
                 <div><p>Currently @(Model.PublicTeaser ? "public in Reels" : "private"). Move this video into a private reel draft to edit its caption and publish it for promotion.</p>
                     <form method="post" action="/my-posts/teaser/draft" asp-antiforgery="true"><button class="btn btn-outline">Move teaser to drafts</button></form>

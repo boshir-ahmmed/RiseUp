@@ -7,42 +7,36 @@ namespace RiseUp.Web.UI.Components;
 
 public sealed record NavItem(string Group, string Href, string Label, int Badge = 0);
 public sealed record TopItem(string Href, string Label, string Icon, int Badge = 0);
-public sealed record ShellModel(Actor Actor, ShellDto Shell, string Path, IReadOnlyList<TopItem> Top, IReadOnlyList<NavItem> Nav)
+public sealed record ShellModel(Actor Actor, ShellDto Shell, string Path, IReadOnlyList<TopItem> Top, IReadOnlyList<NavItem> Nav, bool HasSidebar)
 {
     public bool IsOn(string href) => href == "/" ? Path == "/" : href == "/admin" ? Path == "/admin"
         : Path.StartsWith("/pitch-room", StringComparison.OrdinalIgnoreCase) ? href == (Actor.IsInvestor ? "/requests" : "/pitches")
-        : Path.StartsWith(href, StringComparison.OrdinalIgnoreCase);
+        : Path.Equals(href, StringComparison.OrdinalIgnoreCase) || Path.StartsWith(href + "/", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
 /// Shared top bar and sidebar for public browsing and member workspaces.
 /// The shell data is loaded once per request and shared by both parts.
 /// </summary>
-public sealed class ShellViewComponent(IProfileFacade profiles) : ViewComponent
+public sealed class ShellViewComponent(WorkspaceSession workspace) : ViewComponent
 {
-    private static readonly ShellDto Guest = new("Guest", "", null, null, 0, false, false, 0, 0, 0, []);
-
-    public async Task<IViewComponentResult> InvokeAsync(string part)
+    public async Task<IViewComponentResult> InvokeAsync(string part, bool hasSidebar = false)
     {
         var actor = CurrentActor.From(HttpContext.User);
-        if (HttpContext.Items["shell"] is not ShellDto shell)
-        {
-            shell = actor.IsAuthenticated ? await profiles.GetShellAsync(actor, HttpContext.RequestAborted) : Guest;
-            HttpContext.Items["shell"] = shell;
-        }
+        var shell = await workspace.ReadAsync(HttpContext);
         var path = HttpContext.Request.Path.Value ?? "/";
-        return View(part, new ShellModel(actor, shell, path, TopItems(actor, shell), NavItems(actor, shell)));
+        return View(part, new ShellModel(actor, shell, path, TopItems(actor, shell), NavItems(actor, shell), hasSidebar));
     }
 
     private static List<TopItem> TopItems(Actor a, ShellDto s)
     {
-        var list = new List<TopItem> { new("/", "Home", "home") };
+        var list = new List<TopItem> { new("/", "Feed", "home") };
         if (!a.IsAuthenticated) list.AddRange([new("/startups", "Startups", "building"), new("/investors", "Investors", "compass"), new("/reels", "Reels", "play")]);
-        else if (a.IsFounder) list.AddRange([new("/discover", "Investors", "compass"), new("/pitches", "Pitch Studio", "pitch"), new("/requests", "Requests", "inbox", s.PendingBadge),
+        else if (a.IsFounder) list.AddRange([new("/discover", "Investors", "compass"), new("/pitches", "Pitch Studio", "pitch"), new("/requests", "Requests", "inbox", s.PendingBadge), new("/verification", "Verification", "shield"),
             new("/conversations", "Messages", "msg", s.UnreadMessages), new("/notifications", "Alerts", "bell", s.UnreadNotifications)]);
-        else if (a.IsInvestor) list.AddRange([new("/discover", "Discover", "compass"), new("/requests", "Pitches", "pitch", s.PendingBadge), new("/shortlist", "Shortlist", "star"),
+        else if (a.IsInvestor) list.AddRange([new("/discover", "Discover", "compass"), new("/requests", "Pitches", "pitch", s.PendingBadge), new("/shortlist", "Shortlist", "star"), new("/verification", "Verification", "shield"),
             new("/conversations", "Messages", "msg", s.UnreadMessages), new("/notifications", "Alerts", "bell", s.UnreadNotifications)]);
-        else if (a.IsTeamMember) list.AddRange([new("/conversations", "Messages", "msg", s.UnreadMessages), new("/notifications", "Alerts", "bell", s.UnreadNotifications)]);
+        else if (a.IsTeamMember) list.AddRange([new("/profile-evidence", "Verification", "shield"), new("/me/edit", "Profile", "profile"), new("/conversations", "Messages", "msg", s.UnreadMessages), new("/notifications", "Alerts", "bell", s.UnreadNotifications)]);
         else if (a.IsAnyAdmin) list.Add(new("/admin", "Admin", "shield"));
         return list;
     }
@@ -61,7 +55,6 @@ public sealed class ShellViewComponent(IProfileFacade profiles) : ViewComponent
                 new("About RiseUp", "/faq", "FAQ")]);
         else if (a.IsFounder)
             n.AddRange([
-                new("Workspace", "/", "Home feed"),
                 new("Workspace", "/dashboard", "Dashboard"),
                 new("Workspace", "/discover", "Discover"),
                 new("Workspace", "/pitches", "Pitch Studio"),
@@ -89,7 +82,7 @@ public sealed class ShellViewComponent(IProfileFacade profiles) : ViewComponent
         {
             n.Add(new("Administration", "/admin", "Overview"));
             if (a.AdminRole is Entities.Common.AdminRole.VerificationAdmin or Entities.Common.AdminRole.SuperAdmin)
-            { n.Add(new("Administration", "/admin/verification", "Verification queue")); n.Add(new("Administration", "/admin/profile-changes", "Profile name changes")); }
+            { n.Add(new("Administration", "/admin/verification", "Verification queue")); n.Add(new("Administration", "/profile-evidence", "Business and affiliation checks")); n.Add(new("Administration", "/admin/profile-changes", "Profile name changes")); }
             if (a.AdminRole == Entities.Common.AdminRole.Moderator) n.Add(new("Administration", "/admin/reports", "Reports"));
             if (a.AdminRole == Entities.Common.AdminRole.FinanceAdmin) n.Add(new("Administration", "/admin/finance", "Payments & ledger"));
             if (a.AdminRole == Entities.Common.AdminRole.SuperAdmin) n.Add(new("Administration", "/admin/audit", "Audit log"));
@@ -97,6 +90,16 @@ public sealed class ShellViewComponent(IProfileFacade profiles) : ViewComponent
         }
         if (a.IsTeamMember || a.IsAnyAdmin)
             n.AddRange([new("More", "/reels", "Reels"), new("More", "/startups", "Browse all startups")]);
+        if (a.IsFounder || a.IsInvestor)
+        {
+            n.InsertRange(0, [new("Network", "/", "Feed"), new("Network", "/startups", "Startups"),
+                new("Network", "/investors", "Investors"), new("Network", "/discover/connected", "Connections"),
+                new("Network", "/reels", "Reels"), new("Network", "/?tab=saved", "Saved")]);
+            n.AddRange([new("Account", "/me", "My profile"), new("Account", "/me/edit", "Edit profile"),
+                new("Account", "/profile-evidence", a.IsFounder ? "Business documents" : "Affiliation")]);
+            if (a.IsFounder) n.Add(new("Account", "/me/phone", "Phone verification"));
+        }
+        if (a.IsTeamMember) n.Add(new("Account", "/profile-evidence", "Identity checks"));
         return n;
     }
 }

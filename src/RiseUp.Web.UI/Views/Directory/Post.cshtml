@@ -1,6 +1,7 @@
 @model PostDetailDto
 @{
     var p = Model.Post;
+    var actor = CurrentActor.From(User);
     ViewData["Title"] = p.Title;
     ViewData["CanInteract"] = Model.CanInteract;
     var byParent = Model.Comments.ToLookup(c => c.ParentId);
@@ -23,7 +24,7 @@
                         <details><summary class="linkbtn tiny">Reply</summary><form method="post" action="/posts/@Model.Post.Id/comments" class="row mt8" style="flex-wrap:nowrap" asp-antiforgery="true"><input type="hidden" name="parentId" value="@c.Id" /><input class="input" name="body" maxlength="1000" required placeholder="Write a reply" /><button class="btn btn-dark btn-sm">Reply</button></form></details>
                     }
                     @if (c.IsMine) { <form method="post" action="/comments/@c.Id/delete" class="inline" asp-antiforgery="true"><button class="linkbtn tiny">Delete</button></form> }
-                    @if (User.Identity!.IsAuthenticated && !c.IsMine) { <form method="post" action="/reports" class="inline" asp-antiforgery="true"><input type="hidden" name="kind" value="@ReportKind.Comment" /><input type="hidden" name="target" value="comment:@c.Id" /><input type="hidden" name="reason" value="Reported from post page" /><button class="linkbtn tiny">Report</button></form> }
+                    @if (User.Identity!.IsAuthenticated && !c.IsMine) { <partial name="_ReportContent" model='(ReportKind.Comment, $"comment:{c.Id}", "Report comment")' /> }
                 </div>
                 }
                 @{ await RenderComments(byParent, c.Id, canInteract); }
@@ -42,26 +43,41 @@
             <header class="ig-h" style="border-bottom:1px solid var(--border)"><partial name="_PostAuthorAvatar" model="p" /><div style="flex:1;min-width:0"><div class="row" style="gap:6px"><a href="@(p.AuthorUrl)" class="ig-name">@p.AuthorName</a>@if (p.AuthorVerified) {<span class="vtick">✓</span>}</div><div class="tiny muted">@if (p.IsPromoted) {<span class="promo-l">Promoted · </span>}@p.Category.Label() · @Ui.Dhaka(p.PublishedAtUtc)</div></div><a class="btn btn-outline btn-sm" href="@(p.AuthorUrl)">View profile</a></header>
             <div class="pd-scroll" id="comments">
                 <h1 style="font-size:20px;margin-bottom:8px">@p.Title</h1>
-                <p class="small" style="white-space:pre-wrap;color:#1F2937">@p.Body</p>
+                <p class="small" style="white-space:pre-wrap;color:var(--slate)">@p.Body</p>
                 <div class="tiny muted">@Model.Views.ToString("N0") views · @p.Shares shares</div>
+                @if (actor.IsAuthenticated && !(actor.IsFounder && actor.StartupId == p.StartupId || actor.IsInvestor && actor.InvestorId == p.InvestorId))
+                {
+                    <partial name="_ReportContent" model='(ReportKind.Post, $"post:{p.Id}", "Report post")' />
+                }
                 <h4 class="mt24">Comments (@p.Comments)</h4>
                 @if (Model.Comments.Count == 0) { <p class="small muted">No comments yet.</p> }
                 @if (ViewData["OlderComments"] is true) { <a href="/posts/@p.Id">Latest comments</a> }
                 @{ await RenderComments(byParent, null, Model.CanInteract); }
                 @if (roots.Count == 50) { <a href="?before=@roots.Last().Id">Older comments</a> }
             </div>
-            <div class="ig-actions" style="border-top:1px solid var(--border)">
-                <button class="ig-ic @(p.LikedByMe ? "on" : "")" type="button" data-like="@p.Id" data-can="@(Model.CanInteract ? "1" : "0")" aria-pressed="@(p.LikedByMe ? "true" : "false")" aria-label="Like"><svg width="25" height="25" viewBox="0 0 24 24" fill="@(p.LikedByMe ? "#E0245E" : "none")" stroke="@(p.LikedByMe ? "#E0245E" : "currentColor")" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s-7.4-4.5-9.4-9C1.1 8.1 3.2 4.5 6.8 4.5c2.1 0 3.5 1.1 4.2 2.3.7-1.2 2.1-2.3 4.2-2.3 3.6 0 5.7 3.6 4.2 7-2 4.5-7.4 9-7.4 9z"/></svg></button>
-                <button class="ig-ic" type="button" data-share="@p.Id" data-can="@(Model.CanInteract ? "1" : "0")" aria-label="Share link"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21.5 3 10.5 13.5"/><path d="M21.5 3 15 21l-4.5-7.5L3 9l18.5-6z"/></svg></button>
+            <div class="pc-acts detail-actions">
+                @if (Model.CanInteract)
+                {
+                    <button type="button" class="@(p.LikedByMe ? "on" : "")" data-like="@p.Id" data-can="1" aria-pressed="@(p.LikedByMe ? "true" : "false")"><partial name="_Icon" model='"heart"' /><span>Like</span></button>
+                    <button type="button" data-share="@p.Id" data-can="1"><partial name="_Icon" model='"share"' /><span>Share</span></button>
+                }
+                @if (actor.IsFounder || actor.IsInvestor)
+                {
+                    <button type="button" class="@(p.SavedByMe ? "on" : "")" data-save="@p.Id" aria-pressed="@(p.SavedByMe ? "true" : "false")"><partial name="_Icon" model='"save"' /><span>@(p.SavedByMe ? "Saved" : "Save")</span></button>
+                }
             </div>
             <div class="ig-body"><div class="ig-likes"><span data-likes="@p.Id">@p.Likes</span> likes</div></div>
             @if (Model.CanInteract)
             {
                 <form class="ig-cform" method="post" action="/posts/@p.Id/comments" asp-antiforgery="true"><label class="sr" for="c-@p.Id">Add a comment</label><input id="c-@p.Id" name="body" maxlength="1000" placeholder="Add a comment…" autocomplete="off" required /><button>Post</button></form>
             }
-            else
+            else if (!actor.IsAuthenticated)
             {
-                <div class="ig-cform tiny muted" style="padding:10px 14px"><span><a href="/login">Sign in</a> as a verified founder or investor to like or comment.</span></div>
+                <div class="ig-cform small"><a href="/login?returnUrl=/posts/@p.Id">Sign in to save or respond</a></div>
+            }
+            else if (actor.IsFounder || actor.IsInvestor)
+            {
+                <div class="ig-cform small"><a href="/verification">Verify your identity to like, comment and share</a></div>
             }
         </div>
     </article>

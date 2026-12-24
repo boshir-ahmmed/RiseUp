@@ -6,7 +6,7 @@ using RiseUp.Framework.Results;
 
 namespace RiseUp.Facade.Moderation;
 
-public sealed class ModerationFacade(IGovernanceRepository governance, IConversationRepository conversations, Conversations.IConversationFacade chat, IUnitOfWork uow, ActivityRecorder activity) : IModerationFacade
+public sealed class ModerationFacade(IGovernanceRepository governance, IStartupRepository startups, IConversationRepository conversations, Conversations.IConversationFacade chat, IUnitOfWork uow, ActivityRecorder activity) : IModerationFacade
 {
     public async Task<Result<int>> ReportAsync(Actor actor, ReportKind kind, string target, string reason, int? conversationId = null, int? messageId = null, CancellationToken ct = default)
     {
@@ -33,9 +33,43 @@ public sealed class ModerationFacade(IGovernanceRepository governance, IConversa
     public Task<int> CountOpenReportsAsync(Actor moderator, CancellationToken ct) =>
         moderator.IsAdmin(AdminRole.Moderator) ? governance.CountOpenReportsAsync(ct) : Task.FromResult(0);
 
-    public async Task<IReadOnlyList<ReportDto>> ListReportsAsync(Actor moderator, int page = 1, bool history = false, CancellationToken ct = default) =>
-        !moderator.IsAdmin(AdminRole.Moderator) ? [] :
-        (await governance.ListReportsAsync(history ? null : ReportStatus.Open, (Math.Clamp(page, 1, int.MaxValue / 50) - 1) * 50, ct)).Select(r => new ReportDto(r.Id, r.Kind, r.TargetReference, r.Reason, r.Status, r.CreatedAtUtc, r.ResolutionNote)).ToList();
+    public async Task<IReadOnlyList<ReportDto>> ListReportsAsync(Actor moderator, int page = 1, bool history = false, CancellationToken ct = default)
+    {
+        if (!moderator.IsAdmin(AdminRole.Moderator)) return [];
+        var reports = await governance.ListReportsAsync(history ? null : ReportStatus.Open, (Math.Clamp(page, 1, int.MaxValue / 50) - 1) * 50, ct);
+        return await DescribeAsync(reports, ct);
+    }
+
+    public async Task<ReportDto?> GetReportAsync(Actor moderator, int id, CancellationToken ct)
+    {
+        if (!moderator.IsAdmin(AdminRole.Moderator)) return null;
+        var report = await governance.GetReportAsync(id, ct);
+        return report is null ? null : (await DescribeAsync([report], ct)).Single();
+    }
+
+    private async Task<IReadOnlyList<ReportDto>> DescribeAsync(IEnumerable<UserReport> reports, CancellationToken ct)
+    {
+        var result = new List<ReportDto>();
+        var targets = new Dictionary<int, ReportedStartup?>();
+        foreach (var r in reports)
+        {
+            // TargetReference is user-supplied. Resolve a canonical startup profile before offering any action.
+            ReportedStartup? target = null;
+            const string prefix = "startup:";
+            if (r.Kind == ReportKind.Profile && r.TargetReference.StartsWith(prefix, StringComparison.Ordinal)
+                && int.TryParse(r.TargetReference.AsSpan(prefix.Length), out var id) && id > 0 && r.TargetReference == $"{prefix}{id}")
+            {
+                if (!targets.TryGetValue(id, out target))
+                {
+                    var startup = await startups.GetByIdAsync(id, ct);
+                    target = startup is { IsDeleted: false } ? new(id, startup.Name, startup.IsSuspended) : null;
+                    targets[id] = target;
+                }
+            }
+            result.Add(new ReportDto(r.Id, r.Kind, r.TargetReference, r.Reason, r.Status, r.CreatedAtUtc, r.ResolutionNote, target));
+        }
+        return result;
+    }
 
     public async Task<Result<string>> InspectReportedMessageAsync(Actor moderator, int reportId, string reason, CancellationToken ct = default)
     {

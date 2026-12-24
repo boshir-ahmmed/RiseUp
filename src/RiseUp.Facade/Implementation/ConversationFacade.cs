@@ -38,7 +38,7 @@ public sealed class ConversationFacade(ConversationAccess access, IConversationR
     {
         var blockedBy = await BlockedByAsync(c, ct);
         return new(c.Id, parties.Title(actor), c.StartupId, c.InvestorId, preview, MemberRow(actor, c)?.Muted ?? false,
-            DisabledReason(parties, blockedBy), parties.Closed, blockedBy);
+            DisabledReason(parties, blockedBy), parties.Closed, blockedBy, MemberRow(actor, c)?.Archived ?? false);
     }
 
     public async Task<IReadOnlyList<ConversationSummaryDto>> ListAsync(Actor actor, CancellationToken ct = default)
@@ -257,6 +257,16 @@ public sealed class ConversationFacade(ConversationAccess access, IConversationR
         if (!blocked && existing is not null) connections.RemoveBlock(existing);
         await uow.SaveChangesAsync(ct);
         return Result.Success(blocked ? "Blocked. Messaging and shared document access are paused. You can still revoke grants in the library." : "Unblocked. Messaging and existing document grants resume if eligible.");
+    }
+
+    public async Task<Result> SetArchivedAsync(Actor actor, int conversationId, bool archived, CancellationToken ct = default)
+    {
+        var (conversation, kind, _) = await access.LoadAsync(actor, conversationId, ct);
+        if (conversation is null || kind is null || MemberRow(actor, conversation) is not { } member)
+            return Result.Failure(Guard.Forbidden());
+        member.Archived = archived;
+        await uow.SaveChangesAsync(ct);
+        return Result.Success(archived ? "Moved to Archived. Your notification settings are unchanged." : "Moved to Inbox.");
     }
 
     public async Task<Result> SetMutedAsync(Actor actor, int conversationId, bool muted, CancellationToken ct = default)

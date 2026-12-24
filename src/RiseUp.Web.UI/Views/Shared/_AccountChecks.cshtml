@@ -1,0 +1,33 @@
+@{
+    var actor = CurrentActor.From(User);
+    var state = await Workspace.ReadAsync(Context);
+    var c = state.Checks;
+    var pitch = Context.Request.Query["pitch"].ToString();
+    var returnId = int.TryParse(pitch, out var id) && id > 0 && actor.IsInvestor ? id : 0;
+    var identity = state.IsVerified ? "Verified" : c.Identity switch
+    {
+        VerificationStatus.Pending => "In review",
+        VerificationStatus.Rejected => "Review feedback →",
+        VerificationStatus.Expired or VerificationStatus.Verified => "Renew →",
+        _ => "Review checks →"
+    };
+    var evidence = returnId > 0 ? $"/profile-evidence?pitch={id}" : "/profile-evidence";
+}
+@if (actor.IsFounder || actor.IsInvestor)
+{
+    <nav class="check-links" aria-label="Verification and access">
+        <a href="@(returnId > 0 ? $"/verification?pitch={id}" : "/verification")"><strong>Identity</strong><span>@identity</span></a>
+        @if (actor.IsFounder)
+        {
+            <a href="/settings#publication"><strong>Startup page</strong><span>@(c.Published ? "Published" : "Review & publish →")</span></a>
+            <a href="/profile-evidence"><strong>Business documents</strong><span>Review checklist →</span></a>
+            <a href="/me/phone"><strong>Phone</strong><span>@(c.PhoneVerified ? "Verified · Change →" : "Verify phone →")</span></a>
+        }
+        else
+        {
+            <a href="@evidence"><strong>Affiliation</strong><span>@(c.AffiliationVerified ? "Approved" : "Review evidence →")</span></a>
+            <a href="/settings#investment-preferences"><strong>Pitch preferences</strong><span>@(!c.IntakeConfigured ? "Review requirements →" : c.Receiving && state.IsVerified ? "Receiving pitches" : "Receiving off →")</span></a>
+        }
+    </nav>
+    @if (returnId > 0) { <a class="btn btn-outline mb16" href="/pitch-room/@returnId">Return to pitch</a> }
+}
