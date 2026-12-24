@@ -441,4 +441,57 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.Equal(bytes, await founder.GetByteArrayAsync(path));
         Assert.Equal(HttpStatusCode.NotFound, (await outsider.GetAsync(path)).StatusCode);
     }
+
+    private static async Task UploadLibraryFile(HttpClient founder, string name, string kind)
+    {
+        var page = await founder.GetStringAsync("/library");
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent(Hidden(page, "__RequestVerificationToken")), "__RequestVerificationToken" },
+            { new StringContent(kind), "kind" },
+            { new ByteArrayContent("%PDF-1.4 sample"u8.ToArray()), "file", name }
+        };
+        using var sent = await founder.PostAsync("/library/upload", form);
+        Assert.Equal(HttpStatusCode.Redirect, sent.StatusCode);
+    }
+
+    [Fact]
+    public async Task ConfidentialLibraryRequiresExplicitGrantAndRevokeChoices()
+    {
+        using var founder = await Login(Founder);
+        using var investor = await Login(Investor);
+        using var outsider = await Login("imran@angel.example");
+        await UploadLibraryFile(founder, "forecast.pdf", "Supporting");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        var id = await db.PrivateDocuments.Where(d => d.FileName == "forecast.pdf").Select(d => d.Id).SingleAsync();
+        var grant = $"/library/{id}/grant";
+        var file = $"/library/{id}/download";
+        var initial = await founder.GetStringAsync("/library");
+        var recipient = Hidden(initial, "investorId");
+        Dictionary<string, string> Choice(bool flag) => new() { ["grant"] = flag.ToString(), ["investorId"] = recipient };
+        await Submit(founder, initial, grant, Choice(true));
+        Assert.Empty(await db.DocumentAccessGrants.Where(g => g.DocumentId == id).ToListAsync());
+        await scope.ServiceProvider.GetRequiredService<Facade.ConfidentialDocuments.IDocumentFacade>().ProcessScanQueueAsync();
+        var clean = await founder.GetStringAsync("/library");
+        for (var i = 0; i < 2; i++) await Submit(founder, clean, grant, Choice(true));
+        Assert.Equal(1, await db.Notifications.CountAsync(n => n.Link == $"/library#document-{id}"));
+        Assert.False(await db.Outbox.AnyAsync(e => e.Type == "notification.email" && e.Payload.Contains("forecast.pdf")));
+        Assert.Contains("forecast.pdf", await investor.GetStringAsync("/library"));
+        Assert.DoesNotContain("forecast.pdf", await outsider.GetStringAsync("/library"));
+        Assert.Equal(HttpStatusCode.Redirect, (await outsider.GetAsync(file)).StatusCode);
+        using var incomplete = await founder.PostAsync(grant, new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = Hidden(clean, "__RequestVerificationToken"), ["investorId"] = recipient
+        }));
+        Assert.Equal(HttpStatusCode.BadRequest, incomplete.StatusCode);
+        using var allowed = await investor.GetAsync(file);
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        Assert.True(allowed.Headers.CacheControl?.NoStore);
+        Assert.Equal("%PDF-1.4 sample", await allowed.Content.ReadAsStringAsync());
+        await Submit(founder, await founder.GetStringAsync("/library"), grant, Choice(false));
+        Assert.DoesNotContain("forecast.pdf", await investor.GetStringAsync("/library"));
+        Assert.Equal(HttpStatusCode.Redirect, (await investor.GetAsync(file)).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await investor.GetAsync($"/library/{id}/preview")).StatusCode);
+    }
 }

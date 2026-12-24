@@ -17,8 +17,21 @@ namespace RiseUp.DataAccess.Repositories;
 
 public sealed class DocumentRepository(RiseUpDbContext db, RiseUp.Framework.Time.IClock clock) : Repository<PrivateDocument>(db), IDocumentRepository
 {
+    public Task<PrivateDocument?> ReadCurrentAsync(int id, CancellationToken ct) =>
+        Set.AsNoTracking().SingleOrDefaultAsync(d => d.Id == id, ct);
+
+    // Serialize quota and grant decisions for this library inside the caller's transaction.
+    // SQLite already serializes writers. SQL Server needs an update lock before counting rows.
+    public Task<Startup?> GetLibraryForUpdateAsync(int startupId, CancellationToken ct)
+    {
+        var startup = Db.Database.IsSqlServer()
+            ? Db.Startups.FromSql($"SELECT * FROM [Startups] WITH (UPDLOCK) WHERE [Id] = {startupId}")
+            : Db.Startups.Where(s => s.Id == startupId);
+        return startup.AsNoTracking().SingleOrDefaultAsync(ct);
+    }
+
     public async Task<IReadOnlyList<PrivateDocument>> ListForStartupAsync(int startupId, CancellationToken ct = default) =>
-        await Set.Where(d => d.StartupId == startupId).OrderBy(d => d.Id).ToListAsync(ct);
+        await Set.AsNoTracking().Where(d => d.StartupId == startupId).OrderBy(d => d.Id).ToListAsync(ct);
     public async Task<IReadOnlyList<PrivateDocument>> ListPendingScanAsync(int take, CancellationToken ct = default) =>
         await Set.Where(d => d.ScanStatus == ScanStatus.Pending &&
             (d.UpdatedAtUtc == null || d.UpdatedAtUtc <= clock.UtcNow.AddMinutes(-5)))

@@ -14,11 +14,20 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
 {
     private async Task<bool> IsOwnerAsync(Actor actor, int startupId, CancellationToken ct) =>
         actor.IsFounder && actor.StartupId == startupId &&
-        await startups.GetByIdAsync(startupId, ct) is { IsDeleted: false } startup && startup.OwnerAccountId == actor.AccountId;
+        (await startups.GetManyAsync([startupId], ct)).SingleOrDefault() is { IsDeleted: false } startup && startup.OwnerAccountId == actor.AccountId;
 
     private async Task<bool> IsVerifiedInvestorAsync(Actor actor, CancellationToken ct) =>
-        actor.IsInvestor && actor.InvestorId is int id && await investors.GetByIdAsync(id, ct) is { } investor &&
+        actor.IsInvestor && actor.InvestorId is int id && (await investors.GetManyAsync([id], ct)).SingleOrDefault() is { } investor &&
         investor.AccountId == actor.AccountId && investor.IsActiveVerifiedAt(clock.UtcNow);
+
+    private async Task<Startup?> OwnedLibraryForUpdateAsync(Actor actor, CancellationToken ct)
+    {
+        if (!actor.IsFounder || actor.StartupId is not int id) return null;
+        var startup = await documents.GetLibraryForUpdateAsync(id, ct);
+        return startup is { IsDeleted: false } && startup.OwnerAccountId == actor.AccountId ? startup : null;
+    }
+
+    private static bool RequiresNda(PrivateDocument d) => d.Kind is DocumentKind.Financial or DocumentKind.Legal;
 
     private async Task<bool> CanReceiveAsync(Actor actor, PrivateDocument document, CancellationToken ct) =>
         document.ScanStatus == ScanStatus.Clean && await IsVerifiedInvestorAsync(actor, ct) &&
@@ -26,28 +35,34 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
 
     public async Task<Result<NdaDocumentDto>> NdaPromptAsync(Actor actor, int documentId, CancellationToken ct)
     {
-        var permission = await AuthorizeDownloadAsync(actor, documentId, ct);
-        if (permission.IsSuccess || permission.Error.Code != "nda_required") return Guard.NotFound("Agreement");
-        var document = (await documents.GetByIdAsync(documentId, ct))!;
+        var document = await documents.ReadCurrentAsync(documentId, ct);
+        if (document is null || !RequiresNda(document) || !await CanReceiveAsync(actor, document, ct) ||
+            await documents.HasNdaAsync(document.StartupId, actor.InvestorId!.Value, NdaAgreement.Version, ct))
+            return Guard.NotFound("Agreement");
         var startup = await startups.GetByIdAsync(document.StartupId, ct);
         return Result.Success(new NdaDocumentDto(documentId, startup?.Name ?? "Startup", document.FileName));
     }
 
     public async Task<Result> SetKindAsync(Actor actor, int documentId, DocumentKind kind, CancellationToken ct)
     {
+        await using var tx = await uow.BeginTransactionAsync(ct);
+        var library = await OwnedLibraryForUpdateAsync(actor, ct);
         var document = await documents.GetByIdAsync(documentId, ct);
-        if (document is null || !await IsOwnerAsync(actor, document.StartupId, ct)) return Result.Failure(Guard.Forbidden());
+        if (library is null || library.IsSuspended || document is null || library.Id != document.StartupId) return Result.Failure(Guard.Forbidden());
         if (document.Kind == DocumentKind.PitchDeck || kind is not (DocumentKind.Supporting or DocumentKind.Financial or DocumentKind.Legal))
             return Result.Failure(ErrorCodes.Validation, "Choose a supporting, financial or legal category for this PDF.");
+        if (document.Kind == kind) return Result.Success("Document category unchanged.");
         document.Kind = kind;
         await activity.AuditAsync(actor, "Document category updated", $"document:{documentId}", kind.ToString(), ct: ct);
         await uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return Result.Success("Document category saved. Financial and legal files require an NDA and watermarked copies.");
     }
 
     public async Task<Result> AcceptNdaAsync(Actor actor, int documentId, string version, CancellationToken ct)
     {
-        var document = await documents.GetByIdAsync(documentId, ct);
+        await using var tx = await uow.BeginTransactionAsync(ct);
+        var document = await documents.ReadCurrentAsync(documentId, ct);
         if (!actor.IsInvestor || version != NdaAgreement.Version || document is null ||
             document.Kind is not (DocumentKind.Financial or DocumentKind.Legal) ||
             actor.InvestorId is null || !await CanReceiveAsync(actor, document, ct))
@@ -59,26 +74,46 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
             try { await uow.SaveChangesAsync(ct); }
             catch (PersistenceConflictException) { return Result.Failure(ErrorCodes.Conflict, "Refresh and retry the agreement."); }
         }
+        await tx.CommitAsync(ct);
         return Result.Success("Agreement accepted for this startup.");
     }
 
     public async Task<Result<(Stream Content, string FileName)>> OpenAsync(Actor actor, int documentId, CancellationToken ct)
     {
-        var permission = await AuthorizeDownloadAsync(actor, documentId, ct);
+        var permission = await CheckAccessAsync(actor, documentId, ct);
         if (permission.IsFailure) return permission.Error;
-        var document = await documents.GetByIdAsync(documentId, ct);
-        var stream = await storage.OpenAsync(permission.Value.StorageKey, ct);
-        if (stream is null) return Guard.NotFound("Document");
-        if (actor.IsInvestor && document!.Kind is DocumentKind.Financial or DocumentKind.Legal)
+        var document = permission.Value!;
+        Stream? content;
+        try { content = await storage.OpenAsync(document.StorageKey, ct); }
+        catch (FileNotFoundException) { return Guard.NotFound("Document"); }
+        if (content is null) return Guard.NotFound("Document");
+        try
         {
-            using (stream)
+            if (actor.IsInvestor && RequiresNda(document))
             {
-                try { return Result.Success((watermarker.Apply(stream, $"{actor.Name} (investor {actor.InvestorId})", clock.UtcNow), document.FileName)); }
+                using var source = content;
+                try { content = watermarker.Apply(source, $"{actor.Name} (investor {actor.InvestorId})", clock.UtcNow); }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 { return new Error(ErrorCodes.Validation, "This PDF could not be watermarked. Ask the founder for an unlocked, readable PDF."); }
             }
+
+            // File I/O and watermarking may outlive a grant. Recheck before releasing bytes.
+            await using var tx = await uow.BeginTransactionAsync(ct);
+            var current = await CheckAccessAsync(actor, documentId, ct);
+            if (current.IsFailure) return current.Error;
+            if (current.Value!.Kind != document.Kind || current.Value.StorageKey != document.StorageKey)
+                return new Error(ErrorCodes.Conflict, "This document changed. Refresh the library and try again.");
+            await activity.AuditAsync(actor, "Confidential document download", $"document:{documentId}", "file prepared", ct: ct);
+            await uow.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            var result = Result.Success((content, document.FileName));
+            content = null; // The MVC file result now owns the stream.
+            return result;
         }
-        return Result.Success((stream, permission.Value.FileName));
+        finally
+        {
+            if (content is not null) await content.DisposeAsync();
+        }
     }
 
     public async Task<int> ProcessScanQueueAsync(CancellationToken ct = default)
@@ -123,10 +158,16 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
     /// <summary>FR-030: one pitch deck (PDF/PPTX ≤ 20 MB) and up to 10 supporting PDFs (≤ 10 MB). Files start quarantined.</summary>
     public async Task<Result<int>> RegisterUploadAsync(Actor owner, string fileName, DocumentKind kind, long sizeBytes, string storageKey, CancellationToken ct = default)
     {
-        if (owner.StartupId is null || !await IsOwnerAsync(owner, owner.StartupId.Value, ct)) return Guard.Forbidden();
+        fileName = Path.GetFileName(fileName?.Replace('\\', '/'))?.Trim() ?? "";
+        if (fileName.Length is 0 or > 200 || fileName.Any(char.IsControl) || sizeBytes <= 0 ||
+            string.IsNullOrWhiteSpace(storageKey) || storageKey.Length > 200)
+            return new Error(ErrorCodes.Validation, "Choose a non-empty file with a name of at most 200 characters.");
         if (!Enum.IsDefined(kind)) return new Error(ErrorCodes.Validation, "Choose a supported document type.");
         var ext = Path.GetExtension(fileName).ToLowerInvariant();
-        var existing = await documents.ListForStartupAsync(owner.StartupId.Value, ct);
+        await using var tx = await uow.BeginTransactionAsync(ct);
+        var library = await OwnedLibraryForUpdateAsync(owner, ct);
+        if (library is null || library.IsSuspended) return Guard.Forbidden();
+        var existing = await documents.ListForStartupAsync(library.Id, ct);
         if (kind == DocumentKind.PitchDeck)
         {
             if (ext is not (".pdf" or ".pptx")) return new Error(ErrorCodes.Validation, "Pitch decks must be PDF or PPTX.");
@@ -139,53 +180,69 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
             if (sizeBytes > BusinessRules.SupportingDocMaxBytes) return new Error(ErrorCodes.Validation, "Supporting documents are limited to 10 MB.");
             if (existing.Count(d => d.Kind != DocumentKind.PitchDeck) >= BusinessRules.SupportingDocMaxCount) return new Error(ErrorCodes.Conflict, "Maximum of 10 supporting documents reached.");
         }
-        var doc = new PrivateDocument { StartupId = owner.StartupId.Value, FileName = Path.GetFileName(fileName), Kind = kind, SizeBytes = sizeBytes, StorageKey = storageKey, ScanStatus = ScanStatus.Pending };
+        var doc = new PrivateDocument { StartupId = library.Id, FileName = fileName, Kind = kind, SizeBytes = sizeBytes, StorageKey = storageKey, ScanStatus = ScanStatus.Pending };
         await documents.AddAsync(doc, ct);
         await uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return Result.Success(doc.Id, "Uploaded to quarantine. Sharing unlocks once the malware scan is clean.");
     }
 
     public async Task<Result> GrantAsync(Actor owner, int documentId, int investorId, CancellationToken ct = default)
     {
-        var d = await documents.GetByIdAsync(documentId, ct);
-        if (d is null || !await IsOwnerAsync(owner, d.StartupId, ct)) return Result.Failure(Guard.Forbidden());
+        await using var tx = await uow.BeginTransactionAsync(ct);
+        var startup = await OwnedLibraryForUpdateAsync(owner, ct);
+        var d = await documents.ReadCurrentAsync(documentId, ct);
+        if (startup is null || d is null || d.StartupId != startup.Id || investorId <= 0) return Result.Failure(Guard.Forbidden());
         if (d.ScanStatus != ScanStatus.Clean) return Result.Failure(ErrorCodes.UploadPendingScan, "This file is still being scanned.");
-        var startup = await startups.GetByIdAsync(d.StartupId, ct);
-        if (startup is null || startup.IsSuspended) return Result.Failure(Guard.Forbidden());
-        var investor = await investors.GetByIdAsync(investorId, ct);
+        if (startup.IsSuspended) return Result.Failure(Guard.Forbidden());
+        var investor = (await investors.GetManyAsync([investorId], ct)).SingleOrDefault();
         if (investor is null || !investor.IsActiveVerifiedAt(clock.UtcNow)) return Result.Failure(ErrorCodes.InvestorNotVerified, "Documents can only be shared with verified investors.");
         if (!await documents.CanShareAsync(documentId, investorId, ct))
             return Result.Failure(ErrorCodes.NotConnected, "Sharing requires a connection with no active block.");
         if (await documents.GetActiveGrantAsync(documentId, investorId, ct) is null)
         {
             await documents.AddGrantAsync(new Entities.Startups.DocumentAccessGrant { DocumentId = documentId, InvestorId = investorId, GrantedAtUtc = clock.UtcNow }, ct);
-            await activity.NotifyAccountAsync(investor.AccountId, $"{startup?.Name ?? "A startup"} shared {d.FileName} with you.", $"/library#document-{d.Id}", ct);
+            await activity.AuditAsync(owner, "Document access granted", $"document:{documentId}", $"investor:{investorId}", ct: ct);
+            await activity.NotifyAccountAsync(investor.AccountId, $"{startup.Name} shared a confidential document with you.", $"/library#document-{d.Id}", ct);
         }
         await uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return Result.Success("Access granted to this investor only.");
     }
 
     public async Task<Result> RevokeAsync(Actor owner, int documentId, int investorId, CancellationToken ct = default)
     {
-        var d = await documents.GetByIdAsync(documentId, ct);
-        if (d is null || !await IsOwnerAsync(owner, d.StartupId, ct)) return Result.Failure(Guard.Forbidden());
-        if (await documents.GetActiveGrantAsync(documentId, investorId, ct) is { } grant) grant.RevokedAtUtc = clock.UtcNow;
+        await using var tx = await uow.BeginTransactionAsync(ct);
+        var startup = await OwnedLibraryForUpdateAsync(owner, ct);
+        var d = await documents.ReadCurrentAsync(documentId, ct);
+        if (startup is null || d is null || d.StartupId != startup.Id || investorId <= 0) return Result.Failure(Guard.Forbidden());
+        var grant = await documents.GetActiveGrantAsync(documentId, investorId, ct);
+        if (grant is null) return Result.Success("Access is already revoked.");
+        grant.RevokedAtUtc = clock.UtcNow;
+        await activity.AuditAsync(owner, "Document access revoked", $"document:{documentId}", $"investor:{investorId}", ct: ct);
         await uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return Result.Success("Access revoked immediately.");
     }
 
     public async Task<Result<(string StorageKey, string FileName)>> AuthorizeDownloadAsync(Actor actor, int documentId, CancellationToken ct = default)
     {
-        var d = await documents.GetByIdAsync(documentId, ct);
+        var permission = await CheckAccessAsync(actor, documentId, ct);
+        if (permission.IsFailure) return permission.Error;
+        return Result.Success((permission.Value!.StorageKey, permission.Value.FileName));
+    }
+
+    private async Task<Result<PrivateDocument>> CheckAccessAsync(Actor actor, int documentId, CancellationToken ct)
+    {
+        var d = await documents.ReadCurrentAsync(documentId, ct);
         if (d is null) return Guard.NotFound("Document");
-        if (d.ScanStatus != ScanStatus.Clean) return new Error(ErrorCodes.UploadPendingScan, "This file is still being scanned.");
-        var allowed = await IsOwnerAsync(actor, d.StartupId, ct) || await CanReceiveAsync(actor, d, ct);
-        if (!allowed) return new Error(ErrorCodes.ForbiddenDocument, "You do not have access to this document.");
-        if (actor.IsInvestor && d.Kind is DocumentKind.Financial or DocumentKind.Legal &&
+        if (!await IsOwnerAsync(actor, d.StartupId, ct) && !await CanReceiveAsync(actor, d, ct))
+            return new Error(ErrorCodes.ForbiddenDocument, "You do not have access to this document.");
+        if (d.ScanStatus != ScanStatus.Clean)
+            return new Error(ErrorCodes.UploadPendingScan, "Only files with a clean scan can be opened.");
+        if (actor.IsInvestor && RequiresNda(d) &&
             !await documents.HasNdaAsync(d.StartupId, actor.InvestorId!.Value, NdaAgreement.Version, ct))
             return new Error("nda_required", "Accept the confidentiality agreement before opening financial or legal files.");
-        await activity.AuditAsync(actor, "Confidential document download", $"document:{d.Id}", "authorised access", ct: ct);
-        await uow.SaveChangesAsync(ct);
-        return Result.Success((d.StorageKey, d.FileName));
+        return Result.Success(d);
     }
 }
