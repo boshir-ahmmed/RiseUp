@@ -44,13 +44,25 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
     private const string ClosedReason = "The other party deleted their account. The remaining history is read-only.";
 
     /// <summary>FR-092/108/147/149: blocks and punitive suspensions disable messaging; ordinary lapse does not.</summary>
-    private async Task<string?> DisabledReasonAsync(Conversation c, CancellationToken ct, ConversationParties? parties = null)
+    private static string? DisabledReason(ConversationParties parties, MemberKind? blockedBy)
     {
-        parties ??= await ConversationParties.LoadAsync(c, startups, investors, ct);
         if (parties.Closed) return ClosedReason;
-        if (await connections.GetBlockAsync(c.StartupId, c.InvestorId, ct) is not null) return "Messaging is paused because one party blocked the other.";
+        if (blockedBy is not null) return "Messaging is paused because one party blocked the other.";
         if (parties.Startup?.IsSuspended == true || parties.Investor?.IsSuspended == true) return "Messaging is disabled while an account is suspended.";
         return null;
+    }
+
+    private async Task<MemberKind?> BlockedByAsync(Conversation c, CancellationToken ct) =>
+        (await connections.GetBlockAsync(c.StartupId, c.InvestorId, ct))?.BlockedBy;
+
+    private async Task<string?> DisabledReasonAsync(Conversation c, CancellationToken ct) =>
+        DisabledReason(await ConversationParties.LoadAsync(c, startups, investors, ct), await BlockedByAsync(c, ct));
+
+    private async Task<ConversationSummaryDto> SummaryAsync(Actor actor, Conversation c, ConversationParties parties, string? preview, CancellationToken ct)
+    {
+        var blockedBy = await BlockedByAsync(c, ct);
+        return new(c.Id, parties.Title(actor), c.StartupId, c.InvestorId, preview, MemberRow(actor, c)?.Muted ?? false,
+            DisabledReason(parties, blockedBy), parties.Closed, blockedBy);
     }
 
     public async Task<IReadOnlyList<ConversationSummaryDto>> ListAsync(Actor actor, CancellationToken ct = default)
@@ -74,8 +86,7 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
                 var author = closed ? "Deleted user" : last.AuthorName;
                 preview = last.DeletedAtUtc is not null ? "Message deleted" : $"{author}: {(last.Body.Length > 0 ? last.Body : last.Attachment?.FileName)}";
             }
-            result.Add(new ConversationSummaryDto(c.Id, parties.Title(actor), c.StartupId, c.InvestorId, preview,
-                MemberRow(actor, c)?.Muted ?? false, await DisabledReasonAsync(c, ct, parties), parties.Closed));
+            result.Add(await SummaryAsync(actor, c, parties, preview, ct));
         }
         return result;
     }
@@ -141,7 +152,7 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
             var otherId = kind == MemberKind.Owner ? investor?.AccountId : startup?.OwnerAccountId;
             if (otherId is int oid && await accounts.GetByIdAsync(oid, ct) is { DeletedAtUtc: null } other) { email = other.Email; phone = other.Phone; }
         }
-        var summary = new ConversationSummaryDto(c.Id, parties.Title(actor), c.StartupId, c.InvestorId, null, MemberRow(actor, c)?.Muted ?? false, await DisabledReasonAsync(c, ct, parties), parties.Closed);
+        var summary = await SummaryAsync(actor, c, parties, null, ct);
         return Result.Success(new ConversationDto(summary, members, dtos, email, phone, older));
     }
 
@@ -255,8 +266,12 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
     public async Task<Result> SetBlockedAsync(Actor actor, int conversationId, bool blocked, CancellationToken ct = default)
     {
         var (c, kind) = await LoadAsync(actor, conversationId, ct);
-        if (c is null || kind is null or MemberKind.Team) return Result.Failure(Guard.Forbidden());
+        if (c is null || kind is not (MemberKind.Owner or MemberKind.Investor)) return Result.Failure(Guard.Forbidden());
+        if ((await ConversationParties.LoadAsync(c, startups, investors, ct)).Closed)
+            return Result.Failure(ErrorCodes.MessagingDisabled, ClosedReason);
         var existing = await connections.GetBlockAsync(c.StartupId, c.InvestorId, ct);
+        if (existing is not null && existing.BlockedBy != kind)
+            return Result.Failure(Guard.Forbidden("Only the party who placed this block can change it."));
         if (blocked && existing is null)
         {
             await connections.AddBlockAsync(new BlockRelationship { StartupId = c.StartupId, InvestorId = c.InvestorId, BlockedBy = kind.Value }, ct);
@@ -265,7 +280,7 @@ public sealed class ConversationFacade(IConversationRepository conversations, IC
         }
         if (!blocked && existing is not null) connections.RemoveBlock(existing);
         await uow.SaveChangesAsync(ct);
-        return Result.Success(blocked ? "Blocked. Messaging is paused and new requests are prevented." : "Unblocked. Messaging resumes if no other restriction applies.");
+        return Result.Success(blocked ? "Blocked. Messaging and shared document access are paused. You can still revoke grants in the library." : "Unblocked. Messaging and existing document grants resume if eligible.");
     }
 
     public async Task<Result> SetMutedAsync(Actor actor, int conversationId, bool muted, CancellationToken ct = default)
