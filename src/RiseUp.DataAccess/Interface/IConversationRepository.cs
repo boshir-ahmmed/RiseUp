@@ -16,6 +16,7 @@ namespace RiseUp.Entities.Abstractions;
 public interface IConversationRepository : IRepository<Conversation>
 {
     Task<Conversation?> GetWithMembersAsync(int id, CancellationToken ct = default);
+    Task<Conversation?> GetDeliverySnapshotAsync(int id, CancellationToken ct);
     Task<Conversation?> GetByPairAsync(int startupId, int investorId, CancellationToken ct = default);
     Task<IReadOnlyList<Conversation>> ListForStartupAsync(int startupId, CancellationToken ct = default);
     Task<IReadOnlyList<Conversation>> ListForInvestorAsync(int investorId, CancellationToken ct = default);

@@ -201,7 +201,12 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     public async Task<IActionResult> Members(int id, int[] teamIds, CancellationToken ct) { Flash(await conversations.SetTeamMembersAsync(Actor, id, teamIds, ct)); return Redirect($"/conversations/{id}"); }
 
     [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/conversations/{id:int}/block")]
-    public async Task<IActionResult> Block(int id, bool blocked, CancellationToken ct) { Flash(await conversations.SetBlockedAsync(Actor, id, blocked, ct)); return Redirect($"/conversations/{id}"); }
+    public async Task<IActionResult> Block(int id, bool? blocked, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || blocked is null) return BadRequest();
+        Flash(await conversations.SetBlockedAsync(Actor, id, blocked.Value, ct));
+        return Redirect($"/conversations/{id}");
+    }
 
     [Authorize(Policy = Policies.ChatParticipant), HttpPost("/conversations/{id:int}/archive")]
     public async Task<IActionResult> Archive(int id, bool? archived, CancellationToken ct)
@@ -214,7 +219,12 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     }
 
     [Authorize(Policy = Policies.ChatParticipant), HttpPost("/conversations/{id:int}/mute")]
-    public async Task<IActionResult> Mute(int id, bool muted, CancellationToken ct) { Flash(await conversations.SetMutedAsync(Actor, id, muted, ct)); return Redirect($"/conversations/{id}"); }
+    public async Task<IActionResult> Mute(int id, bool? muted, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || muted is null) return BadRequest();
+        Flash(await conversations.SetMutedAsync(Actor, id, muted.Value, ct));
+        return Redirect($"/conversations/{id}");
+    }
 
     // ------------------------------------------------------------ team accounts (owner)
     [Authorize(Policy = Policies.Founder), HttpPost("/team/{id:int}/visibility")]

@@ -345,4 +345,25 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
             Assert.Equal(Entities.Common.RequestStatus.Pending, await db.ConnectionRequests.Where(r => r.Id == id).Select(r => r.Status).SingleAsync());
         }
     }
+
+    [Fact]
+    public async Task MissingChatSwitchValuesLeaveMuteAndBlockInPlace()
+    {
+        using var founder = await Login(Founder);
+        const string chat = "/conversations/1";
+        foreach (var (action, field) in new[] { ("mute", "muted"), ("block", "blocked") })
+        {
+            var path = $"{chat}/{action}";
+            await Submit(founder, await founder.GetStringAsync(chat), path, new() { [field] = "true" });
+            var page = await founder.GetStringAsync(chat);
+            using var invalid = await founder.PostAsync(path, new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = Hidden(page, "__RequestVerificationToken")
+            }));
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        }
+        var current = await founder.GetStringAsync(chat);
+        Assert.Contains(">Unmute</button>", current);
+        Assert.Contains(">Unblock</button>", current);
+    }
 }

@@ -90,7 +90,8 @@ public sealed class MediaIntake(IMediaRepository media, IFileStorage storage, IM
             Kind = kind, StorageKey = file.StorageKey, ContentType = file.ContentType, FileName = Safe(file.FileName), SizeBytes = file.SizeBytes,
             DurationSeconds = file.DurationSeconds, OwnerStartupId = startupId, OwnerAccountId = accountId, OwnerTeamAccountId = teamAccountId, ScanStatus = status,
         };
-        await media.AddAsync(asset, ct);
+        // Chat files are added through Message.Attachment only after the final membership check.
+        if (kind != MediaKind.ChatAttachment) await media.AddAsync(asset, ct);
         return Result.Success(asset);
     }
 
