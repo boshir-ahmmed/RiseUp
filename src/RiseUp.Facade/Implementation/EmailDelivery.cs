@@ -35,7 +35,8 @@ public sealed class EmailDelivery(IGovernanceRepository events, IUserAccountRepo
             if (record != null && record.UsedAtUtc == null && record.ExpiresAtUtc > clock.UtcNow)
             {
                 var account = await accounts.GetByIdAsync(record.UserAccountId, ct);
-                if (account is { DeletedAtUtc: null } && string.Equals(account.Email, data.GetProperty("Email").GetString(), StringComparison.OrdinalIgnoreCase))
+                if (account is { DeletedAtUtc: null, IsSuspended: false } && (!verify || !account.EmailVerified)
+                    && string.Equals(account.Email, data.GetProperty("Email").GetString(), StringComparison.OrdinalIgnoreCase))
                 {
                     var path = verify ? UrlRewrite.Account.VerifyEmail : UrlRewrite.Account.ResetPassword;
                     var link = new Uri(origin, "/" + path + "?token=" + Uri.EscapeDataString(token));

@@ -96,7 +96,10 @@ public sealed class AccountController(IAccountFacade accounts, IWebHostEnvironme
     [HttpPost("/account/resend-verification")]
     public async Task<IActionResult> ResendVerification(string email, CancellationToken ct)
     {
-        Flash(await accounts.ResendVerificationAsync(email, ct));
+        var result = await accounts.ResendVerificationAsync(email, ct);
+        if (env.IsDevelopment() && !string.IsNullOrEmpty(result.Value))
+            TempData["devLink"] = Url.Action(nameof(VerifyEmail), new { token = result.Value });
+        Flash(result);
         return RedirectToAction(nameof(Login));
     }
 
@@ -143,7 +146,11 @@ public sealed class AccountController(IAccountFacade accounts, IWebHostEnvironme
     public async Task<IActionResult> Delete(string confirmation, CancellationToken ct)
     {
         var result = await accounts.DeleteAccountAsync(Actor, confirmation, ct);
-        if (result.IsFailure) return Back(result, "Index");
+        if (result.IsFailure)
+        {
+            Flash(result);
+            return Redirect("/settings");
+        }
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         Flash(result);
         return Redirect("/");

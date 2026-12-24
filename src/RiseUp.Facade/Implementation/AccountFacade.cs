@@ -45,6 +45,10 @@ public sealed class AccountFacade(
         await using var transaction = await uow.BeginTransactionAsync(ct);
         try
         {
+            var legalName = request.Role == PrimaryRole.Founder ? request.StartupName!.Trim().ToUpperInvariant() : null;
+            if (legalName is not null && await startups.LegalNameExistsAsync(legalName, null, ct))
+                return new Error(ErrorCodes.Conflict, "Another startup is registered with this legal name.");
+
             await accounts.AddAsync(account, ct);
             await uow.SaveChangesAsync(ct);
 
@@ -53,7 +57,7 @@ public sealed class AccountFacade(
             {
                 await startups.AddAsync(new Startup
                 {
-                    OwnerAccountId = account.Id, Name = request.StartupName!.Trim(), NormalizedLegalName = request.StartupName.Trim().ToUpperInvariant(),
+                    OwnerAccountId = account.Id, Name = request.StartupName!.Trim(), NormalizedLegalName = legalName!,
                     Tagline = "", Description = "", Industry = "", Location = "", FoundingYear = 0, Stage = FundingStage.PreSeed,
                     VerificationStatus = VerificationStatus.Unverified, ColorIndex = account.Id % 10,
                 }, ct);
@@ -87,28 +91,57 @@ public sealed class AccountFacade(
         return token;
     }
 
-    public async Task<Result> ResendVerificationAsync(string email, CancellationToken ct = default)
+    public async Task<Result<string>> ResendVerificationAsync(string email, CancellationToken ct = default)
     {
         var account = await accounts.FindByNormalizedEmailAsync((email ?? "").Trim().ToUpperInvariant(), ct);
-        if (account is { DeletedAtUtc: null, EmailVerified: false })
+        var token = string.Empty;
+        if (account is { DeletedAtUtc: null, IsSuspended: false, EmailVerified: false })
         {
-            await QueueVerificationAsync(account, ct);
+            token = await QueueVerificationAsync(account, ct);
             await uow.SaveChangesAsync(ct);
         }
-        return Result.Success("If this address needs verification, a new link will be sent.");
+        return Result.Success(token, "If this address needs verification, a new link will be sent.");
     }
 
     public async Task<Result> VerifyEmailAsync(string token, CancellationToken ct = default)
     {
-        var record = await accounts.FindTokenAsync(VerifyPurpose, SecureTokens.Hash(token ?? ""), ct);
-        if (record is null || record.UsedAtUtc is not null || record.ExpiresAtUtc < clock.UtcNow)
-            return Result.Failure(ErrorCodes.TokenInvalid, "This verification link is invalid or has expired.");
-        var account = await accounts.GetByIdAsync(record.UserAccountId, ct);
-        if (account is null) return Result.Failure(Guard.NotFound("Account"));
+        const string invalid = "This verification link is invalid or has expired.";
+        var account = await ConsumeLinkAsync(VerifyPurpose, token, ct);
+        if (account is null) return Result.Failure(ErrorCodes.TokenInvalid, invalid);
         account.EmailVerified = true;
-        record.UsedAtUtc = clock.UtcNow;
-        await uow.SaveChangesAsync(ct);
-        return Result.Success("Email verified. You can now sign in.");
+        return await SaveRedemptionAsync("Email verified. You can now sign in.", invalid, ct);
+    }
+
+    // A resend must not strand the user while email is in transit. Completing the action
+    // consumes every remaining link for that account and purpose in the same save.
+    private async Task<UserAccount?> ConsumeLinkAsync(string purpose, string token, CancellationToken ct)
+    {
+        var record = await accounts.FindTokenAsync(purpose, SecureTokens.Hash(token ?? ""), ct);
+        if (record is null || record.UsedAtUtc is not null || record.ExpiresAtUtc <= clock.UtcNow) return null;
+        var account = await accounts.GetByIdAsync(record.UserAccountId, ct);
+        if (account is not { DeletedAtUtc: null, IsSuspended: false } ||
+            (purpose == VerifyPurpose && account.EmailVerified)) return null;
+
+        // Recheck after reading the versioned account in case a password change just committed.
+        var now = clock.UtcNow;
+        var active = await accounts.ListActiveTokensAsync(account.Id, purpose, now, ct);
+        if (!active.Any(t => t.Id == record.Id)) return null;
+        foreach (var link in active) link.UsedAtUtc = now;
+        return account;
+    }
+
+    private async Task InvalidateLinksAsync(int accountId, string purpose, CancellationToken ct)
+    {
+        var now = clock.UtcNow;
+        foreach (var link in await accounts.ListActiveTokensAsync(accountId, purpose, now, ct))
+            link.UsedAtUtc = now;
+    }
+
+    private async Task<Result> SaveRedemptionAsync(string success, string invalid, CancellationToken ct)
+    {
+        try { await uow.SaveChangesAsync(ct); }
+        catch (PersistenceConflictException) { return Result.Failure(ErrorCodes.TokenInvalid, invalid); }
+        return Result.Success(success);
     }
 
     public async Task<Result<SignedInUser>> SignInAsync(string identifier, string password, CancellationToken ct = default)
@@ -202,6 +235,7 @@ public sealed class AccountFacade(
             if (!hasher.Verify(account.PasswordHash, currentPassword ?? ""))
                 return Result.Failure(ErrorCodes.InvalidCredentials, "The current password is incorrect.");
             account.PasswordHash = hasher.Hash(newPassword);
+            await InvalidateLinksAsync(account.Id, ResetPurpose, ct);
         }
         else return Result.Failure(Guard.Forbidden());
         await uow.SaveChangesAsync(ct);
@@ -268,7 +302,8 @@ public sealed class AccountFacade(
     {
         var account = await accounts.FindByNormalizedEmailAsync((email ?? "").Trim().ToUpperInvariant(), ct);
         // Same response whether or not the account exists (no account enumeration).
-        if (account is null) return Result.Success(string.Empty, "If an account exists, a reset link has been sent.");
+        if (account is not { DeletedAtUtc: null, IsSuspended: false })
+            return Result.Success(string.Empty, "If an account exists, a reset link has been sent.");
         var token = SecureTokens.NewUrlToken();
         await accounts.AddTokenAsync(new AccountToken { UserAccountId = account.Id, Purpose = ResetPurpose, TokenHash = SecureTokens.Hash(token), ExpiresAtUtc = clock.UtcNow.Add(BusinessRules.PasswordResetLifetime) }, ct);
         await activity.OutboxAsync("email.password-reset", new { account.Email, token }, ct);
@@ -280,15 +315,17 @@ public sealed class AccountFacade(
     {
         if (!PasswordPolicy.IsValid(newPassword))
             return Result.Failure(ErrorCodes.Validation, PasswordPolicy.Requirements);
-        var record = await accounts.FindTokenAsync(ResetPurpose, SecureTokens.Hash(token ?? ""), ct);
-        if (record is null || record.UsedAtUtc is not null || record.ExpiresAtUtc < clock.UtcNow)
-            return Result.Failure(ErrorCodes.TokenInvalid, "This reset link is invalid, already used or older than 60 minutes.");
-        var account = await accounts.GetByIdAsync(record.UserAccountId, ct);
-        if (account is null) return Result.Failure(Guard.NotFound("Account"));
+        const string invalid = "This reset link is invalid, already used or expired.";
+        var account = await ConsumeLinkAsync(ResetPurpose, token, ct);
+        if (account is null) return Result.Failure(ErrorCodes.TokenInvalid, invalid);
         account.PasswordHash = hasher.Hash(newPassword);
-        record.UsedAtUtc = clock.UtcNow;
-        await uow.SaveChangesAsync(ct);
-        return Result.Success("Password updated. Please sign in.");
+        // Password recovery must not clear the shared second-factor failure budget.
+        if (account.PrimaryRole != PrimaryRole.Admin && !account.MfaEnabled)
+        {
+            account.FailedLoginCount = 0;
+            account.LockoutEndUtc = null;
+        }
+        return await SaveRedemptionAsync("Password updated. Please sign in.", invalid, ct);
     }
 
     /// <summary>FR-161–166: revoke access, anonymise, cancel requests, forfeit credits, erase identity evidence.</summary>
@@ -297,9 +334,10 @@ public sealed class AccountFacade(
         if (confirmation != "DELETE") return Result.Failure(ErrorCodes.Validation, "Type DELETE to confirm.");
         if (actor.AccountId is null || !(actor.IsFounder || actor.IsInvestor)) return Result.Failure(Guard.Forbidden());
         var account = await accounts.GetByIdAsync(actor.AccountId.Value, ct);
-        if (account is null) return Result.Failure(Guard.NotFound("Account"));
+        if (account is not { DeletedAtUtc: null, IsSuspended: false } || actor.Role != account.PrimaryRole)
+            return Result.Failure(Guard.Forbidden());
         if ((actor.IsFounder && (actor.StartupId is null || (await startups.GetByOwnerAsync(account.Id, ct))?.Id != actor.StartupId)) ||
-            (actor.IsInvestor && (await investors.GetByAccountAsync(account.Id, ct))?.Id != actor.InvestorId))
+            (actor.IsInvestor && (actor.InvestorId is null || (await investors.GetByAccountAsync(account.Id, ct))?.Id != actor.InvestorId)))
             return Result.Failure(Guard.Forbidden());
         var now = clock.UtcNow;
         var cancelled = 0;
@@ -331,6 +369,11 @@ public sealed class AccountFacade(
             foreach (var r in await connections.ListPendingForInvestorAsync(investor.Id, ct)) { r.Status = Entities.Common.RequestStatus.Cancelled; r.DecidedAtUtc = now; r.DecisionNote = "account deleted"; cancelled++; }
             investor.IsDeleted = true; investor.DisplayName = "Deleted investor"; investor.Bio = "";
         }
+        await InvalidateLinksAsync(account.Id, ResetPurpose, ct);
+        await InvalidateLinksAsync(account.Id, VerifyPurpose, ct);
+        await InvalidateLinksAsync(account.Id, MfaPurpose, ct);
+        account.MfaEnabled = account.EmailVerified = false;
+        account.MfaSecret = null;
         account.DeletedAtUtc = now; account.FullName = "Deleted user"; account.PublicName = null; account.Phone = account.VerifiedPhone = account.PhoneChallenge = account.PendingPhone = null; account.PasswordHash = "";
         account.Email = $"deleted-{account.Id}@invalid"; account.NormalizedEmail = account.Email.ToUpperInvariant();
         await activity.AuditAsync(Actor.System, "Account permanently deleted", $"account:{account.Id}", $"{cancelled} pending request(s) cancelled; balances forfeited; eligible identity documents scheduled for erasure", ct: ct);
