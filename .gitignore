@@ -15,3 +15,6 @@ appsettings.*.local.json
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
 /tools/browser/node_modules/
+
+/tools/context7/node_modules/
+/tools/context7/.npm-cache/
