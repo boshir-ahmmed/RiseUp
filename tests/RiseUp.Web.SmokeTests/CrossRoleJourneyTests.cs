@@ -255,4 +255,34 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.Contains("Dismissed", history);
         Assert.Contains(resolution, history);
     }
+
+    [Fact]
+    public async Task RetryingTheSameFinanceFormPostsOneAdjustmentAndOneAuditEntry()
+    {
+        using var finance = await Login("finance@riseup.example");
+        using var founder = await Login(Founder);
+        using var admin = await Login("super@riseup.example");
+        var before = await Balance();
+        const string reason = "Credit correction for the April delivery.";
+        var form = await finance.GetStringAsync("/admin/finance");
+        var fields = new Dictionary<string, string>
+        {
+            ["startupId"] = "1", ["bucket"] = "Purchased", ["amount"] = "3", ["reason"] = reason,
+            ["adjustmentId"] = Hidden(form, "adjustmentId")
+        };
+        const string action = "/admin/finance/adjust";
+        await Submit(finance, form, action, fields);
+        await Submit(finance, form, action, fields);
+        Assert.Equal(before + 3, await Balance());
+        Assert.Equal(1, Regex.Count(await founder.GetStringAsync("/wallet"), Regex.Escape(reason)));
+        Assert.Equal(1, Regex.Count(await admin.GetStringAsync("/admin/audit"), Regex.Escape(reason)));
+
+        var fresh = await finance.GetStringAsync("/admin/finance");
+        fields["adjustmentId"] = Hidden(fresh, "adjustmentId");
+        await Submit(finance, fresh, action, fields);
+        Assert.Equal(before + 6, await Balance());
+        fields.Remove("adjustmentId");
+        await Submit(finance, fresh, action, fields);
+        Assert.Equal(before + 6, await Balance());
+    }
 }
