@@ -1,0 +1,15 @@
+[mcp_servers.context7]
+# Resolve from the checkout even when Codex starts inside a nested .NET project.
+command = "node"
+args = [
+  "-e",
+  """
+  const root = require('node:child_process').execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+  import(require('node:url').pathToFileURL(root + '/tools/context7/start.mjs'));
+  """
+]
+startup_timeout_sec = 90
+env_vars = ["HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS", "CONTEXT7_API_KEY"]
+
+[mcp_servers.context7.env]
+NODE_USE_ENV_PROXY = "1"
