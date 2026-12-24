@@ -221,24 +221,35 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
     /// </summary>
     public async Task<Result> RespondAsync(Actor actor, int requestId, bool accept, string? note, CancellationToken ct = default)
     {
-        if (note?.Length > 500) return Result.Failure(ErrorCodes.Validation, "Keep the optional decision note within 500 characters.");
+        note = note?.Trim();
+        if (note?.Length > 300) return Result.Failure(ErrorCodes.Validation, "Keep the optional decision note within 300 characters.");
         await using var tx = await uow.BeginTransactionAsync(ct);
         var r = await requests.GetByIdAsync(requestId, ct);
         if (r is null) return Result.Failure(Guard.NotFound("Request"));
-        var isRecipient = r.Type == RequestType.Pitch ? actor.IsInvestor && actor.InvestorId == r.InvestorId
-                                                      : actor.IsFounder && actor.StartupId == r.StartupId;   // FR-084: owner, not team
+        var startup = await startups.GetByIdAsync(r.StartupId, ct);
+        var investor = await investors.GetByIdAsync(r.InvestorId, ct);
+        if (startup is null || investor is null) return Result.Failure(Guard.NotFound("Request"));
+        var isRecipient = r.Type == RequestType.Pitch
+            ? actor.IsInvestor && actor.InvestorId == investor.Id && actor.AccountId == investor.AccountId && !investor.IsDeleted && !investor.IsSuspended
+            : actor.IsFounder && actor.StartupId == startup.Id && actor.AccountId == startup.OwnerAccountId && !startup.IsDeleted && !startup.IsSuspended;
         if (!isRecipient) return Result.Failure(Guard.Forbidden("Only the recipient can decide this request."));
         var now = clock.UtcNow;
-        if (r.Status == RequestStatus.Pending && now >= r.ExpiresAtUtc) { r.Status = RequestStatus.Expired; r.DecidedAtUtc = r.ExpiresAtUtc; await uow.SaveChangesAsync(ct); await tx.CommitAsync(ct); }
+        if (r.Status == RequestStatus.Pending && r.StatusAt(now) == RequestStatus.Expired)
+        {
+            r.Status = RequestStatus.Expired;
+            r.DecidedAtUtc = r.ExpiresAtUtc;
+            await uow.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
         if (r.Status != RequestStatus.Pending) return Result.Failure(ErrorCodes.NotPending, "This request is no longer pending.");
 
-        var startup = (await startups.GetByIdAsync(r.StartupId, ct))!;
-        var investor = (await investors.GetByIdAsync(r.InvestorId, ct))!;
+        if (accept && await requests.GetBlockAsync(startup.Id, investor.Id, ct) is not null)
+            return Result.Failure(ErrorCodes.Blocked, "This connection is blocked.");
         if (accept && (!startup.IsActiveVerifiedAt(now) || !investor.IsActiveVerifiedAt(now)))
             return Result.Failure(ErrorCodes.NotVerified, "Both parties must have current verification to accept this request.");
         if (accept && r.Type == RequestType.Pitch && !investor.AffiliationVerified)
             return Result.Failure(ErrorCodes.NotVerified, "Your affiliation must be approved before accepting pitches.");
-        r.DecidedAtUtc = now; r.DecisionNote = note?.Trim();
+        r.DecidedAtUtc = now; r.DecisionNote = note;
         if (!accept)
         {
             r.Status = RequestStatus.Rejected;
@@ -324,11 +335,12 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
             : actor.IsInvestor ? await requests.ListForInvestorAsync(actor.InvestorId!.Value, ct) : [];
         var sNames = (await startups.GetManyAsync(list.Select(r => r.StartupId).Distinct().ToList(), ct)).ToDictionary(s => s.Id, s => s.Name);
         var iNames = (await investors.GetManyAsync(list.Select(r => r.InvestorId).Distinct().ToList(), ct)).ToDictionary(i => i.Id, i => i.DisplayName);
+        var now = clock.UtcNow;
         var pendingInfoIds = list.Where(r => actor.IsFounder && r.Type == RequestType.Pitch && r.InfoRequestedAtUtc.HasValue
-            && r.Status == RequestStatus.Pending && r.ExpiresAtUtc > clock.UtcNow).Select(r => r.Id).ToList();
+            && r.StatusAt(now) == RequestStatus.Pending).Select(r => r.Id).ToList();
         var awaitingReply = pendingInfoIds.Count == 0 ? [] : (await pitchPackages.ListPitchesAwaitingInfoAsync(pendingInfoIds, ct)).ToHashSet();
         return list.Select(r => new RequestDto(r.Id, r.Type, r.StartupId, sNames.GetValueOrDefault(r.StartupId, "?"), r.InvestorId, iNames.GetValueOrDefault(r.InvestorId, "?"),
-            r.Message, r.SentAtUtc, r.ExpiresAtUtc, r.Status, r.DecisionNote, r.TokenBucket, r.Status == RequestStatus.Rejected ? r.ExpiresAtUtc : null, r.InfoRequestedAtUtc.HasValue, awaitingReply.Contains(r.Id))).ToList();
+            r.Message, r.SentAtUtc, r.ExpiresAtUtc, r.StatusAt(now), r.DecisionNote, r.TokenBucket, r.Status == RequestStatus.Rejected ? r.ExpiresAtUtc : null, r.InfoRequestedAtUtc.HasValue, awaitingReply.Contains(r.Id))).ToList();
     }
 
     public async Task<int> ExpireDueAsync(CancellationToken ct = default)

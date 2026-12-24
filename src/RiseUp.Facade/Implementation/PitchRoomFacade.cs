@@ -35,7 +35,7 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
     }
 
     private bool IsOpen(ConnectionRequest request) =>
-        request.Status == RequestStatus.Pending && clock.UtcNow < request.ExpiresAtUtc;
+        request.StatusAt(clock.UtcNow) == RequestStatus.Pending;
 
     private static RoomStatsDto Stats(PitchEngagement? e) => new(e?.OpenedAtUtc, e?.PitchWatchPercent ?? 0, e?.DemoWatchPercent ?? 0, e?.SlidesViewed ?? 0, e?.DocumentsViewedCount ?? 0);
 
@@ -231,7 +231,8 @@ public sealed class PitchRoomFacade(IConnectionRepository requests, IPitchReposi
         var engagement = await pitches.ListEngagementsAsync(ids, ct);
         var questions = await pitches.CountQuestionsAsync(ids, ct);
         var names = (await investors.GetManyAsync(list.Select(r => r.InvestorId).Distinct().ToList(), ct)).ToDictionary(i => i.Id, i => i.DisplayName);
-        return list.Select(r => new SentPitchDto(r.Id, r.InvestorId, names.GetValueOrDefault(r.InvestorId, "Investor"), r.SentAtUtc, r.ExpiresAtUtc, r.Status, r.PackageVersion,
+        var now = clock.UtcNow;
+        return list.Select(r => new SentPitchDto(r.Id, r.InvestorId, names.GetValueOrDefault(r.InvestorId, "Investor"), r.SentAtUtc, r.ExpiresAtUtc, r.StatusAt(now), r.PackageVersion,
             r.AttachedDocuments.Count(), Stats(engagement.GetValueOrDefault(r.Id)), questions.GetValueOrDefault(r.Id).Total, questions.GetValueOrDefault(r.Id).Unanswered,
             r.InfoRequestedAtUtc is not null)).ToList();
     }

@@ -28,9 +28,12 @@ public class ConnectionRequest : BaseEntity, IConcurrencyAware
     public string? InfoRequestMessage { get; set; }
     public Guid Version { get; set; }
 
+    public RequestStatus StatusAt(DateTime now) =>
+        Status == RequestStatus.Pending && ExpiresAtUtc <= now ? RequestStatus.Expired : Status;
+
     /// <summary>Pending access ends at the deadline even before the expiry worker has run.</summary>
     public bool AllowsPitchMediaAt(DateTime now) => Type == RequestType.Pitch &&
-        (Status == RequestStatus.Accepted || (Status == RequestStatus.Pending && now < ExpiresAtUtc));
+        StatusAt(now) is RequestStatus.Pending or RequestStatus.Accepted;
 
     public IEnumerable<int> AttachedDocuments => AttachedDocumentIds.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse);
 }

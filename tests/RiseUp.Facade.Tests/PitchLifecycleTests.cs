@@ -1,0 +1,73 @@
+using Microsoft.EntityFrameworkCore;
+using RiseUp.Entities.Common;
+using RiseUp.Entities.Connections;
+using RiseUp.Facade.Common;
+using RiseUp.Facade.ConnectionRequests;
+using RiseUp.Facade.Pitching;
+using RiseUp.Facade.Profiles;
+using RiseUp.Framework.Results;
+
+namespace RiseUp.Facade.Tests;
+
+public class PitchLifecycleTests
+{
+    [Theory]
+    [InlineData("seed:r4")]
+    [InlineData("seed:r3")]
+    public async Task InboxBadgeAndDecisionAgreeAtDeadlineBeforeExpiryWorker(string key)
+    {
+        await using var h = await TestHost.CreateAsync();
+        var r = await h.Db(db => db.ConnectionRequests.SingleAsync(x => x.IdempotencyKey == key));
+        var recipient = r.Type == RequestType.Pitch ? await h.Investor() : await h.Founder();
+        Task<int> Badge() => h.Run<IProfileFacade, int>(async f => (await f.GetShellAsync(recipient)).PendingBadge);
+        Task<RequestDto> Inbox() => h.Run<IConnectionRequestFacade, RequestDto>(async f =>
+            (await f.ListForActorAsync(recipient)).Single(x => x.Id == r.Id));
+        h.Clock.UtcNow = r.ExpiresAtUtc.AddTicks(-1);
+        Assert.Equal(RequestStatus.Pending, (await Inbox()).Status);
+        var count = await Badge();
+        Assert.True(count > 0);
+        h.Clock.UtcNow = r.ExpiresAtUtc;
+        Assert.Equal(RequestStatus.Expired, (await Inbox()).Status);
+        Assert.Equal(count - 1, await Badge());
+        if (r.Type == RequestType.Pitch)
+        {
+            var sender = await h.SignIn("hello@takaledger.example");
+            var sent = await h.Run<IPitchRoomFacade, IReadOnlyList<SentPitchDto>>(f => f.ListSentAsync(sender));
+            Assert.Equal(RequestStatus.Expired, sent.Single(x => x.RequestId == r.Id).Status);
+        }
+        Assert.Equal(RequestStatus.Pending, await h.Db(db => db.ConnectionRequests.Where(x => x.Id == r.Id).Select(x => x.Status).SingleAsync()));
+        var late = await h.Run<IConnectionRequestFacade, Result>(f => f.RespondAsync(recipient, r.Id, true, null));
+        Assert.Equal(ErrorCodes.NotPending, late.Error.Code);
+        var expired = await h.Db(db => db.ConnectionRequests.SingleAsync(x => x.Id == r.Id));
+        Assert.Equal(RequestStatus.Expired, expired.Status);
+        Assert.Equal(r.ExpiresAtUtc, expired.DecidedAtUtc);
+    }
+
+    [Fact]
+    public async Task OlderOpenPitchStaysActionableAndOnlyCurrentRecipientCanDecide()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var investor = await h.Investor();
+        var pitch = await h.Db(async db =>
+        {
+            var original = await db.ConnectionRequests.SingleAsync(r => r.IdempotencyKey == "seed:r4");
+            db.ConnectionRequests.AddRange(Enumerable.Range(1, 201).Select(i => new ConnectionRequest
+            {
+                StartupId = original.StartupId, InvestorId = original.InvestorId, Type = RequestType.Invitation,
+                Status = RequestStatus.Cancelled, SentAtUtc = h.Clock.UtcNow, ExpiresAtUtc = h.Clock.UtcNow.AddDays(14),
+                IdempotencyKey = $"history-{i}"
+            }));
+            await db.SaveChangesAsync();
+            return original;
+        });
+        var inbox = await h.Run<IConnectionRequestFacade, IReadOnlyList<RequestDto>>(f => f.ListForActorAsync(investor));
+        Assert.Equal(RequestStatus.Pending, inbox.Single(r => r.Id == pitch.Id).Status);
+        Task<Result> Decline(Actor who, int length) => h.Run<IConnectionRequestFacade, Result>(
+            f => f.RespondAsync(who, pitch.Id, false, new string('a', length)));
+        Assert.Equal(ErrorCodes.Forbidden, (await Decline(investor with { AccountId = (await h.Imran()).AccountId }, 5)).Error.Code);
+        Assert.Equal(ErrorCodes.Validation, (await Decline(investor, 301)).Error.Code);
+        Assert.True((await Decline(investor, 300)).IsSuccess);
+        Assert.Equal(ErrorCodes.NotPending, (await Decline(investor, 5)).Error.Code);
+        Assert.Equal(300, (await h.Db(db => db.ConnectionRequests.SingleAsync(r => r.Id == pitch.Id))).DecisionNote!.Length);
+    }
+}

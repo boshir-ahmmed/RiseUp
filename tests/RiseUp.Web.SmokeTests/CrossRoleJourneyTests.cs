@@ -327,4 +327,21 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         await Submit(investor, page, action, new() { ["blocked"] = "false" });
         Assert.Contains(action, await founder.GetStringAsync(chat));
     }
+
+    [Fact]
+    public async Task IncompleteDecisionNeverDeclinesAPitch()
+    {
+        using var investor = await Login(Investor);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        var id = await db.ConnectionRequests.Where(r => r.IdempotencyKey == "seed:r4").Select(r => r.Id).SingleAsync();
+        foreach (var path in new[] { "/requests", $"/pitch-room/{id}" })
+        {
+            var page = await investor.GetStringAsync(path);
+            var action = path == "/requests" ? $"/requests/{id}/respond" : $"{path}/respond";
+            await Submit(investor, page, action, new());
+            await Submit(investor, page, action, new() { ["accept"] = "undecided" });
+            Assert.Equal(Entities.Common.RequestStatus.Pending, await db.ConnectionRequests.Where(r => r.Id == id).Select(r => r.Status).SingleAsync());
+        }
+    }
 }

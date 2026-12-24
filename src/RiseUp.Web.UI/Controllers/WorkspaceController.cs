@@ -92,10 +92,12 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     });
 
     [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/requests/{id:int}/respond")]
-    public async Task<IActionResult> Respond(int id, bool accept, string? note, CancellationToken ct)
+    public async Task<IActionResult> Respond(int id, bool? accept, string? note, CancellationToken ct)
     {
-        var result = await requests.RespondAsync(Actor, id, accept, note, ct);
-        if (result.IsSuccess && accept && await requests.ConversationForRequestAsync(Actor, id, ct) is int conversationId)
+        var result = accept is bool decision && ModelState.IsValid
+            ? await requests.RespondAsync(Actor, id, decision, note, ct)
+            : Result.Failure(ErrorCodes.Validation, "Choose Accept or Decline. The request was left unchanged.");
+        if (result.IsSuccess && accept == true && await requests.ConversationForRequestAsync(Actor, id, ct) is int conversationId)
         { Flash(result); return Redirect($"/conversations/{conversationId}"); }
         return Back(result, nameof(Requests));
     }

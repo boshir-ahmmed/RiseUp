@@ -78,11 +78,13 @@ public sealed class PitchRoomController(IPitchRoomFacade rooms, IConnectionReque
     }
 
     [Authorize(Policy = Policies.Investor), HttpPost("/pitch-room/{id:int}/respond")]
-    public async Task<IActionResult> Respond(int id, bool accept, string? note, CancellationToken ct)
+    public async Task<IActionResult> Respond(int id, bool? accept, string? note, CancellationToken ct)
     {
-        var result = await requests.RespondAsync(Actor, id, accept, note, ct);
+        var result = accept is bool decision && ModelState.IsValid
+            ? await requests.RespondAsync(Actor, id, decision, note, ct)
+            : Result.Failure(ErrorCodes.Validation, "Choose Accept or Decline. The request was left unchanged.");
         Flash(result);
-        return Redirect(result.IsSuccess && accept && await requests.ConversationForRequestAsync(Actor, id, ct) is int conversationId
+        return Redirect(result.IsSuccess && accept == true && await requests.ConversationForRequestAsync(Actor, id, ct) is int conversationId
             ? $"/conversations/{conversationId}" : $"/pitch-room/{id}");
     }
 }

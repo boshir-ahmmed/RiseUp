@@ -66,7 +66,7 @@ public sealed class InvestorFacade(IInvestorRepository investors, IStartupReposi
             var latest = await connections.GetLatestForPairAsync(sid, id, ct);
             if (latest is not null)
             {
-                var status = latest.Status == RequestStatus.Pending && latest.ExpiresAtUtc <= clock.UtcNow ? RequestStatus.Expired : latest.Status;
+                var status = latest.StatusAt(clock.UtcNow);
                 var opened = latest.Type == RequestType.Pitch ? (await pitches.GetEngagementAsync(latest.Id, ct))?.OpenedAtUtc : null;
                 var unanswered = 0;
                 var needsInfo = false;

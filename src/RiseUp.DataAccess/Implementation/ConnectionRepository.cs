@@ -48,15 +48,24 @@ public sealed class ConnectionRepository(RiseUpDbContext db, RiseUp.Framework.Ti
         Set.Where(r => r.StartupId == startupId && r.InvestorId == investorId && r.Type == type && r.Status == RequestStatus.Rejected && r.ExpiresAtUtc > nowUtc)
            .OrderByDescending(r => r.ExpiresAtUtc).FirstOrDefaultAsync(ct);
     public async Task<IReadOnlyList<ConnectionRequest>> ListForStartupAsync(int startupId, CancellationToken ct = default) =>
-        await Set.AsNoTracking().Where(r => r.StartupId == startupId).OrderByDescending(r => r.SentAtUtc).Take(200).ToListAsync(ct);
+        await RecentAndPending(Set.Where(r => r.StartupId == startupId)).ToListAsync(ct);
     public async Task<IReadOnlyList<ConnectionRequest>> ListForInvestorAsync(int investorId, CancellationToken ct = default) =>
-        await Set.AsNoTracking().Where(r => r.InvestorId == investorId).OrderByDescending(r => r.SentAtUtc).Take(200).ToListAsync(ct);
+        await RecentAndPending(Set.Where(r => r.InvestorId == investorId)).ToListAsync(ct);
+
+    // Never hide an actionable request behind the history limit.
+    private IQueryable<ConnectionRequest> RecentAndPending(IQueryable<ConnectionRequest> query)
+    {
+        var recent = query.OrderByDescending(r => r.SentAtUtc).ThenByDescending(r => r.Id).Take(200).Select(r => r.Id);
+        return query.AsNoTracking().Where(r => (r.Status == RequestStatus.Pending && r.ExpiresAtUtc > clock.UtcNow) || recent.Contains(r.Id))
+            .OrderByDescending(r => r.SentAtUtc).ThenByDescending(r => r.Id);
+    }
+
     public async Task<IReadOnlyList<ConnectionRequest>> ListPendingDueAsync(DateTime nowUtc, int take, CancellationToken ct = default) =>
         await Set.Where(r => r.Status == RequestStatus.Pending && r.ExpiresAtUtc <= nowUtc).OrderBy(r => r.ExpiresAtUtc).Take(take).ToListAsync(ct);
     public async Task<IReadOnlyList<ConnectionRequest>> ListPendingForStartupAsync(int startupId, CancellationToken ct = default) =>
-        await Set.Where(r => r.StartupId == startupId && r.Status == RequestStatus.Pending).ToListAsync(ct);
+        await Set.Where(r => r.StartupId == startupId && r.Status == RequestStatus.Pending && r.ExpiresAtUtc > clock.UtcNow).ToListAsync(ct);
     public async Task<IReadOnlyList<ConnectionRequest>> ListPendingForInvestorAsync(int investorId, CancellationToken ct = default) =>
-        await Set.Where(r => r.InvestorId == investorId && r.Status == RequestStatus.Pending).ToListAsync(ct);
+        await Set.Where(r => r.InvestorId == investorId && r.Status == RequestStatus.Pending && r.ExpiresAtUtc > clock.UtcNow).ToListAsync(ct);
     public async Task<IReadOnlyList<StartupInvestorConnection>> ListStartupConnectionsAsync(int startupId, CancellationToken ct) =>
         await Db.Connections.AsNoTracking().Where(c => c.StartupId == startupId)
             .OrderByDescending(c => c.CreatedAtUtc).ThenByDescending(c => c.Id).ToListAsync(ct);
