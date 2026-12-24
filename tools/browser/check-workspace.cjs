@@ -40,6 +40,7 @@ async function check() {
                 assert.ok(await p.locator('.network-welcome a.btn').isVisible());
                 assert.equal(await p.locator('.network-topics').count(), 1);
                 await p.locator('.desktop-sidebar a[href="/pitches"]').click();
+                await p.waitForURL('**/pitches', { waitUntil: 'domcontentloaded' });
                 assert.equal(await p.locator('.studio-tabs a').count(), 4);
                 assert.equal(await p.locator('.studio-videos video').count(), 2);
                 const tops = await p.locator('.studio-videos .vcard').evaluateAll(cards =>
