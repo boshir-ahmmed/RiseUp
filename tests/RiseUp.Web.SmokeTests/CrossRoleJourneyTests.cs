@@ -442,14 +442,14 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await outsider.GetAsync(path)).StatusCode);
     }
 
-    private static async Task UploadLibraryFile(HttpClient founder, string name, string kind)
+    private static async Task UploadLibraryFile(HttpClient founder, string name, string kind, byte[]? bytes = null)
     {
         var page = await founder.GetStringAsync("/library");
         using var form = new MultipartFormDataContent
         {
             { new StringContent(Hidden(page, "__RequestVerificationToken")), "__RequestVerificationToken" },
             { new StringContent(kind), "kind" },
-            { new ByteArrayContent("%PDF-1.4 sample"u8.ToArray()), "file", name }
+            { new ByteArrayContent(bytes ?? "%PDF-1.4 sample"u8.ToArray()), "file", name }
         };
         using var sent = await founder.PostAsync("/library/upload", form);
         Assert.Equal(HttpStatusCode.Redirect, sent.StatusCode);
@@ -493,5 +493,72 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.DoesNotContain("forecast.pdf", await investor.GetStringAsync("/library"));
         Assert.Equal(HttpStatusCode.Redirect, (await investor.GetAsync(file)).StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, (await investor.GetAsync($"/library/{id}/preview")).StatusCode);
+    }
+
+    [Fact]
+    public async Task OwnerCanRemoveAnOldLibraryDeckAndUploadItsReplacement()
+    {
+        using var founder = await Login(Founder);
+        await UploadLibraryFile(founder, "old.pdf", "PitchDeck");
+        var page = await founder.GetStringAsync("/library");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        var id = await db.PrivateDocuments.Where(d => d.FileName == "old.pdf").Select(d => d.Id).SingleAsync();
+        var action = $"/library/{id}/delete";
+        Assert.Contains($"action=\"{action}\"", page);
+        using var unconfirmed = await founder.PostAsync(action, new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = Hidden(page, "__RequestVerificationToken")
+        }));
+        Assert.Equal(HttpStatusCode.BadRequest, unconfirmed.StatusCode);
+        Assert.True(await db.PrivateDocuments.AnyAsync(d => d.Id == id));
+        await Submit(founder, page, action, new() { ["confirmed"] = "true" });
+        await UploadLibraryFile(founder, "replacement.pdf", "PitchDeck");
+        var updated = await founder.GetStringAsync("/library");
+        Assert.DoesNotContain("old.pdf", updated);
+        Assert.Contains("replacement.pdf", updated);
+        Assert.Equal(HttpStatusCode.Redirect, (await founder.GetAsync($"/library/{id}/download")).StatusCode);
+    }
+
+    [Fact]
+    public async Task FinancialLibraryPreviewRequiresCurrentAgreementAndReturnsWatermarkedPdf()
+    {
+        using var founder = await Login(Founder);
+        using var investor = await Login(Investor);
+        using var pdf = new PdfSharp.Pdf.PdfDocument();
+        pdf.AddPage();
+        using var source = new MemoryStream();
+        pdf.Save(source, false);
+        var original = source.ToArray();
+        await UploadLibraryFile(founder, "terms.pdf", "Supporting", original);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        await scope.ServiceProvider.GetRequiredService<Facade.ConfidentialDocuments.IDocumentFacade>().ProcessScanQueueAsync();
+        var id = await db.PrivateDocuments.Where(d => d.FileName == "terms.pdf").Select(d => d.Id).SingleAsync();
+        var path = $"/library/{id}";
+        var library = await founder.GetStringAsync("/library");
+        await Submit(founder, library, path + "/category", new() { ["kind"] = "Financial" });
+        await Submit(founder, library, path + "/grant", new() { ["investorId"] = Hidden(library, "investorId"), ["grant"] = "true" });
+        var prompt = await investor.GetStringAsync(path + "/preview");
+        Assert.Contains("Accept and preview", prompt);
+        var version = Hidden(prompt, "version");
+        using var stale = await investor.PostAsync(path + "/nda", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = Hidden(prompt, "__RequestVerificationToken"),
+            ["version"] = "expired", ["preview"] = "true", ["accepted"] = "true"
+        }));
+        Assert.Equal(HttpStatusCode.BadRequest, stale.StatusCode);
+        Assert.Contains("Accept and preview", await investor.GetStringAsync(path + "/preview"));
+        for (var i = 0; i < 2; i++)
+            Assert.Equal(path + "/preview", await Submit(investor, prompt, path + "/nda",
+                new() { ["version"] = version, ["preview"] = "true", ["accepted"] = "true" }));
+        Assert.Equal(1, await db.AdminAudit.CountAsync(a => a.Action == "NDA accepted"));
+        using var preview = await investor.GetAsync(path + "/preview");
+        Assert.Equal("application/pdf", preview.Content.Headers.ContentType?.MediaType);
+        Assert.True(preview.Headers.CacheControl?.NoStore);
+        var copy = await preview.Content.ReadAsByteArrayAsync();
+        Assert.True(copy.AsSpan().StartsWith("%PDF"u8));
+        Assert.NotEqual(original, copy);
+        Assert.Equal(original, await founder.GetByteArrayAsync(path + "/download"));
     }
 }

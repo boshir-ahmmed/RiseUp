@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using RiseUp.Entities.Abstractions;
 using RiseUp.Entities.Common;
 using RiseUp.Entities.Startups;
+using RiseUp.Entities.Governance;
 using RiseUp.Facade.Common;
 using RiseUp.Framework.Constants;
 using RiseUp.Framework.Results;
@@ -116,27 +117,90 @@ public sealed class DocumentFacade(IDocumentRepository documents, IStartupReposi
         }
     }
 
+    public async Task<Result> DeleteAsync(Actor owner, int documentId, CancellationToken ct = default)
+    {
+        OutboxEvent cleanup;
+        await using (var tx = await uow.BeginTransactionAsync(ct))
+        {
+            var library = await OwnedLibraryForUpdateAsync(owner, ct);
+            var document = await documents.GetByIdAsync(documentId, ct);
+            if (library is null || document is null || document.StartupId != library.Id)
+                return Result.Failure(Guard.Forbidden());
+
+            // The grant FK cascades. Never delete the stored bytes ahead of the database commit.
+            documents.Remove(document);
+            cleanup = await documents.QueueRemovalAsync(document.StorageKey, ct);
+            await activity.AuditAsync(owner, "Library document deleted", $"document:{documentId}", $"startup:{library.Id}", ct: ct);
+            await uow.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+        await RemoveStoredFileAsync(cleanup, ct);
+        return Result.Success("Document removed from the library. All access to this file has ended.");
+    }
+
+    private async Task RemoveStoredFileAsync(OutboxEvent entry, CancellationToken ct)
+    {
+        entry.Attempts++;
+        try
+        {
+            await storage.DeleteAsync(entry.Payload, ct);
+            entry.ProcessedAtUtc = clock.UtcNow;
+            entry.Payload = "";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A Windows file handle may still be open. Leave the key for the next scan job.
+            logger.LogWarning("Library cleanup {Id} deferred until the next job.", entry.Id);
+        }
+        await uow.SaveChangesAsync(ct);
+    }
+
     public async Task<int> ProcessScanQueueAsync(CancellationToken ct = default)
     {
+        foreach (var pending in await documents.PendingRemovalsAsync(ct))
+            await RemoveStoredFileAsync(pending, ct);
+
         var processed = 0;
-        var deferred = 0;
         foreach (var d in await documents.ListPendingScanAsync(50, ct))
         {
-            await using var stream = await storage.OpenAsync(d.StorageKey, ct);
-            var verdict = stream is null ? ScanVerdict.Unavailable : await scanner.ScanAsync(stream, ct);
-            if (verdict == ScanVerdict.Unavailable)
+            ScanVerdict verdict;
+            try
             {
-                // Retry later without releasing quarantine or monopolizing the next batch.
-                d.UpdatedAtUtc = clock.UtcNow;
-                deferred++;
-                logger.LogWarning("Document {Id} scan deferred. Missing file: {Missing}", d.Id, stream is null);
+                await using var stream = await storage.OpenAsync(d.StorageKey, ct);
+                verdict = stream is null ? ScanVerdict.Unavailable : await scanner.ScanAsync(stream, ct);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException ||
+                ex is OperationCanceledException && !ct.IsCancellationRequested)
+            {
+                verdict = ScanVerdict.Unavailable;
+            }
+            var status = verdict switch
+            {
+                ScanVerdict.Clean => ScanStatus.Clean,
+                ScanVerdict.Infected => ScanStatus.Infected,
+                _ => ScanStatus.Pending
+            };
+            if (status == ScanStatus.Pending)
+            {
+                await documents.SetScanResultAsync(d.Id, status, clock.UtcNow, ct);
+                logger.LogWarning("Document {Id} scan deferred.", d.Id);
                 continue;
             }
-            d.ScanStatus = verdict == ScanVerdict.Clean ? ScanStatus.Clean : ScanStatus.Infected;
-            if (verdict == ScanVerdict.Infected) await storage.DeleteAsync(d.StorageKey, ct);
+            if (status == ScanStatus.Infected)
+            {
+                OutboxEvent cleanup;
+                await using (var tx = await uow.BeginTransactionAsync(ct))
+                {
+                    if (!await documents.SetScanResultAsync(d.Id, status, clock.UtcNow, ct)) continue;
+                    cleanup = await documents.QueueRemovalAsync(d.StorageKey, ct);
+                    await uow.SaveChangesAsync(ct);
+                    await tx.CommitAsync(ct);
+                }
+                await RemoveStoredFileAsync(cleanup, ct);
+            }
+            else if (!await documents.SetScanResultAsync(d.Id, status, clock.UtcNow, ct)) continue;
             processed++;
         }
-        if (processed + deferred > 0) await uow.SaveChangesAsync(ct);
         return processed;
     }
 

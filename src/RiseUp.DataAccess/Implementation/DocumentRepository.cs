@@ -17,6 +17,25 @@ namespace RiseUp.DataAccess.Repositories;
 
 public sealed class DocumentRepository(RiseUpDbContext db, RiseUp.Framework.Time.IClock clock) : Repository<PrivateDocument>(db), IDocumentRepository
 {
+    private const string Removal = "library.delete";
+
+    public async Task<OutboxEvent> QueueRemovalAsync(string key, CancellationToken ct)
+    {
+        var entry = new OutboxEvent { Type = Removal, Payload = key };
+        await Db.Outbox.AddAsync(entry, ct);
+        return entry;
+    }
+
+    public async Task<IReadOnlyList<OutboxEvent>> PendingRemovalsAsync(CancellationToken ct) =>
+        await Db.Outbox.Where(e => e.Type == Removal && e.ProcessedAtUtc == null)
+            .OrderBy(e => e.UpdatedAtUtc ?? e.CreatedAtUtc).ThenBy(e => e.Id).Take(50).ToListAsync(ct);
+
+    // A file may have been removed or processed by another worker during its scan.
+    public async Task<bool> SetScanResultAsync(int id, ScanStatus result, DateTime checkedAt, CancellationToken ct) =>
+        await Set.Where(d => d.Id == id && d.ScanStatus == ScanStatus.Pending)
+            .ExecuteUpdateAsync(change => change.SetProperty(d => d.ScanStatus, result)
+                .SetProperty(d => d.UpdatedAtUtc, checkedAt), ct) == 1;
+
     public Task<PrivateDocument?> ReadCurrentAsync(int id, CancellationToken ct) =>
         Set.AsNoTracking().SingleOrDefaultAsync(d => d.Id == id, ct);
 
@@ -33,7 +52,7 @@ public sealed class DocumentRepository(RiseUpDbContext db, RiseUp.Framework.Time
     public async Task<IReadOnlyList<PrivateDocument>> ListForStartupAsync(int startupId, CancellationToken ct = default) =>
         await Set.AsNoTracking().Where(d => d.StartupId == startupId).OrderBy(d => d.Id).ToListAsync(ct);
     public async Task<IReadOnlyList<PrivateDocument>> ListPendingScanAsync(int take, CancellationToken ct = default) =>
-        await Set.Where(d => d.ScanStatus == ScanStatus.Pending &&
+        await Set.AsNoTracking().Where(d => d.ScanStatus == ScanStatus.Pending &&
             (d.UpdatedAtUtc == null || d.UpdatedAtUtc <= clock.UtcNow.AddMinutes(-5)))
             .OrderBy(d => d.UpdatedAtUtc ?? d.CreatedAtUtc).ThenBy(d => d.Id).Take(take).ToListAsync(ct);
     public Task<DocumentAccessGrant?> GetActiveGrantAsync(int documentId, int investorId, CancellationToken ct = default) =>

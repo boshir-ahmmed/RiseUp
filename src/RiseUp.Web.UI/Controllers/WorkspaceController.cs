@@ -338,6 +338,14 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
         return RedirectToAction(nameof(Library));
     }
 
+    [Authorize(Policy = Policies.Founder), HttpPost("/library/{id:int}/delete")]
+    public async Task<IActionResult> DeleteDocument(int id, [FromForm] bool confirmed, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || !confirmed) return BadRequest();
+        Flash(await documents.DeleteAsync(Actor, id, ct));
+        return RedirectToAction(nameof(Library));
+    }
+
     [Authorize(Policy = Policies.Founder), HttpPost("/library/{id:int}/category")]
     public async Task<IActionResult> DocumentCategory(int id, [FromForm] DocumentKind? kind, CancellationToken ct)
     {

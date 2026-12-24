@@ -88,4 +88,91 @@ public class LibraryWorkflowTests
         Assert.True((await Upload("extra.pdf", 1, Guid.NewGuid().ToString("N"))).IsFailure);
         Assert.Equal(11, await h.Db(db => db.PrivateDocuments.CountAsync(d => d.StartupId == owner.StartupId)));
     }
+
+    private sealed class BusyStorage(DataAccess.Services.LocalPrivateFileStorage files) : IFileStorage
+    {
+        public string? BusyKey { get; set; }
+        public Task<string> SaveAsync(Stream content, string name, CancellationToken ct = default) => files.SaveAsync(content, name, ct);
+        public Task<Stream?> OpenAsync(string key, CancellationToken ct = default) => files.OpenAsync(key, ct);
+        public Task RestoreIfMissingAsync(string key, string path, CancellationToken ct = default) => files.RestoreIfMissingAsync(key, path, ct);
+        public Task DeleteAsync(string key, CancellationToken ct = default) =>
+            key == BusyKey ? throw new IOException("The test file is busy") : files.DeleteAsync(key, ct);
+    }
+
+    [Fact]
+    public async Task OnlyOwnerCanRemoveSharedFileAndCleanupRetriesWithoutRestoringAccess()
+    {
+        await using var h = await TestHost.CreateAsync(configure: services => services.AddSingleton<IFileStorage, BusyStorage>());
+        var owner = await h.Founder();
+        var investor = await h.Investor();
+        Task<T> Run<T>(Func<IDocumentFacade, Task<T>> call) => h.Run(call);
+        var file = await h.UploadAsync("%PDF-1.4 sample"u8.ToArray(), "old.pdf", "application/pdf");
+        var id = (await Run(f => f.RegisterUploadAsync(owner, file.FileName, DocumentKind.PitchDeck, file.SizeBytes, file.StorageKey))).Value;
+        await Run(f => f.ProcessScanQueueAsync());
+        Assert.True((await Run(f => f.GrantAsync(owner, id, investor.InvestorId!.Value))).IsSuccess);
+        foreach (var other in new[] { investor, await h.Team(), await h.PendingFounder(), Facade.Common.Actor.System, Facade.Common.Actor.Anonymous })
+            Assert.True((await Run(f => f.DeleteAsync(other, id))).IsFailure);
+        var allowed = await Run(f => f.OpenAsync(investor, id, default));
+        Assert.True(allowed.IsSuccess);
+        await allowed.Value.Content.DisposeAsync();
+        var storage = Assert.IsType<BusyStorage>(h.Services.GetRequiredService<IFileStorage>());
+        storage.BusyKey = file.StorageKey;
+        Assert.True((await Run(f => f.DeleteAsync(owner, id))).IsSuccess);
+        Assert.True((await Run(f => f.OpenAsync(investor, id, default))).IsFailure);
+        Assert.False(await h.Db(db => db.DocumentAccessGrants.AnyAsync(g => g.DocumentId == id)));
+        Assert.True(await h.Db(db => db.Outbox.AnyAsync(e => e.Type == "library.delete" && e.ProcessedAtUtc == null)));
+        Assert.True((await Run(f => f.RegisterUploadAsync(owner, "replacement.pdf", DocumentKind.PitchDeck, 1, Guid.NewGuid().ToString("N")))).IsSuccess);
+        storage.BusyKey = null;
+        await Run(f => f.ProcessScanQueueAsync());
+        Assert.False(await h.Db(db => db.Outbox.AnyAsync(e => e.Type == "library.delete" && e.ProcessedAtUtc == null)));
+        await using var missing = await storage.OpenAsync(file.StorageKey);
+        Assert.Null(missing);
+        Assert.Equal(1, await h.Db(db => db.AdminAudit.CountAsync(a => a.Action == "Library document deleted" && a.Target == $"document:{id}")));
+    }
+
+    private sealed class CallbackScanner : IMalwareScanner
+    {
+        public Func<Task<ScanVerdict>> Next { get; set; } = () => Task.FromResult(ScanVerdict.Clean);
+        public Task<ScanVerdict> ScanAsync(Stream content, CancellationToken ct = default) => Next();
+    }
+
+    [Fact]
+    public async Task RemovalDuringScanAndUnavailableScannerDoNotStrandOtherUploads()
+    {
+        var scanner = new CallbackScanner();
+        await using var h = await TestHost.CreateAsync(configure: services => services.AddSingleton<IMalwareScanner>(scanner));
+        var owner = await h.Founder();
+        Task<T> Run<T>(Func<IDocumentFacade, Task<T>> call) => h.Run(call);
+        async Task<int> Upload(string name)
+        {
+            var file = await h.UploadAsync("%PDF-1.4 sample"u8.ToArray(), name, "application/pdf");
+            return (await Run(f => f.RegisterUploadAsync(owner, name, DocumentKind.Supporting, file.SizeBytes, file.StorageKey))).Value;
+        }
+        var removed = await Upload("removed.pdf");
+        var pending = await Upload("retry.pdf");
+        var infected = await Upload("infected.pdf");
+        var clean = await Upload("clean.pdf");
+        var calls = 0;
+        scanner.Next = async () =>
+        {
+            switch (++calls)
+            {
+                case 1:
+                    Assert.True((await Run(f => f.DeleteAsync(owner, removed))).IsSuccess);
+                    return ScanVerdict.Clean;
+                case 2: throw new IOException("Temporary scan failure");
+                case 3: return ScanVerdict.Infected;
+                default: return ScanVerdict.Clean;
+            }
+        };
+        Assert.Equal(2, await Run(f => f.ProcessScanQueueAsync()));
+        var rows = await Run(f => f.ListOwnAsync(owner));
+        Assert.DoesNotContain(rows, d => d.Id == removed);
+        Assert.Equal(ScanStatus.Pending, rows.Single(d => d.Id == pending).Scan);
+        Assert.Equal(ScanStatus.Infected, rows.Single(d => d.Id == infected).Scan);
+        Assert.Equal(ScanStatus.Clean, rows.Single(d => d.Id == clean).Scan);
+        Assert.Equal(0, await Run(f => f.ProcessScanQueueAsync()));
+        h.Clock.Advance(TimeSpan.FromMinutes(5));
+        Assert.Equal(1, await Run(f => f.ProcessScanQueueAsync()));
+    }
 }
