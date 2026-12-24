@@ -18,5 +18,6 @@ public interface IUserAccountRepository : IRepository<UserAccount>
     Task<UserAccount?> FindByNormalizedEmailAsync(string normalizedEmail, CancellationToken ct = default);
     Task<IReadOnlyList<UserAccount>> GetManyAsync(IReadOnlyCollection<int> ids, CancellationToken ct = default);
     Task<AccountToken?> FindTokenAsync(string purpose, string tokenHash, CancellationToken ct = default);
+    Task<IReadOnlyList<AccountToken>> ListActiveTokensAsync(int accountId, string purpose, DateTime now, CancellationToken ct = default);
     Task AddTokenAsync(AccountToken token, CancellationToken ct = default);
 }

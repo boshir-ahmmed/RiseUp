@@ -34,12 +34,12 @@ else
                     <span data-live-status class="chat-status" role="status"></span>
                 </header>
                 <details class="chat-details"><summary>Conversation details</summary><div class="chat-tools row">
-                        @if (!actor.IsTeamMember) {<a class="btn btn-ghost btn-sm" href="@(actor.IsInvestor ? "/startups/" + sel.Summary.StartupId : "/investors/" + sel.Summary.InvestorId)">View profile</a>}
+                        @if (!sel.Summary.Closed && !actor.IsTeamMember) {<a class="btn btn-ghost btn-sm" href="@(actor.IsInvestor ? "/startups/" + sel.Summary.StartupId : "/investors/" + sel.Summary.InvestorId)">View profile</a>}
                         <form method="post" action="/conversations/@sel.Summary.Id/mute" class="inline" asp-antiforgery="true"><input type="hidden" name="muted" value="@((!sel.Summary.Muted).ToString().ToLowerInvariant())" /><button class="btn btn-ghost btn-sm">@(sel.Summary.Muted ? "Unmute" : "Mute")</button></form>
-                        @if (!actor.IsTeamMember) {<form method="post" action="/conversations/@sel.Summary.Id/block" class="inline" asp-antiforgery="true"><input type="hidden" name="blocked" value="@((sel.Summary.DisabledReason?.Contains("blocked") != true).ToString().ToLowerInvariant())" /><button class="btn btn-ghost btn-sm">@(sel.Summary.DisabledReason?.Contains("blocked") == true ? "Unblock" : "Block")</button></form>}
+                        @if (!sel.Summary.Closed && !actor.IsTeamMember) {<form method="post" action="/conversations/@sel.Summary.Id/block" class="inline" asp-antiforgery="true"><input type="hidden" name="blocked" value="@((sel.Summary.DisabledReason?.Contains("blocked") != true).ToString().ToLowerInvariant())" /><button class="btn btn-ghost btn-sm">@(sel.Summary.DisabledReason?.Contains("blocked") == true ? "Unblock" : "Block")</button></form>}
                     </div>
                 @if (sel.ContactEmail is not null) { <div class="tiny chat-contact">Contact · @sel.ContactEmail · @(sel.ContactPhone ?? "—")</div> }
-                @if (actor.IsFounder && Model.Team.Any(t => t.Status == TeamAccountStatus.Active))
+                @if (!sel.Summary.Closed && actor.IsFounder && Model.Team.Any(t => t.Status == TeamAccountStatus.Active))
                 {
                     <details style="padding:8px 16px;border-bottom:1px solid var(--border)"><summary class="small">Team members in this conversation</summary>
                         <form method="post" action="/conversations/@sel.Summary.Id/members" class="row mt8" asp-antiforgery="true">

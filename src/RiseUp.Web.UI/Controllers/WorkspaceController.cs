@@ -230,7 +230,7 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
         var form = input is not null ? input with { Password = null } : new CreateTeamAccountRequest(
             member?.FullName ?? "", member?.Designation ?? "", member?.Username ?? "", member?.Email ?? "", member?.LinkedInUrl,
             GroupMode: member?.GroupMode ?? TeamGroupMode.Selected, GroupIds: member?.GroupIds.ToArray(), IsCofounder: member?.IsCofounder ?? false, ShowOnStartupPage: member?.ShowOnStartupPage ?? true);
-        return View("Team", new TeamPageViewModel(members, await conversations.ListAsync(Actor, ct), id, form));
+        return View("Team", new TeamPageViewModel(members, (await conversations.ListAsync(Actor, ct)).Where(c => !c.Closed).ToList(), id, form));
     }
 
     [Authorize(Policy = Policies.Founder), HttpPost("/team")]

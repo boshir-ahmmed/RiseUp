@@ -23,5 +23,8 @@ public sealed class UserAccountRepository(RiseUpDbContext db) : Repository<UserA
         await Set.AsNoTracking().Where(u => ids.Contains(u.Id)).ToListAsync(ct);
     public Task<AccountToken?> FindTokenAsync(string purpose, string tokenHash, CancellationToken ct = default) =>
         Db.AccountTokens.FirstOrDefaultAsync(t => t.Purpose == purpose && t.TokenHash == tokenHash, ct);
+    public async Task<IReadOnlyList<AccountToken>> ListActiveTokensAsync(int accountId, string purpose, DateTime now, CancellationToken ct = default) =>
+        await Db.AccountTokens.Where(t => t.UserAccountId == accountId && t.Purpose == purpose &&
+            t.UsedAtUtc == null && t.ExpiresAtUtc > now).ToListAsync(ct);
     public async Task AddTokenAsync(AccountToken token, CancellationToken ct = default) => await Db.AccountTokens.AddAsync(token, ct);
 }
