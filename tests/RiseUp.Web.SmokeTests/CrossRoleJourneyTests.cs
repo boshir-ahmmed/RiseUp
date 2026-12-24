@@ -285,4 +285,44 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         await Submit(finance, fresh, action, fields);
         Assert.Equal(before + 6, await Balance());
     }
+
+    [Theory]
+    [InlineData(Founder, "/conversations /library /team /wallet")]
+    [InlineData(Investor, "/conversations /library /shortlist")]
+    [InlineData("rafi@nodifreight.example", "/conversations")]
+    [InlineData("verify@riseup.example", "/admin /admin/verification /admin/profile-changes")]
+    [InlineData("finance@riseup.example", "/admin /admin/finance")]
+    [InlineData("moderator@riseup.example", "/admin /admin/reports")]
+    [InlineData("super@riseup.example", "/admin /admin/verification /admin/profile-changes /admin/audit")]
+    public async Task PermissionMatrixForWorkspaceAndAdminPages(string email, string permitted)
+    {
+        using var browser = await Login(email);
+        var allowed = permitted.Split(' ').ToHashSet();
+        string[] pages = ["/conversations", "/library", "/team", "/wallet", "/shortlist", "/admin", "/admin/verification",
+            "/admin/profile-changes", "/admin/finance", "/admin/reports", "/admin/audit"];
+        foreach (var page in pages)
+        {
+            using var response = await browser.GetAsync(page);
+            var expected = allowed.Contains(page) ? HttpStatusCode.OK : HttpStatusCode.Redirect;
+            Assert.True(response.StatusCode == expected, $"{email} on {page} expected {expected}, got {response.StatusCode}.");
+            if (!allowed.Contains(page)) Assert.Equal("/account/access-denied", response.Headers.Location?.AbsolutePath);
+        }
+    }
+
+    [Fact]
+    public async Task OnlyBlockingParticipantSeesUnblockInConversation()
+    {
+        using var investor = await Login(Investor);
+        using var founder = await Login(Founder);
+        using var member = await Login("rafi@nodifreight.example");
+        const string chat = "/conversations/1";
+        const string action = chat + "/block";
+        await Submit(investor, await investor.GetStringAsync(chat), action, new() { ["blocked"] = "true" });
+        Assert.DoesNotContain(action, await founder.GetStringAsync(chat));
+        Assert.DoesNotContain(action, await member.GetStringAsync(chat));
+        var page = await investor.GetStringAsync(chat);
+        Assert.Contains(">Unblock</button>", page);
+        await Submit(investor, page, action, new() { ["blocked"] = "false" });
+        Assert.Contains(action, await founder.GetStringAsync(chat));
+    }
 }

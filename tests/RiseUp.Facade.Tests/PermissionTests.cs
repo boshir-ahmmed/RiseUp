@@ -3,6 +3,8 @@ using RiseUp.Entities.Common;
 using RiseUp.Facade.Common;
 using RiseUp.Facade.ConfidentialDocuments;
 using RiseUp.Facade.Conversations;
+using RiseUp.Facade.Pitching;
+using RiseUp.Facade.TeamAccounts;
 using RiseUp.Framework.Results;
 
 namespace RiseUp.Facade.Tests;
@@ -60,5 +62,49 @@ public class PermissionTests
         Assert.True((await Block(initiator, false)).IsSuccess);
         Assert.False(await Listed());
         Assert.Equal(ErrorCodes.ForbiddenDocument, (await Download()).Error.Code);
+    }
+
+    [Fact]
+    public async Task ChatMeetingsAndCalendarRequireCurrentAccountAndGroup()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var owner = await h.Founder();
+        var investor = await h.Investor();
+        var team = await h.Team();
+        var chatId = await h.Db(db => db.Conversations.Where(c => c.StartupId == owner.StartupId && c.InvestorId == investor.InvestorId).Select(c => c.Id).SingleAsync());
+        var slot = h.Clock.UtcNow.AddDays(2);
+        var meeting = await h.Run<IMeetingFacade, Result<int>>(f => f.ProposeAsync(owner, chatId, [slot], "Team review"));
+        Assert.True(meeting.IsSuccess);
+        Assert.True((await h.Run<IMeetingFacade, Result>(f => f.AcceptAsync(investor, meeting.Value, slot))).IsSuccess);
+
+        async Task Check(Actor actor, bool allowed)
+        {
+            Assert.Equal(allowed, await h.Run<IConversationFacade, bool>(f => f.CanAccessAsync(actor, chatId)));
+            Assert.Equal(allowed, await h.Run<IConversationFacade, bool>(async f => (await f.ListAsync(actor)).Any(c => c.Id == chatId)));
+            Assert.Equal(allowed, await h.Run<IMeetingFacade, bool>(async f => (await f.ListAsync(actor, chatId)).Any(m => m.Id == meeting.Value)));
+            Assert.Equal(allowed, await h.Run<IMeetingFacade, bool>(async f => (await f.GetCalendarAsync(actor, meeting.Value)).IsSuccess));
+        }
+
+        await Check(team, true);
+        var staleOwner = owner with { AccountId = (await h.PendingFounder()).AccountId };
+        await Check(staleOwner, false);
+        await Check(investor with { AccountId = (await h.Imran()).AccountId }, false);
+        await Check(team with { StartupId = (await h.PendingFounder()).StartupId }, false);
+        Assert.Empty(await h.Run<ITeamAccountFacade, IReadOnlyList<TeamAccountDto>>(f => f.ListAsync(staleOwner)));
+        Assert.True((await h.Run<ITeamAccountFacade, Result>(f => f.DeactivateAsync(staleOwner, team.TeamAccountId!.Value))).IsFailure);
+        Assert.True((await h.Run<IConversationFacade, Result>(f => f.SetTeamMembersAsync(staleOwner, chatId, []))).IsFailure);
+        Assert.True((await h.Run<IConversationFacade, Result>(f => f.SetTeamMembersAsync(owner, chatId, []))).IsSuccess);
+        await Check(team, false);
+        Assert.True((await h.Run<IConversationFacade, Result>(f => f.SetTeamMembersAsync(owner, chatId, [team.TeamAccountId!.Value]))).IsSuccess);
+        await Check(team, true);
+        // Older data can still contain a membership after the team account was deactivated.
+        await h.Db(async db =>
+        {
+            (await db.TeamAccounts.SingleAsync(t => t.Id == team.TeamAccountId)).Status = TeamAccountStatus.Deactivated;
+            return await db.SaveChangesAsync();
+        });
+        await Check(team, false);
+        await Check(investor, true);
+        await Check(owner, true);
     }
 }
