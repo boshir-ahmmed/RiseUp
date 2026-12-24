@@ -189,10 +189,14 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
     public async Task<Result<int>> SendInvitationAsync(Actor actor, int startupId, string? note, string idempotencyKey, CancellationToken ct = default)
     {
         if (!actor.IsInvestor) return Guard.Forbidden("Only verified investors can send invitations.");
-        var investor = await investors.GetByIdAsync(actor.InvestorId!.Value, ct);
-        if (investor is null || !investor.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.NotVerified, "Only verified investors can send invitations.");
-        if (investor.NoFeePledgeAcceptedAtUtc is null) return new Error(ErrorCodes.Validation, "Accept the investor no-fee pledge in settings before inviting founders.");
+        var key = $"invite:{actor.InvestorId}:{idempotencyKey}";
+        if (string.IsNullOrWhiteSpace(idempotencyKey) || key.Length > 100)
+            return new Error(ErrorCodes.Validation, "Invalid invitation reference. Refresh the page and try again.");
         await using var tx = await uow.BeginTransactionAsync(ct);
+        var investor = (await investors.GetManyAsync([actor.InvestorId!.Value], ct)).SingleOrDefault();
+        if (investor is null || investor.AccountId != actor.AccountId) return Guard.Forbidden();
+        if (!investor.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.NotVerified, "Only verified investors can send invitations.");
+        if (investor.NoFeePledgeAcceptedAtUtc is null) return new Error(ErrorCodes.Validation, "Accept the investor no-fee pledge in settings before inviting founders.");
         var startup = (await startups.GetManyAsync([startupId], ct)).SingleOrDefault();
         if (startup is null || !startup.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.StartupNotVerified, "Invitations can only be sent to verified startups.");
         if (startup.PublicationStatus != PublicationStatus.Published)
@@ -212,7 +216,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         var invitation = new ConnectionRequest
         {
             Type = RequestType.Invitation, StartupId = startup.Id, InvestorId = investor.Id, Message = note?.Trim() ?? "", SentAtUtc = now,
-            ExpiresAtUtc = now.Add(BusinessRules.RequestWindow), Status = RequestStatus.Pending, IdempotencyKey = $"invite:{investor.Id}:{idempotencyKey}",
+            ExpiresAtUtc = now.Add(BusinessRules.RequestWindow), Status = RequestStatus.Pending, IdempotencyKey = key,
         };
         await requests.AddAsync(invitation, ct);
         await activity.NotifyAccountAsync(startup.OwnerAccountId, $"{investor.DisplayName} sent you an invitation.", "/requests", ct);
@@ -349,8 +353,13 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
 
     public async Task<IReadOnlyList<RequestDto>> ListForActorAsync(Actor actor, CancellationToken ct = default)
     {
-        IReadOnlyList<ConnectionRequest> list = actor.IsFounder && actor.StartupId is int sid ? await requests.ListForStartupAsync(sid, ct)
-            : actor.IsInvestor ? await requests.ListForInvestorAsync(actor.InvestorId!.Value, ct) : [];
+        IReadOnlyList<ConnectionRequest> list;
+        if (actor.StartupId is int sid && await OwnsStartupAsync(actor, ct))
+            list = await requests.ListForStartupAsync(sid, ct);
+        else if (actor.IsInvestor && actor.InvestorId is int iid &&
+            await investors.GetByIdAsync(iid, ct) is { IsDeleted: false } investor && investor.AccountId == actor.AccountId)
+            list = await requests.ListForInvestorAsync(iid, ct);
+        else return [];
         var sNames = (await startups.GetManyAsync(list.Select(r => r.StartupId).Distinct().ToList(), ct)).ToDictionary(s => s.Id, s => s.Name);
         var iNames = (await investors.GetManyAsync(list.Select(r => r.InvestorId).Distinct().ToList(), ct)).ToDictionary(i => i.Id, i => i.DisplayName);
         var now = clock.UtcNow;

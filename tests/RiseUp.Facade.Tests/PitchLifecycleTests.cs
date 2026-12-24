@@ -139,4 +139,49 @@ public class PitchLifecycleTests
         Assert.Empty((await h.Db(db => db.ConnectionRequests.SingleAsync(r => r.Id == sent.Value))).AttachedDocuments);
         Assert.Equal(before + 1, await h.Db(db => db.TokenLedger.CountAsync()));
     }
+
+    [Fact]
+    public async Task ADecisionDuringDiscussionPreventsStaleQuestionsAndAnswers()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var investor = await h.Investor();
+        var founder = await h.SignIn("hello@takaledger.example");
+        var pitch = await h.Db(db => db.ConnectionRequests.SingleAsync(r => r.IdempotencyKey == "seed:r4"));
+        Assert.True((await h.Run<IPitchRoomFacade, Result>(f => f.AskAsync(investor, pitch.Id, "How did that change this month?"))).IsSuccess);
+        var question = await h.Db(db => db.PitchQuestions.FirstAsync(q => q.RequestId == pitch.Id && q.Answer == null));
+        using var ask = h.Services.CreateScope();
+        using var answer = h.Services.CreateScope();
+        // Both sessions read the open version before the investor's decision commits.
+        foreach (var scope in new[] { ask, answer })
+            await scope.ServiceProvider.GetRequiredService<IConnectionRepository>().GetByIdAsync(pitch.Id);
+        Assert.True((await h.Run<IConnectionRequestFacade, Result>(f => f.RespondAsync(investor, pitch.Id, false, null))).IsSuccess);
+        var staleAsk = await ask.ServiceProvider.GetRequiredService<IPitchRoomFacade>().AskAsync(investor, pitch.Id, "One more question?");
+        var staleAnswer = await answer.ServiceProvider.GetRequiredService<IPitchRoomFacade>().AnswerAsync(founder, question.Id, "One more answer.");
+        Assert.Equal(ErrorCodes.Conflict, staleAsk.Error.Code);
+        Assert.Equal(ErrorCodes.Conflict, staleAnswer.Error.Code);
+        Assert.False(await h.Db(db => db.PitchQuestions.AnyAsync(q => q.RequestId == pitch.Id && q.Text == "One more question?")));
+        Assert.Null((await h.Db(db => db.PitchQuestions.SingleAsync(q => q.Id == question.Id))).Answer);
+        Assert.Equal(RequestStatus.Rejected, (await h.Db(db => db.ConnectionRequests.SingleAsync(r => r.Id == pitch.Id))).Status);
+    }
+
+    [Fact]
+    public async Task InvalidInvitationReferencesAndStaleAccountsDoNotConsumeQuota()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var investor = await h.Imran();
+        var founder = await h.Founder();
+        var stale = investor with { AccountId = (await h.Investor()).AccountId };
+        Task<Result<int>> Invite(Actor actor, string key) => h.Run<IConnectionRequestFacade, Result<int>>(f =>
+            f.SendInvitationAsync(actor, founder.StartupId!.Value, null, key));
+        Task<int> Used() => h.Run<IConnectionRequestFacade, int>(f => f.InvitationsUsedTodayAsync(investor.InvestorId!.Value));
+        var before = await Used();
+        Assert.Equal(ErrorCodes.Validation, (await Invite(investor, " ")).Error.Code);
+        Assert.Equal(ErrorCodes.Validation, (await Invite(investor, new string('a', 100))).Error.Code);
+        Assert.Equal(ErrorCodes.Forbidden, (await Invite(stale, "stale")).Error.Code);
+        Assert.Equal(before, await Used());
+        Assert.True((await Invite(investor, "valid")).IsSuccess);
+        Assert.True((await Invite(investor, "valid")).IsFailure);
+        Assert.Equal(before + 1, await Used());
+        Assert.Empty(await h.Run<IConnectionRequestFacade, IReadOnlyList<RequestDto>>(f => f.ListForActorAsync(stale)));
+    }
 }
