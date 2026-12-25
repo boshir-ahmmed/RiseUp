@@ -12,6 +12,9 @@
     {
         <a class="btn btn-primary desktop-only new-post" href="/my-posts#compose-heading"><partial name="_Icon" model='"edit"' /> New post</a>
     }
+    <button type="button" id="ask-riseup" aria-label="Ask RiseUp" title="Ask RiseUp" aria-controls="rise-guide" aria-expanded="false" hidden>
+        <partial name="_Icon" model='"compass"' /> <span>Ask RiseUp</span>
+    </button>
     <nav class="tb-nav" aria-label="Primary">
         @foreach (var i in Model.Top)
         {

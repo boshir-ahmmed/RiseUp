@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap-utilities.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/current.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/assistant.css" asp-append-version="true" media="(min-width: 1001px)" />
 </head>
 <body>
     <a class="skip-main" href="#main">Skip to main content</a>
@@ -37,6 +38,8 @@
         </main>
     </div>
     </div>
+    <partial name="_RiseUpAssistant" />
+    <script type="module" src="~/js/pages/assistant.js" asp-append-version="true"></script>
     <div class="toasts" id="toasts" aria-live="polite"></div>
     <script src="~/js/pages/feed.js" asp-append-version="true" type="module"></script>
     @await RenderSectionAsync("Scripts", required: false)

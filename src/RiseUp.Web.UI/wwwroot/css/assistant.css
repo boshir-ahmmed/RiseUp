@@ -1,0 +1,41 @@
+#ask-riseup:not([hidden]),#rise-guide .guide-mark{
+ display:flex;align-items:center;justify-content:center;gap:8px;background:var(--teal-l);color:var(--teal-d);
+ border:1px solid var(--border);border-radius:12px;min-width:48px;height:48px;flex:none
+}
+#ask-riseup{font-weight:700;font-size:15px;padding:0 14px;white-space:nowrap}
+#ask-riseup:is(:hover,[aria-expanded=true]),#rise-guide [type=submit]{background:#00543d;color:#fff}
+@media(max-width:1399px){
+ #ask-riseup{padding:0}
+ #ask-riseup span{display:none}
+}
+#rise-guide:not([hidden]){
+ position:fixed;z-index:59;top:var(--guide-top,98px);right:max(24px,calc((100vw - 1730px)/2 + var(--edge)));
+ width:405px;max-height:calc(100dvh - var(--guide-top,98px) - 20px);
+ background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:20px;
+ box-shadow:0 16px 60px #082e242b,0 4px 14px #153b300c;display:flex;flex-direction:column;overflow:hidden
+}
+#rise-guide header{display:flex;gap:10px;align-items:center;background:var(--canvas);padding:14px 16px;border-bottom:1px solid var(--border)}
+#rise-guide .guide-mark{min-width:38px;height:38px}
+#rise-guide h2{font:800 21px var(--font-heading);margin:0 auto 0 0;letter-spacing:-.04em}
+#rise-guide button{background:none;border:0;color:inherit;cursor:pointer;font:inherit}
+#rise-guide header button{font-size:13px;font-weight:650;min-height:34px}
+#rise-guide [data-close]{font:400 25px/1 var(--font);width:34px;font-size:25px;line-height:1}
+#rise-guide .guide-body{padding:21px;overflow:auto;overscroll-behavior:contain;min-height:0;font-size:15px;line-height:1.55}
+#rise-guide h3{font:750 23px var(--font-heading);margin:2px 0 4px;letter-spacing:-.035em}
+#rise-guide p{margin:0;overflow-wrap:anywhere;white-space:pre-line}
+#rise-guide .guide-welcome p{color:var(--muted);margin-bottom:17px}
+#rise-guide [data-suggestion],#rise-guide .guide-links a{display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left;color:var(--teal-d);border-radius:11px;padding:12px 14px;background:var(--surface-soft);border:1px solid var(--border);width:100%;margin-top:8px;font-weight:610}
+#rise-guide .guide-links a{padding:9px 12px;background:var(--teal-l);font-size:14px}
+#rise-guide .guide-links a::after{content:'→'}
+#rise-guide :is([data-suggestion],.guide-links a):hover{border-color:var(--teal-d)}
+#rise-guide .guide-question{width:fit-content;max-width:90%;padding:10px 14px;margin:20px 0 12px auto;background:#00543d;color:white;border-radius:15px 15px 3px 15px}
+#rise-guide .guide-question:first-child{margin-top:0}
+#rise-guide .guide-source,#rise-guide [role=status]:not(:empty){color:var(--muted);display:block;font-size:13px;margin:10px 0 4px;font-weight:650}
+#rise-guide [data-explain]{font-size:14px;margin-top:10px;padding:5px 0;text-decoration:underline;color:var(--teal-d)}
+#rise-guide form{padding:14px 18px;border-top:1px solid var(--border)}
+#rise-guide .guide-input{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:14px;padding:10px 12px;background:var(--surface-soft)}
+#rise-guide .guide-input:focus-within{outline:2px solid var(--teal-d)}
+#rise-guide textarea{min-width:0;flex:1;font-size:15px;line-height:1.5;background:none;color:inherit;border:0;resize:none;outline:none}
+#rise-guide [type=submit]{display:grid;place-items:center;border-radius:11px;width:40px;height:40px}
+#rise-guide button:disabled{cursor:wait;opacity:.55}
+#rise-guide small{font-size:12px;display:block;color:var(--muted);margin-top:8px;text-align:center}

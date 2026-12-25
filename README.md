@@ -13,6 +13,10 @@ by the RiseUp master prompt (see `ARCHITECTURE.md`).
 > Production needs an approved text moderation service to publish posts and deliver pitches.
 > See the [release audit and moderation setup](docs/release-audit-2026-12-14.md).
 
+## Desktop assistant and local AI
+
+On Windows x64 with .NET 10 and Python 3.12+, double-click **Start-RiseUp-AI.cmd**. On Linux x64 run `python3 tools/ai/run.py`. The [local AI guide](docs/local-ai.md) covers the first download, hardware needs, optional models, privacy and fallback behavior.
+
 ## Quick start (no SQL Server needed)
 
 ```bash

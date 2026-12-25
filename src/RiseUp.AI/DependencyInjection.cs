@@ -10,9 +10,23 @@ public static class DependencyInjection
     public static IServiceCollection AddAi(this IServiceCollection services, IConfiguration configuration, bool isProduction = false)
     {
         services.Configure<AiOptions>(configuration.GetSection("Ai"));
-        var provider = configuration["Ai:ContentSafetyProvider"] ?? (isProduction ? "Disabled" : "Sandbox");
+        var local = configuration.GetValue<bool>("Ai:LocalModels");
+        var provider = configuration["Ai:ContentSafetyProvider"] ?? (local ? "Qwen3Guard" : isProduction ? "Disabled" : "Sandbox");
+        if (local || provider == "Qwen3Guard")
+        {
+            var token = configuration["Ai:LocalToken"];
+            if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("Missing Ai:LocalToken.");
+            services.AddSingleton(_ => new LocalInference(token));
+        }
+        if (local)
+        {
+            services.AddSingleton<BgeEmbeddings>();
+            services.AddSingleton<IGuideModel, QwenGuide>();
+        }
         if (provider == "Sandbox" && !isProduction)
             services.AddSingleton<IContentSafetyModel, SandboxContentSafetyModel>();
+        else if (provider == "Qwen3Guard")
+            services.AddSingleton<IContentSafetyModel, QwenGuard>();
         else if (provider == "Http")
         {
             var endpoint = configuration["Ai:ModerationEndpoint"];

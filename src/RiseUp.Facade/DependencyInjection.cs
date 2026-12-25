@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using RiseUp.Facade.Common;
+using RiseUp.Facade.Assistance;
 using RiseUp.Facade.ConfidentialDocuments;
 using RiseUp.Facade.ConnectionRequests;
 using RiseUp.Facade.Conversations;
@@ -30,6 +31,7 @@ public static class DependencyInjection
     {
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly, ServiceLifetime.Singleton);
         services.AddScoped<ActivityRecorder>();
+        services.AddScoped<IAssistantFacade, AssistantFacade>();
         services.AddScoped<TeamGroupMembership>();
         services.AddScoped<ConversationAccess>();
         services.AddScoped<EmailDelivery>();

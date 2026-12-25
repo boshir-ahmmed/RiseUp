@@ -19,6 +19,7 @@ public sealed record ContentSafetyResult(SafetyOutcome Outcome, string? ReasonCo
 /// </summary>
 public interface IContentSafetyModel
 {
+    TimeSpan Timeout => TimeSpan.FromSeconds(8);
     Task<ContentSafetyResult> CheckAsync(string purpose, string text, CancellationToken ct = default);
 }
 
