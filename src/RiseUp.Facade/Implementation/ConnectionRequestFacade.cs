@@ -196,6 +196,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         var investor = (await investors.GetManyAsync([actor.InvestorId!.Value], ct)).SingleOrDefault();
         if (investor is null || investor.AccountId != actor.AccountId) return Guard.Forbidden();
         if (!investor.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.NotVerified, "Only verified investors can send invitations.");
+        if (!investor.HasCurrentAffiliation) return new Error(ErrorCodes.NotVerified, "Verify your current organization or independent role before inviting founders.");
         if (investor.NoFeePledgeAcceptedAtUtc is null) return new Error(ErrorCodes.Validation, "Accept the investor no-fee pledge in settings before inviting founders.");
         var startup = (await startups.GetManyAsync([startupId], ct)).SingleOrDefault();
         if (startup is null || !startup.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.StartupNotVerified, "Invitations can only be sent to verified startups.");
@@ -269,8 +270,8 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
             return Result.Failure(ErrorCodes.Blocked, "This connection is blocked.");
         if (accept && (!startup.IsActiveVerifiedAt(now) || !investor.IsActiveVerifiedAt(now)))
             return Result.Failure(ErrorCodes.NotVerified, "Both parties must have current verification to accept this request.");
-        if (accept && r.Type == RequestType.Pitch && !investor.AffiliationVerified)
-            return Result.Failure(ErrorCodes.NotVerified, "Your affiliation must be approved before accepting pitches.");
+        if (accept && !investor.HasCurrentAffiliation)
+            return Result.Failure(ErrorCodes.NotVerified, "The investor’s current affiliation must be approved before connecting.");
         r.DecidedAtUtc = now; r.DecisionNote = note;
         if (!accept)
         {
@@ -361,13 +362,14 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
             list = await requests.ListForInvestorAsync(iid, ct);
         else return [];
         var sNames = (await startups.GetManyAsync(list.Select(r => r.StartupId).Distinct().ToList(), ct)).ToDictionary(s => s.Id, s => s.Name);
-        var iNames = (await investors.GetManyAsync(list.Select(r => r.InvestorId).Distinct().ToList(), ct)).ToDictionary(i => i.Id, i => i.DisplayName);
+        var participants = (await investors.GetManyAsync(list.Select(r => r.InvestorId).Distinct().ToList(), ct)).ToDictionary(i => i.Id);
         var now = clock.UtcNow;
         var pendingInfoIds = list.Where(r => actor.IsFounder && r.Type == RequestType.Pitch && r.InfoRequestedAtUtc.HasValue
             && r.StatusAt(now) == RequestStatus.Pending).Select(r => r.Id).ToList();
         var awaitingReply = pendingInfoIds.Count == 0 ? [] : (await pitchPackages.ListPitchesAwaitingInfoAsync(pendingInfoIds, ct)).ToHashSet();
-        return list.Select(r => new RequestDto(r.Id, r.Type, r.StartupId, sNames.GetValueOrDefault(r.StartupId, "?"), r.InvestorId, iNames.GetValueOrDefault(r.InvestorId, "?"),
-            r.Message, r.SentAtUtc, r.ExpiresAtUtc, r.StatusAt(now), r.DecisionNote, r.TokenBucket, r.Status == RequestStatus.Rejected ? r.ExpiresAtUtc : null, r.InfoRequestedAtUtc.HasValue, awaitingReply.Contains(r.Id))).ToList();
+        return list.Select(r => new RequestDto(r.Id, r.Type, r.StartupId, sNames.GetValueOrDefault(r.StartupId, "?"), r.InvestorId, participants.GetValueOrDefault(r.InvestorId)?.DisplayName ?? "?",
+            r.Message, r.SentAtUtc, r.ExpiresAtUtc, r.StatusAt(now), r.DecisionNote, r.TokenBucket, r.Status == RequestStatus.Rejected ? r.ExpiresAtUtc : null, r.InfoRequestedAtUtc.HasValue, awaitingReply.Contains(r.Id),
+            participants.TryGetValue(r.InvestorId, out var participant) && participant.IsActiveVerifiedAt(now) && participant.HasCurrentAffiliation)).ToList();
     }
 
     public async Task<int> ExpireDueAsync(CancellationToken ct = default)

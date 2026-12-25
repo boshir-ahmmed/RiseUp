@@ -22,7 +22,7 @@ public interface IProfileEvidenceFacade
     Task<Result> SaveBusinessAsync(Actor actor, int id, BusinessEntry entry, CancellationToken ct);
     Task<Result> DecideBusinessAsync(Actor actor, int id, BusinessReview review, CancellationToken ct);
     Task<Result> EnsureChecklistAsync(Actor actor, int startupId, CancellationToken ct);
-    Task<Result> ConfirmChecklistAsync(Actor actor, int startupId, string note, CancellationToken ct);
+    Task<Result> ConfirmChecklistAsync(Actor actor, int startupId, string note, string scopeFingerprint, CancellationToken ct);
     Task InvalidateBusinessIdentityAsync(int startupId, CancellationToken ct);
     Task<IReadOnlyDictionary<int, string>> StartupNamesAsync(Actor actor, CancellationToken ct);
     Task<Result<RiseUp.Entities.Abstractions.PdfPagePreview>> PreviewAsync(Actor actor, int id, int page, CancellationToken ct);
@@ -32,5 +32,5 @@ public interface IProfileEvidenceFacade
     Task<Result> RetireRequirementAsync(Actor actor, int id, string reason, CancellationToken ct);
     Task<Result> AddRequirementAsync(Actor actor, int startupId, string label, CancellationToken ct);
     Task<Result<Stream>> OpenAsync(Actor actor, int id, CancellationToken ct);
-    Task<Result> ReviewAsync(Actor actor, int id, bool approve, bool required, DateOnly? expires, string note, CancellationToken ct, BusinessReviewInput? business = null);
+    Task<Result> ReviewAsync(Actor actor, int id, bool approve, bool required, DateOnly? expires, string note, CancellationToken ct, BusinessReviewInput? business = null, Guid? version = null);
 }

@@ -1,4 +1,5 @@
 @model EvidencePageViewModel
+@inject RiseUp.Framework.Time.IClock Clock
 @{ Layout = "_AppLayout"; ViewData["Title"] = "Business and affiliation evidence"; var actor = CurrentActor.From(User);
     var other = Model.Items.Where(e => e.StartupId == null || !e.Required && e.SubmittedDetails == null ||
         e.SubmittedDetails == null && (e.StorageKey != null || e.ReferenceUrl != null)).ToList();
@@ -49,7 +50,7 @@
     <form class="stack mt16" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
         @if (actor.IsInvestor) {
             <input type="hidden" name="pitch" value="@Context.Request.Query["pitch"]" />
-            <p>Provide a public official link or a file. Submitting new evidence pauses affiliation approval until reviewed.</p>
+            <p>Provide a public official link or a file. A current approval is required to receive pitches, send invitations or accept new connections. Submitting new evidence pauses these actions until reviewed.</p>
         }
         @if (actor.IsFounder) { <p>Use the required rows above for your business checklist. Optional documents do not add percentage points.</p> }
         <label class="field"><span>@(actor.IsInvestor ? "Organization and role" : "Document name")</span><input class="input" name="label" maxlength="150" required /></label>
@@ -71,12 +72,13 @@
 }
 else if (reviewer) { <p class="card empty">No other evidence to review.</p> }
 @foreach (var item in other.OrderByDescending(e => e.Required).ThenBy(e => e.Label)) {
-    var expired = item.Approved && item.ExpiresAtUtc?.AddDays(14) <= DateTime.UtcNow;
-    var grace = item.Approved && item.ExpiresAtUtc <= DateTime.UtcNow && !expired;
+    var legacyGrace = item.StartupId.HasValue && item.ApprovedDetails is null;
+    var expired = item.Approved && item.ExpiresAtUtc?.AddDays(legacyGrace ? 14 : 0) <= Clock.UtcNow;
+    var grace = item.Approved && item.ExpiresAtUtc <= Clock.UtcNow && !expired;
     var state = item.StartupId.HasValue && item.Approved && (item.ApprovedLegalName is null || item.ApprovedAtUtc is null) ? "Recheck required" : expired ? "Expired" : grace ? "Renewal due" : item.Approved ? "Approved" : item.AwaitingReview ? "Waiting for review" : item.ReviewedAtUtc.HasValue ? "Changes requested" : "Not started";
     <section id="evidence-@item.Id" class="card card-b stack"><h2>@item.Label</h2>
-        <p>@(item.StartupId is int sid ? $"{Model.StartupNames.GetValueOrDefault(sid)} · {Ui.Structure(item.LegalStructure)}" : item.InvestorId.HasValue ? "Investor affiliation" : "Co-founder identity") · @(item.Required ? "Required" : "Optional") · @state @(item.AwaitingReview && item.Approved ? "· Replacement awaiting review" : "")</p>
-        @if (item.ExpiresAtUtc is DateTime expiry) { <p>Valid through @Ui.Dhaka(expiry.AddTicks(-1)). Approved business documents count for 14 further days, then stop counting.</p> }
+        <p>@(item.StartupId is int sid ? $"{Model.StartupNames.GetValueOrDefault(sid)} · {Ui.Structure(item.LegalStructure)}" : item.InvestorId.HasValue ? "Investor affiliation" : "Co-founder identity") · @(item.InvestorId.HasValue ? "Required to connect" : item.Required ? "Required" : "Optional") · @state @(item.AwaitingReview && item.Approved ? "· Replacement awaiting review" : "")</p>
+        @if (item.Approved && item.ExpiresAtUtc is DateTime expiry) { <p>Valid through @Ui.Dhaka(expiry.AddTicks(-1)). @(legacyGrace ? "This legacy business document counts for 14 further days." : "")</p> }
         @if (item.ApprovedAtUtc is DateTime approvedAt) { <p class="small muted">Last approved @Ui.Dhaka(approvedAt)</p> }
         @if (item.ReferenceUrl is not null) { <a href="@item.ReferenceUrl" target="_blank" rel="noopener noreferrer">Submitted official reference</a> }
         @if (item.ReviewNote is not null) { <p>@item.ReviewNote</p> }
@@ -85,16 +87,19 @@ else if (reviewer) { <p class="card empty">No other evidence to review.</p> }
                 <details><summary>Retire an additional or legacy requirement</summary><form class="stack" method="post" action="/profile-evidence/@item.Id/retire" asp-antiforgery="true"><p>Evidence remains private. A revised checklist needs fresh scope confirmation.</p><label class="field"><span>Why it no longer applies</span><textarea class="input" name="reason" minlength="20" maxlength="1000" required></textarea></label><button class="btn btn-outline">Retire requirement</button></form></details>
             }
             @if (item.StorageKey is not null) { <form method="post" action="/profile-evidence/@item.Id/preview" asp-antiforgery="true"><button class="btn btn-outline">Preview private evidence</button></form> }
-            <form class="stack" method="post" action="/profile-evidence/@item.Id/review" asp-antiforgery="true">
-                <input type="hidden" name="required" value="@item.Required.ToString().ToLowerInvariant()" />
-                @if (item.StartupId is int startupId) {
-                    <label><input type="checkbox" name="nameMatches" value="true" /> I checked that this document belongs to the current legal entity: <strong>@Model.StartupNames.GetValueOrDefault(startupId)</strong></label>
-                    <label class="field"><span>Registry or source checked (include a visual-check explanation if no official lookup exists)</span><textarea class="input" name="sourceChecked" maxlength="500"></textarea></label>
-                }
-                <label class="field"><span>Document expiry (leave blank only if not applicable)</span><input class="input" name="expires" type="date" /></label>
-                <label class="field"><span>Decision reason</span><textarea class="input" name="note" minlength="5" maxlength="1000" required></textarea></label>
-                <div class="row"><button class="btn btn-primary" name="approve" value="true">Approve</button><button class="btn btn-outline" name="approve" value="false">Request correction</button></div>
-            </form>
+            @if (!item.InvestorId.HasValue || item.AwaitingReview) {
+                <form class="stack" method="post" action="/profile-evidence/@item.Id/review" asp-antiforgery="true">
+                    <input type="hidden" name="version" value="@item.Version" />
+                    <input type="hidden" name="required" value="@item.Required.ToString().ToLowerInvariant()" />
+                    @if (item.StartupId is int startupId) {
+                        <label><input type="checkbox" name="nameMatches" value="true" /> I checked that this document belongs to the current legal entity: <strong>@Model.StartupNames.GetValueOrDefault(startupId)</strong></label>
+                        <label class="field"><span>Registry or source checked (include a visual-check explanation if no official lookup exists)</span><textarea class="input" name="sourceChecked" maxlength="500"></textarea></label>
+                    }
+                    <label class="field"><span>Document expiry (leave blank only if not applicable)</span><input class="input" name="expires" type="date" /></label>
+                    <label class="field"><span>Decision reason</span><textarea class="input" name="note" minlength="5" maxlength="1000" required></textarea></label>
+                    <div class="row"><button class="btn btn-primary" name="approve" value="true">Approve</button><button class="btn btn-outline" name="approve" value="false">Request correction</button></div>
+                </form>
+            }
         } else if (item.Required && actor.IsFounder && item.LegalStructure == Model.OwnerStructure) {
             <a href="/profile-evidence/business/@item.Id">View current check →</a>
         } else if (actor.IsTeamMember) { <p>Use the ID and selfie forms above to submit new evidence.</p> } else if (actor.IsFounder && item.LegalStructure != Model.OwnerStructure) { <p class="small muted">Historical checklist. Use the current legal structure’s rows for new submissions.</p> } else {

@@ -22,6 +22,7 @@
     }
     <form class="stack" method="post" action="/profile-evidence/checklist" asp-antiforgery="true">
         <input type="hidden" name="startupId" value="@Model.Item.StartupId" /><input type="hidden" name="confirm" value="true" />
+        <input type="hidden" name="scopeFingerprint" value="@Model.ScopeFingerprint" />
         <label class="field"><span>Applicability findings and sources · private</span><textarea class="input" name="note" minlength="20" maxlength="1000" required></textarea></label>
         <button class="btn btn-primary">Confirm checklist scope</button>
     </form>
