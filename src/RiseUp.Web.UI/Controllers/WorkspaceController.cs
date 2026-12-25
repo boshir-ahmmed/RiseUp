@@ -419,6 +419,8 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     public async Task<IActionResult> SubmitPost(int? postId, PostCategory category, string? title, string? body, string? intent,
         IFormFile? attachment, double? clientDuration, CancellationToken ct)
     {
+        if (!ModelState.IsValid || intent is not ("publish" or "draft") || !Enum.IsDefined(category) || postId is <= 0)
+            return BadRequest();
         var request = new SubmitPostRequest(postId, category, title ?? "", body ?? "");
         var tab = category == PostCategory.Reel ? "reels" : "posts";
         if (postId is not int existingId || !await posts.IsPublishedByOwnerAsync(Actor, existingId, ct))
@@ -443,9 +445,21 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
             }
             if (intent == "draft") { Flash(draft); return RedirectToAction(nameof(MyPosts), new { tab, edit = draft.Value }); }
         }
+        else if (intent != "publish" || attachment is { Length: > 0 })
+        {
+            return BadRequest();
+        }
         var result = await posts.SubmitAsync(Actor, request, ct);
         Flash(result);
         return RedirectToAction(nameof(MyPosts), new { tab, edit = result.IsFailure ? postId : null });
+    }
+
+    [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/my-posts/{id:int}/remove")]
+    public async Task<IActionResult> RemovePost(int id, [FromForm] bool confirmed, string? tab, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || !confirmed) return BadRequest();
+        Flash(await posts.RemoveAsync(Actor, id, ct));
+        return RedirectToAction(nameof(MyPosts), new { tab });
     }
 
     [Authorize(Policy = Policies.Founder), HttpPost("/my-posts/teaser/draft")]
@@ -469,7 +483,12 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     {
         var (file, error) = await UploadSaver.SaveAsync(video, UploadSaver.VideoExtensions, storage, clientDuration, ct);
         if (file is null) return Json(Result.Failure(ErrorCodes.InvalidMedia, error!));
-        var (posterFile, _) = poster is null ? (null, null) : await UploadSaver.SaveAsync(poster, UploadSaver.ImageExtensions, storage, null, ct);
+        var (posterFile, posterError) = poster is null ? (null, null) : await UploadSaver.SaveAsync(poster, UploadSaver.ImageExtensions, storage, null, ct);
+        if (posterError is not null)
+        {
+            await storage.DeleteAsync(file.StorageKey, CancellationToken.None);
+            return Json(Result.Failure(ErrorCodes.InvalidMedia, posterError));
+        }
         var result = await posts.AttachVideoAsync(Actor, id, file, posterFile, ct);
         if (result.IsFailure)
         {

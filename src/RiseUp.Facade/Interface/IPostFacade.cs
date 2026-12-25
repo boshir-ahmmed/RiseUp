@@ -15,6 +15,7 @@ namespace RiseUp.Facade.Posts;
 
 public interface IPostFacade
 {
+    Task<Result> RemoveAsync(Actor actor, int id, CancellationToken ct = default);
     Task<bool> IsPublishedByOwnerAsync(Actor actor, int id, CancellationToken ct = default);
     Task<Result<int>> SaveDraftAsync(Actor actor, SubmitPostRequest request, CancellationToken ct = default);
     Task<Result> AttachImageAsync(Actor actor, int postId, UploadedFile file, CancellationToken ct = default);

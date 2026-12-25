@@ -24,7 +24,7 @@ public sealed class MediaIntake(IMediaRepository media, IFileStorage storage, IM
         [MediaKind.PitchVideo] = new(MediaTypes.Videos, BusinessRules.VideoMaxBytes, BusinessRules.PitchVideoMaxSeconds, "Pitch videos"),
         [MediaKind.DemoVideo] = new(MediaTypes.Videos, BusinessRules.VideoMaxBytes, BusinessRules.DemoVideoMaxSeconds, "Product demos"),
         [MediaKind.TeaserVideo] = new(MediaTypes.Videos, BusinessRules.VideoMaxBytes, BusinessRules.TeaserMaxSeconds, "Teasers"),
-        [MediaKind.PostImage] = new(MediaTypes.Images, 10 * 1024 * 1024, null, "Post images"),
+        [MediaKind.PostImage] = new(MediaTypes.Images, BusinessRules.PostImageMaxBytes, null, "Post images"),
         [MediaKind.PostVideo] = new(MediaTypes.Videos, BusinessRules.PostVideoMaxBytes, BusinessRules.PostVideoMaxSeconds, "Post videos"),
         [MediaKind.PitchDeck] = new([MediaTypes.Pdf], BusinessRules.PitchDeckMaxBytes, null, "Pitch decks"),
         [MediaKind.PitchInfoAttachment] = new([MediaTypes.Pdf, MediaTypes.Pptx, MediaTypes.Xlsx], BusinessRules.PitchDocumentMaxBytes, null, "Pitch reply attachments"),
@@ -32,7 +32,15 @@ public sealed class MediaIntake(IMediaRepository media, IFileStorage storage, IM
         [MediaKind.PitchDocument] = new([MediaTypes.Pdf, MediaTypes.Pptx, MediaTypes.Xlsx], BusinessRules.PitchDocumentMaxBytes, null, "Pitch documents"),
     };
 
-    public async Task<Result<MediaAsset>> AcceptAsync(MediaKind kind, UploadedFile file, int? startupId, int? accountId, int? teamAccountId, CancellationToken ct = default)
+    public Task<Result<MediaAsset>> AcceptAsync(MediaKind kind, UploadedFile file, int? startupId, int? accountId, int? teamAccountId, CancellationToken ct = default) =>
+        ValidateAsync(kind, file, startupId, accountId, teamAccountId, kind != MediaKind.ChatAttachment, ct);
+
+    // Hold staged post assets outside EF until the owner and revision have been rechecked.
+    internal Task<Result<MediaAsset>> PreparePostMediaAsync(MediaKind kind, UploadedFile file, int? startupId, int? accountId,
+        int? teamAccountId, CancellationToken ct) => ValidateAsync(kind, file, startupId, accountId, teamAccountId, false, ct);
+
+    private async Task<Result<MediaAsset>> ValidateAsync(MediaKind kind, UploadedFile file, int? startupId, int? accountId,
+        int? teamAccountId, bool register, CancellationToken ct)
     {
         var rule = Rules[kind];
         string? problem = null;
@@ -90,8 +98,7 @@ public sealed class MediaIntake(IMediaRepository media, IFileStorage storage, IM
             Kind = kind, StorageKey = file.StorageKey, ContentType = file.ContentType, FileName = Safe(file.FileName), SizeBytes = file.SizeBytes,
             DurationSeconds = file.DurationSeconds, OwnerStartupId = startupId, OwnerAccountId = accountId, OwnerTeamAccountId = teamAccountId, ScanStatus = status,
         };
-        // Chat files are added through Message.Attachment only after the final membership check.
-        if (kind != MediaKind.ChatAttachment) await media.AddAsync(asset, ct);
+        if (register) await media.AddAsync(asset, ct);
         return Result.Success(asset);
     }
 

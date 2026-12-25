@@ -17,6 +17,23 @@ namespace RiseUp.DataAccess.Repositories;
 
 public sealed class PostRepository(RiseUpDbContext db, RiseUp.Framework.Time.IClock clock) : Repository<StartupPost>(db), IPostRepository
 {
+    public Task<StartupPost?> SnapshotAsync(int id, CancellationToken ct) =>
+        Set.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct);
+
+    // Lock only during the write. The composer may already track a draft from an earlier save.
+    public async Task<StartupPost?> ForUpdateAsync(int id, CancellationToken ct)
+    {
+        var query = Db.Database.IsSqlServer()
+            ? Set.FromSql($"SELECT * FROM [Posts] WITH (UPDLOCK) WHERE [Id] = {id}")
+            : Set.Where(p => p.Id == id);
+        var current = await query.AsNoTracking().SingleOrDefaultAsync(ct);
+        if (current is null) return null;
+        var previous = Set.Local.FirstOrDefault(p => p.Id == id);
+        if (previous is not null) Db.Entry(previous).State = EntityState.Detached;
+        Set.Attach(current);
+        return current;
+    }
+
     private IQueryable<StartupPost> Live => Set.Where(p => p.LiveTitle != null && !p.IsHidden &&
         (Db.Startups.Any(s => s.Id == p.StartupId && !s.IsDeleted && !s.IsSuspended && s.PublicationStatus == PublicationStatus.Published) ||
          Db.InvestorProfiles.Any(i => i.Id == p.InvestorId && !i.IsDeleted && !i.IsSuspended &&
@@ -40,7 +57,7 @@ public sealed class PostRepository(RiseUpDbContext db, RiseUp.Framework.Time.ICl
         return await ordered.ThenBy(p => p.Id).Take(take).ToListAsync(ct);
     }
     public async Task<IReadOnlyList<StartupPost>> ListByStartupAsync(int startupId, bool liveOnly, CancellationToken ct = default) =>
-        await Set.AsNoTracking().Where(p => p.StartupId == startupId && (!liveOnly || (p.LiveTitle != null && !p.IsHidden)))
+        await (liveOnly ? Live : Set).AsNoTracking().Where(p => p.StartupId == startupId)
             .OrderByDescending(p => p.PublishedAtUtc ?? p.CreatedAtUtc).ToListAsync(ct);
     public async Task<IReadOnlyList<StartupPost>> ListByInvestorAsync(int investorId, bool liveOnly, CancellationToken ct) =>
         await (liveOnly ? Live : Set).AsNoTracking().Where(p => p.InvestorId == investorId)

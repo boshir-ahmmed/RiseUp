@@ -561,4 +561,35 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.NotEqual(original, copy);
         Assert.Equal(original, await founder.GetByteArrayAsync(path + "/download"));
     }
+
+    [Fact]
+    public async Task PostFormsRequireExplicitIntentAndOwnerCanWithdrawPublication()
+    {
+        using var founder = await Login(Founder);
+        using var investor = await Login(Investor);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        const string path = "/my-posts";
+        var page = await founder.GetStringAsync(path);
+        var fields = new Dictionary<string, string>
+        {
+            ["title"] = "Warehouse launch", ["body"] = "Our newest warehouse is ready for customers.", ["category"] = "Products",
+            ["__RequestVerificationToken"] = Hidden(page, "__RequestVerificationToken")
+        };
+        using var invalid = await founder.PostAsync(path, new FormUrlEncodedContent(fields));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.False(await db.Posts.AnyAsync(p => p.LiveTitle == "Warehouse launch"));
+        fields["intent"] = "publish";
+        await Submit(founder, page, path, fields);
+        var id = await db.Posts.Where(p => p.LiveTitle == "Warehouse launch").Select(p => p.Id).SingleAsync();
+        var remove = $"{path}/{id}/remove";
+        var studio = await founder.GetStringAsync(path);
+        Assert.Contains(remove, studio);
+        Assert.DoesNotContain(remove, await investor.GetStringAsync(path));
+        Assert.Contains("Warehouse launch", await investor.GetStringAsync($"/posts/{id}"));
+        await Submit(founder, studio, remove, new() { ["confirmed"] = "true" });
+        Assert.True(await db.Posts.AnyAsync(p => p.Id == id && p.IsHidden));
+        Assert.DoesNotContain(remove, await founder.GetStringAsync(path));
+        Assert.Equal(HttpStatusCode.NotFound, (await investor.GetAsync($"/posts/{id}")).StatusCode);
+    }
 }

@@ -84,7 +84,7 @@
                 @if (!liveEdit)
                 {
                     <label class="media-picker"><strong>@(reels ? "Reel video" : "Add media (optional)")</strong>
-                        <small>@(reels ? "9:16 player · MP4, MOV or WebM · up to 90 s and 100 MB" : "JPG, PNG or WebP up to 10 MB · video up to 90 s and 100 MB")</small>
+                        <small>@(reels ? "9:16 player · MP4, MOV or WebM · up to 90 s and 100 MB" : "JPG, PNG or WebP up to 5 MB · video up to 90 s and 100 MB")</small>
                         <input name="attachment" type="file" accept="@(reels ? ".mp4,.mov,.webm" : ".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm")" required="@(reels && editing?.VideoUrl is null)" /></label>
                     <input type="hidden" name="clientDuration" />
                 }
@@ -123,6 +123,17 @@
                         </form></details>
                     }
                     @if (p.HasOpenPromotion) { <a href="#campaigns">See campaign</a> }
+                    @if (verified)
+                    {
+                        <details><summary>Remove</summary>
+                            <form method="post" action="/my-posts/@p.Id/remove" asp-antiforgery="true">
+                                <input type="hidden" name="tab" value="@Model.Tab" />
+                                @if (p.HasOpenPromotion) { <p>This ends the promotion without a refund.</p> }
+                                <label><input type="checkbox" required name="confirmed" value="true" /> Remove this @noun</label>
+                                <button class="btn btn-outline btn-sm">Confirm removal</button>
+                            </form>
+                        </details>
+                    }
                 </div>
                 @if (!reels && live)
                 {

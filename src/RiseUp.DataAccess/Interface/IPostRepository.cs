@@ -15,6 +15,8 @@ namespace RiseUp.Entities.Abstractions;
 
 public interface IPostRepository : IRepository<StartupPost>
 {
+    Task<StartupPost?> SnapshotAsync(int id, CancellationToken ct);
+    Task<StartupPost?> ForUpdateAsync(int id, CancellationToken ct);
     Task<IReadOnlyList<StartupPost>> ListSavedAsync(int accountId, PostCategory? category, int skip, int take, CancellationToken ct);
     Task<StartupPost?> GetLiveAsync(int id, CancellationToken ct);
     Task<IReadOnlyList<StartupPost>> ListLiveAsync(PostCategory? category, int take, bool prioritizePromotions, CancellationToken ct = default);
