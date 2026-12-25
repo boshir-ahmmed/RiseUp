@@ -1,11 +1,22 @@
 using Microsoft.EntityFrameworkCore;
 using RiseUp.Entities.Abstractions;
+using RiseUp.Entities.Governance;
 using RiseUp.Entities.Verification;
 using RiseUp.Entities.Common;
 namespace RiseUp.DataAccess.Repositories;
 
 public sealed class ProfileEvidenceRepository(RiseUpDbContext db) : Repository<ProfileEvidence>(db), IProfileEvidenceRepository
 {
+    private const string Removal = "evidence.delete";
+
+    public async Task QueueRemovalAsync(string key, CancellationToken ct) =>
+        await Db.Outbox.AddAsync(new OutboxEvent { Type = Removal, Payload = key }, ct);
+
+    public async Task<IReadOnlyList<OutboxEvent>> PendingRemovalsAsync(CancellationToken ct) =>
+        await Db.Outbox.Where(e => e.Type == Removal && e.ProcessedAtUtc == null &&
+                !Set.Any(row => row.StorageKey == e.Payload || row.ApprovedStorageKey == e.Payload))
+            .OrderBy(e => e.UpdatedAtUtc ?? e.CreatedAtUtc).ThenBy(e => e.Id).Take(50).ToListAsync(ct);
+
     public async Task<IReadOnlyList<ProfileEvidence>> ListDeletedSubjectsAsync(CancellationToken ct) =>
         await Set.Where(e => (e.DraftDetails != null || e.SubmittedDetails != null || e.ApprovedDetails != null || e.StorageKey != null || e.ApprovedStorageKey != null || e.ReferenceUrl != null || e.ApprovedReferenceUrl != null || e.ApprovedLegalName != null || e.RegistrySource != null) &&
             (Db.UserAccounts.Any(a => a.Id == e.AccountId && a.DeletedAtUtc != null) ||

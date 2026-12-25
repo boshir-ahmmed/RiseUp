@@ -84,9 +84,9 @@ public sealed partial class VerificationFacade(IVerificationRepository applicati
 
         var startup = subject == VerificationSubject.Startup ? await startups.GetByIdAsync(subjectId, ct) : null;
         var investor = subject == VerificationSubject.Investor ? await investors.GetByIdAsync(subjectId, ct) : null;
-        if (actor.AccountId is null || (subject == VerificationSubject.Startup
-            ? startup is null || startup.IsDeleted || startup.OwnerAccountId != actor.AccountId
-            : investor is null || investor.IsDeleted || investor.AccountId != actor.AccountId))
+        if (actor.AccountId is null || !await ActiveAccountAsync(actor.AccountId.Value, ct) || (subject == VerificationSubject.Startup
+            ? startup is null || startup.IsDeleted || startup.IsSuspended || startup.OwnerAccountId != actor.AccountId
+            : investor is null || investor.IsDeleted || investor.IsSuspended || investor.AccountId != actor.AccountId))
             return Guard.Forbidden();
 
         var pending = await applications.GetPendingForAsync(subject, subjectId, ct);
@@ -148,6 +148,7 @@ public sealed partial class VerificationFacade(IVerificationRepository applicati
     public async Task<Result> ApproveAsync(Actor admin, int applicationId, string note, DateOnly? earliestEvidenceExpiry = null, CancellationToken ct = default)
     {
         if (!CanReview(admin)) return Result.Failure(Guard.Forbidden("Only a Verification Administrator can decide verification."));
+        await using var tx = await uow.BeginTransactionAsync(ct);
         var app = await applications.GetByIdAsync(applicationId, ct);
         if (app is null || app.Status != VerificationStatus.Pending) return Result.Failure(ErrorCodes.NotPending, "This application is not pending.");
         var now = clock.UtcNow;
@@ -172,7 +173,7 @@ public sealed partial class VerificationFacade(IVerificationRepository applicati
         if (app.Subject == VerificationSubject.Startup)
         {
             var startup = await startups.GetByIdAsync(app.StartupId!.Value, ct);
-            var owner = await accounts.GetByIdAsync(startup!.OwnerAccountId, ct);
+            if (startup is null) return Result.Failure(Guard.NotFound("Applicant"));
             // A renewal can be approved before the expiry worker records the preceding lapse.
             if (startup.VerifiedUntilUtc is DateTime previousEnd && previousEnd <= clock.UtcNow)
                 await promotions.PauseForStartupAsync(startup.Id, "verification lapsed", ct);
@@ -205,6 +206,7 @@ public sealed partial class VerificationFacade(IVerificationRepository applicati
         await activity.AuditAsync(admin, $"Approved {app.Subject} verification", $"application:{app.Id}", note, ct: ct);
         try { await uow.SaveChangesAsync(ct); }
         catch (PersistenceConflictException) { return Result.Failure(ErrorCodes.Conflict, "This application changed. Refresh the review queue."); }
+        await tx.CommitAsync(ct);
         return Result.Success(message);
     }
 

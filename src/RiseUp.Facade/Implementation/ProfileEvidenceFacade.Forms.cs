@@ -79,6 +79,8 @@ public sealed partial class ProfileEvidenceFacade
             if (input is null || await scanner.ScanAsync(input, ct) != ScanVerdict.Clean)
                 return Result.Failure(ErrorCodes.UploadPendingScan, "The scanner must clear this document before submission.");
         }
+        var previous = item.StorageKey;
+        var approved = item.ApprovedStorageKey;
         if (item.AccountId != actor.AccountId)
         {
             item.AccountId = actor.AccountId;
@@ -92,6 +94,7 @@ public sealed partial class ProfileEvidenceFacade
         if (entry.Draft)
         {
             item.DraftDetails = fieldProtection.Protect(id, JsonSerializer.Serialize(fields));
+            await QueueReplacedAsync(item, previous, approved, ct);
             return await SaveAsync("Private draft saved.", ct);
         }
         item.SubmittedDetails = fieldProtection.Protect(id, JsonSerializer.Serialize(fields));
@@ -103,6 +106,7 @@ public sealed partial class ProfileEvidenceFacade
         item.Decision = BusinessDecision.None;
         item.AwaitingReview = true;
         await activity.AuditAsync(actor, "Business check submitted", $"evidence:{id}", proof ? "Requested evidence included" : "Details only", true, ct);
+        await QueueReplacedAsync(item, previous, approved, ct);
         return await SaveAsync("Submitted for review. We’ll notify you when the reviewer responds.", ct);
     }
 
@@ -120,6 +124,8 @@ public sealed partial class ProfileEvidenceFacade
         if (review.Decision == BusinessDecision.None || !Enum.IsDefined(review.Decision) ||
             string.IsNullOrWhiteSpace(review.Note) || review.Note.Trim().Length is < 5 or > 1000)
             return Result.Failure(ErrorCodes.Validation, "Choose a decision and enter a message for the founder (5–1000 characters).");
+        var previous = item.StorageKey;
+        var approved = item.ApprovedStorageKey;
         var form = BusinessForms.Get(item.DocumentType);
         if (review.Decision == BusinessDecision.Approved)
         {
@@ -152,6 +158,7 @@ public sealed partial class ProfileEvidenceFacade
             $"{review.Decision}: {item.ReviewNote}" + (review.Decision == BusinessDecision.Approved ? $" · Source: {item.RegistrySource}" : ""), ct);
         await activity.NotifyAccountAsync(item.AccountId, $"Business verification · {BusinessForms.Status(item, clock.UtcNow)}. Open your checklist for details.",
             $"/profile-evidence/business/{id}", ct);
+        await QueueReplacedAsync(item, previous, approved, ct);
         return await SaveAsync("Review saved and the founder notified.", ct);
     }
 }

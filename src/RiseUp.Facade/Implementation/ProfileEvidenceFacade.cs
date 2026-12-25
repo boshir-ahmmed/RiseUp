@@ -35,6 +35,14 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
         return actor.AccountId.HasValue ? (await evidence.ListAsync(actor.AccountId, null, ct)).Where(e => e.StartupId is null).ToList() : [];
     }
 
+    // Queue in the same commit as the replacement. A renewal may still rely on the previous approval.
+    private async Task QueueReplacedAsync(ProfileEvidence item, string? previous, string? approved, CancellationToken ct)
+    {
+        foreach (var key in new[] { previous, approved }.OfType<string>().Distinct())
+            if (key != item.StorageKey && key != item.ApprovedStorageKey)
+                await evidence.QueueRemovalAsync(key, ct);
+    }
+
     public async Task<Result> SubmitAsync(Actor actor, int? id, string label, string? referenceUrl, UploadedFile? file, CancellationToken ct)
     {
         if (!actor.IsFounder && !actor.IsInvestor && !actor.IsTeamMember) return Result.Failure(Guard.Forbidden());
@@ -80,6 +88,8 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
             investor.Affiliation = label.Trim();
             investor.AffiliationVerified = false;
         }
+        var previous = item.StorageKey;
+        var approved = item.ApprovedStorageKey;
         if (!item.Required) item.Label = label.Trim();
         item.ReferenceUrl = referenceUrl?.Trim();
         item.StorageKey = file?.StorageKey ?? item.StorageKey;
@@ -90,6 +100,7 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
         item.ReviewerAccountId = null;
         item.ReviewNote = null;
         if (!id.HasValue) await evidence.AddAsync(item, ct);
+        await QueueReplacedAsync(item, previous, approved, ct);
         return await SaveAsync("Evidence submitted for manual review.", ct);
     }
 
@@ -166,6 +177,8 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
             return Result.Failure(ErrorCodes.Validation, "Record the trade licence's printed valid-until date.");
         if (expires?.Year > 2100) return Result.Failure(ErrorCodes.Validation, "Enter a valid expiry year up to 2100, or leave it blank for a non-expiring document.");
         if (approve && expires.HasValue && expires < DhakaTime.ToDhakaDate(clock.UtcNow)) return Result.Failure(ErrorCodes.Validation, "Approve a current document.");
+        var previous = item.StorageKey;
+        var approved = item.ApprovedStorageKey;
         item.AwaitingReview = false;
         item.ReviewedAtUtc = clock.UtcNow;
         if (approve)
@@ -200,6 +213,7 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
                 ? records.Select(e => e.ExpiresAtUtc ?? clock.UtcNow.AddYears(1)).Append(clock.UtcNow.AddYears(1)).Min() : null;
         }
         await AuditEvidenceAsync(actor, "Profile evidence reviewed", $"evidence:{id}", $"{(approve ? "Approved" : "Changes requested")}: {note}; source: {business?.SourceChecked}; legal name: {startup?.Name}", ct);
+        await QueueReplacedAsync(item, previous, approved, ct);
         return await SaveAsync("Review saved.", ct);
     }
 

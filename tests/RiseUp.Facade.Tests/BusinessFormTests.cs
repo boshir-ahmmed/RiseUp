@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using RiseUp.Entities.Common;
+using RiseUp.Entities.Abstractions;
 using RiseUp.Facade.Verification;
 using RiseUp.Framework.Time;
 
@@ -89,6 +90,20 @@ public class BusinessFormTests
         Assert.True((await Run(h, f => f.SaveBusinessAsync(founder, id, entry, default))).IsFailure);
         Assert.True((await Run(h, f => f.SubmitAsync(founder, id, row.Label, "https://registry.example", null, default))).IsFailure);
         Assert.True((await Run(h, f => f.SaveBusinessAsync(founder, id, entry with { File = file }, default))).IsSuccess);
+        async Task<bool> Exists(string key) => await h.Run<IFileStorage, bool>(async storage =>
+        {
+            await using var stream = await storage.OpenAsync(key);
+            return stream != null;
+        });
+        Task Cleanup() => h.Run<IVerificationFacade, int>(async f => { await f.ProcessEvidenceErasureAsync(); return 0; });
+        var retry = new BusinessReview(await Version(), BusinessDecision.Proof, "Please attach a clearer copy.", null, false, []);
+        Assert.True((await Run(h, f => f.DecideBusinessAsync(admin, id, retry, default))).IsSuccess);
+        var replacement = await h.UploadAsync(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="), "new.png", "image/png");
+        entry = entry with { Version = await Version() };
+        Assert.True((await Run(h, f => f.SaveBusinessAsync(founder, id, entry with { File = replacement }, default))).IsSuccess);
+        await Cleanup();
+        Assert.False(await Exists(file.StorageKey));
+        Assert.True(await Exists(replacement.StorageKey));
         var approve = Approval(await Version(), row.DocumentType);
         Assert.True((await Run(h, f => f.DecideBusinessAsync(admin, id, approve, default))).IsFailure);
         Assert.True((await Run(h, f => f.PreviewAsync(founder, id, 1, default))).IsFailure);
@@ -96,5 +111,13 @@ public class BusinessFormTests
         Assert.True(preview.IsSuccess, preview.Error.Message);
         approve = approve with { Version = await Version() };
         Assert.True((await Run(h, f => f.DecideBusinessAsync(admin, id, approve, default))).IsSuccess);
+        var renewal = entry with { Version = await Version() };
+        Assert.True((await Run(h, f => f.SaveBusinessAsync(founder, id, renewal, default))).IsSuccess);
+        await Cleanup();
+        Assert.True(await Exists(replacement.StorageKey));
+        approve = approve with { Version = await Version() };
+        Assert.True((await Run(h, f => f.DecideBusinessAsync(admin, id, approve, default))).IsSuccess);
+        await Cleanup();
+        Assert.False(await Exists(replacement.StorageKey));
     }
 }
