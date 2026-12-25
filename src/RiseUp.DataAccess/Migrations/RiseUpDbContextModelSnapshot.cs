@@ -2580,6 +2580,9 @@ namespace RiseUp.DataAccess.Migrations
                     b.Property<DateTime?>("ApprovedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("ApprovedDetails")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("ApprovedLegalName")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -2596,8 +2599,14 @@ namespace RiseUp.DataAccess.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("Decision")
+                        .HasColumnType("int");
+
                     b.Property<int>("DocumentType")
                         .HasColumnType("int");
+
+                    b.Property<string>("DraftDetails")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime?>("ExpiresAtUtc")
                         .HasColumnType("datetime2");
@@ -2645,6 +2654,12 @@ namespace RiseUp.DataAccess.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("StorageKey")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("SubmittedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SubmittedDetails")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<int?>("TeamAccountId")

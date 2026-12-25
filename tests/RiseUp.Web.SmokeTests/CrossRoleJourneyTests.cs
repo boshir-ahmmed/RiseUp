@@ -61,6 +61,107 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task BusinessFormsKeepDraftsPrivateAndShowOnlyVerifiedOutcomesToInvestors()
+    {
+        using var founder = await Login(Founder);
+        using var investor = await Login(Investor);
+        using var reviewer = await Login("verify@riseup.example");
+        using var finance = await Login("finance@riseup.example");
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+            (await db.Startups.SingleAsync(s => s.Id == 1)).LegalStructure = RiseUp.Entities.Common.LegalStructure.SoleProprietorship;
+            await db.SaveChangesAsync();
+        }
+        var dashboard = await founder.GetStringAsync("/profile-evidence");
+        var path = Capture(dashboard, @"href=""(/profile-evidence/business/\d+)"" aria-label=""Start form · Trade licence");
+        var form = await founder.GetStringAsync(path);
+        Assert.DoesNotContain("type=\"file\"", form);
+        var data = new Dictionary<string, string> {
+            ["version"] = Hidden(form, "version"), ["intent"] = "draft",
+            ["fields[licence]"] = "PRIVATE-TL-441", ["fields[issuer]"] = "Council", ["fields[name]"] = "Nodi Freight",
+            ["fields[holder]"] = "Private holder", ["fields[activity]"] = "Logistics", ["fields[address]"] = "Office",
+            ["fields[date]"] = "2025-01-01", ["fields[expiry]"] = "2038-01-01"
+        };
+        await Submit(founder, form, path, data);
+        Assert.DoesNotContain("PRIVATE-TL", await reviewer.GetStringAsync(path));
+        Assert.Equal(HttpStatusCode.NotFound, (await investor.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await finance.GetAsync(path)).StatusCode);
+        form = await founder.GetStringAsync(path);
+        Assert.Contains("PRIVATE-TL-441", form);
+        data["version"] = Hidden(form, "version");
+        data["intent"] = "submit";
+        await Submit(founder, form, path, data);
+        var submitted = await reviewer.GetStringAsync(path);
+        Assert.Contains("PRIVATE-TL-441", submitted);
+        var review = new Dictionary<string, string> { ["version"] = Hidden(submitted, "version"), ["decision"] = "Changes", ["note"] = "Confirm the private holder name" };
+        await Submit(reviewer, submitted, path + "/decision", review);
+        form = await founder.GetStringAsync(path);
+        Assert.Contains("Confirm the private holder name", form);
+        data["version"] = Hidden(form, "version");
+        data["fields[holder]"] = "Corrected holder";
+        await Submit(founder, form, path, data);
+        submitted = await reviewer.GetStringAsync(path);
+        Assert.Contains("Corrected holder", submitted);
+        review["decision"] = "Approved";
+        review["version"] = Hidden(submitted, "version");
+        review["source"] = "Private council registry";
+        review["expires"] = "2038-01-01";
+        review["nameMatches"] = "true";
+        var keys = new[] { "licence", "issuer", "name", "holder", "activity", "address", "date", "expiry" };
+        for (var n = 0; n < keys.Length; n++) review[$"checkedFields[{n}]"] = keys[n];
+        await Submit(reviewer, submitted, path + "/decision", review);
+        Assert.Equal(HttpStatusCode.Conflict, (await reviewer.PostAsync(path + "/decision", new FormUrlEncodedContent(review))).StatusCode);
+        await Submit(reviewer, await reviewer.GetStringAsync(path), "/profile-evidence/checklist",
+            new() { ["startupId"] = "1", ["confirm"] = "true", ["note"] = "Reviewed applicable trade and tax requirements." });
+        var profile = await investor.GetStringAsync("/startups/1");
+        Assert.Contains("1 of 2 checks verified", profile);
+        Assert.DoesNotContain("PRIVATE-TL", profile);
+        Assert.DoesNotContain("Corrected holder", profile);
+        Assert.DoesNotContain("Private council registry", profile);
+        Assert.DoesNotContain("Confirm the private holder name", profile);
+        var taxPath = Capture(dashboard, @"href=""(/profile-evidence/business/\d+)"" aria-label=""Start form · Tax registration");
+        form = await founder.GetStringAsync(taxPath);
+        var tax = new Dictionary<string, string> {
+            ["version"] = Hidden(form, "version"), ["intent"] = "submit", ["fields[tin]"] = "123456789012",
+            ["fields[taxpayer]"] = "Nodi Freight", ["fields[type]"] = "Business", ["fields[zone]"] = "Zone one",
+            ["fields[circle]"] = "Circle five", ["fields[address]"] = "Private address"
+        };
+        await Submit(founder, form, taxPath, tax);
+        submitted = await reviewer.GetStringAsync(taxPath);
+        await Submit(reviewer, submitted, taxPath + "/decision", new() {
+            ["version"] = Hidden(submitted, "version"), ["decision"] = "Proof", ["note"] = "Please show the certificate." });
+        form = await founder.GetStringAsync(taxPath);
+        Assert.Contains("Please show the certificate.", form);
+        tax["version"] = Hidden(form, "version");
+        using var upload = new MultipartFormDataContent();
+        foreach (var pair in tax) upload.Add(new StringContent(pair.Value), pair.Key);
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+        upload.Add(new ByteArrayContent(png) { Headers = { ContentType = new("image/png") } }, "file", "private-proof.png");
+        Assert.Equal(HttpStatusCode.Redirect, (await founder.PostAsync(taxPath, upload)).StatusCode);
+        submitted = await reviewer.GetStringAsync(taxPath);
+        var preview = Capture(submitted, @"action=""(/profile-evidence/\d+/preview)""");
+        using var image = await reviewer.PostAsync(preview, new FormUrlEncodedContent(new Dictionary<string, string> {
+            ["__RequestVerificationToken"] = Hidden(submitted, "__RequestVerificationToken") }));
+        Assert.Equal(HttpStatusCode.OK, image.StatusCode);
+        Assert.Contains("data:image/png", await image.Content.ReadAsStringAsync());
+        submitted = await reviewer.GetStringAsync(taxPath);
+        var approval = new Dictionary<string, string> {
+            ["version"] = Hidden(submitted, "version"), ["decision"] = "Approved", ["note"] = "All fields match.",
+            ["source"] = "Reviewed the tax certificate", ["nameMatches"] = "true"
+        };
+        var nField = 0;
+        foreach (var key in new[] { "tin", "taxpayer", "type", "zone", "circle", "address" })
+            approval[$"checkedFields[{nField++}]"] = key;
+        await Submit(reviewer, submitted, taxPath + "/decision", approval);
+        profile = await investor.GetStringAsync("/startups/1");
+        Assert.Contains("Business verified", profile);
+        Assert.DoesNotContain("123456789012", profile);
+        Assert.DoesNotContain("private-proof.png", profile);
+        Assert.DoesNotContain("All fields match.", profile);
+    }
+
+    [Fact]
     public async Task PitchRetryChargesOnceAndInvestorCanReviewEachReplyBeforeConnecting()
     {
         using var founder = await Login(Founder);

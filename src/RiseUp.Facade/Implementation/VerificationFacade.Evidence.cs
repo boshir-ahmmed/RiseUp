@@ -112,6 +112,7 @@ public sealed partial class VerificationFacade
                     await storage.DeleteAsync(key, ct);
                 evidence.StorageKey = evidence.ApprovedStorageKey = evidence.ReferenceUrl = evidence.ApprovedReferenceUrl = null;
                 evidence.FileName = evidence.ReviewNote = evidence.ApprovedLegalName = evidence.RegistrySource = null;
+                evidence.DraftDetails = evidence.SubmittedDetails = evidence.ApprovedDetails = null;
                 evidence.Label = "Erased evidence";
                 evidence.Approved = evidence.AwaitingReview = false;
                 await uow.SaveChangesAsync(ct);

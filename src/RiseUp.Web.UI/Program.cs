@@ -30,6 +30,7 @@ builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.N
 // Compose the infrastructure adapters and Facade at the MVC entry point.
 builder.Services.AddDataAccess(builder.Configuration, builder.Environment.IsProduction());
 builder.Services.AddAi(builder.Configuration, builder.Environment.IsProduction());
+builder.Services.AddSingleton<RiseUp.Entities.Abstractions.IBusinessFieldProtection, BusinessFieldProtection>();
 builder.Services.AddFacade();
 builder.Services.AddScoped<WorkspaceSession>();
 if (!builder.Environment.IsDevelopment())

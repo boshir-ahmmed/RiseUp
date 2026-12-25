@@ -44,7 +44,7 @@
     <nav aria-label="Workspace shortcuts">
     @foreach (var item in links)
     {
-        var active = discovery ? item.Href == (a.IsFounder ? "/investors" : "/startups")
+        var active = a.IsFounder && Model.IsOn("/profile-evidence") ? item.Href == "/verification" : discovery ? item.Href == (a.IsFounder ? "/investors" : "/startups")
             : saved ? item.Href == "/?tab=saved" : Model.IsOn(item.Href);
         var attention = item.Href == "/verification" && (!s.IsVerified || (a.IsInvestor && !s.Checks.AffiliationVerified));
         <a href="@item.Href" aria-current="@(active ? "page" : null)">

@@ -180,6 +180,11 @@ public class BusinessChecklistTests
                 ALTER TABLE ProfileEvidence DROP COLUMN ApprovedAtUtc;
                 ALTER TABLE ProfileEvidence DROP COLUMN ReviewedAtUtc;
                 ALTER TABLE ProfileEvidence DROP COLUMN RegistrySource;
+                ALTER TABLE ProfileEvidence DROP COLUMN DraftDetails;
+                ALTER TABLE ProfileEvidence DROP COLUMN SubmittedDetails;
+                ALTER TABLE ProfileEvidence DROP COLUMN ApprovedDetails;
+                ALTER TABLE ProfileEvidence DROP COLUMN SubmittedAtUtc;
+                ALTER TABLE ProfileEvidence DROP COLUMN Decision;
                 ALTER TABLE Startups DROP COLUMN BusinessChecklistFingerprint;
                 ALTER TABLE Startups DROP COLUMN BusinessChecklistConfirmedAtUtc;
                 ALTER TABLE Startups DROP COLUMN BusinessChecklistConfirmedByAccountId;

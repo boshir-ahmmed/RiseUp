@@ -43,13 +43,19 @@ public sealed partial class ProfileEvidenceFacade
     {
         if (!Reviewer(actor)) return Result.Failure(Guard.Forbidden());
         var item = await evidence.GetByIdAsync(id, ct);
-        if (item is not { Required: true, StartupId: not null, DocumentType: BusinessDocumentType.Other } || item.AccountId == actor.AccountId)
+        if (item is not { Required: true, StartupId: not null, DocumentType: BusinessDocumentType.Other or BusinessDocumentType.VatRegistration } || item.AccountId == actor.AccountId)
             return Result.Failure(ErrorCodes.Validation, "Baseline requirements cannot be retired. Only additional or legacy requirements may be changed.");
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length is < 20 or > 1000)
             return Result.Failure(ErrorCodes.Validation, "Explain why this requirement no longer applies (20–1000 characters).");
-        item.Required = false;
         var startup = await startups.GetByIdAsync(item.StartupId.Value, ct);
-        if (startup is not null) startup.BusinessChecklistFingerprint = null;
+        if (startup is not { IsDeleted: false, IsSuspended: false } || startup.OwnerAccountId != item.AccountId ||
+            startup.LegalStructure != item.LegalStructure) return Result.Failure(Guard.Forbidden());
+        item.Required = false;
+        item.AwaitingReview = false;
+        item.Approved = false;
+        item.Decision = BusinessDecision.None;
+        startup.BusinessChecklistFingerprint = null;
+        await activity.NotifyAccountAsync(item.AccountId, "Your business checklist has changed. Review the updated requirements.", "/profile-evidence", ct);
         await AuditEvidenceAsync(actor, "Additional business requirement retired", $"evidence:{id}", reason.Trim(), ct);
         return await SaveAsync("Requirement retired; evidence retained privately. Confirm the revised checklist before a percentage can be shown.", ct);
     }
@@ -57,7 +63,8 @@ public sealed partial class ProfileEvidenceFacade
     public async Task<Result> EnsureChecklistAsync(Actor actor, int startupId, CancellationToken ct)
     {
         var startup = await startups.GetByIdAsync(startupId, ct);
-        if (startup is null || startup.IsDeleted || !(Reviewer(actor) || actor.IsFounder && actor.AccountId == startup.OwnerAccountId))
+        if (startup is null || startup.IsDeleted || startup.IsSuspended || !(Reviewer(actor) && actor.AccountId != startup.OwnerAccountId ||
+            actor.IsFounder && actor.StartupId == startupId && actor.AccountId == startup.OwnerAccountId))
             return Result.Failure(Guard.Forbidden());
         var rows = await evidence.ListAsync(null, startupId, ct);
         var changed = false;
@@ -86,6 +93,7 @@ public sealed partial class ProfileEvidenceFacade
         startup.BusinessChecklistFingerprint = BusinessChecklist.Fingerprint(startup, rows);
         startup.BusinessChecklistConfirmedAtUtc = clock.UtcNow;
         startup.BusinessChecklistConfirmedByAccountId = actor.AccountId;
+        await activity.NotifyAccountAsync(startup.OwnerAccountId, "RiseUp confirmed the scope of your business checklist.", "/profile-evidence", ct);
         await AuditEvidenceAsync(actor, "Business checklist confirmed", $"startup:{startupId}", note.Trim(), ct);
         return await SaveAsync("Checklist scope confirmed. Only approved, current required documents count.", ct);
     }
@@ -99,7 +107,12 @@ public sealed partial class ProfileEvidenceFacade
         {
             row.Approved = false;
             row.OpenedByAccountId = null;
-            row.AwaitingReview = row.StorageKey is not null || row.ReferenceUrl is not null;
+            row.AwaitingReview = row.SubmittedDetails is null && (row.StorageKey is not null || row.ReferenceUrl is not null);
+            if (row.SubmittedDetails is not null)
+            {
+                row.Decision = BusinessDecision.Changes;
+                row.ReviewNote = "Your business profile changed. Confirm the current details and resubmit.";
+            }
         }
         // Saved with the profile edit. Previous approved files and audit records are retained.
     }
@@ -123,10 +136,10 @@ public sealed partial class ProfileEvidenceFacade
         var confirmed = missing.Count == 0 && startup.BusinessChecklistFingerprint == BusinessChecklist.Fingerprint(startup, rows);
         var checks = required.Select(e => new BusinessDocumentCheck(e.DocumentType == BusinessDocumentType.Other ? e.Label : BusinessChecklist.Label(e.DocumentType),
             BusinessChecklist.Counts(e, startup, clock.UtcNow) ? e.ExpiresAtUtc <= clock.UtcNow ? "Renewal due" : "Approved" :
-            e.ApprovedLegalName != null && e.ApprovedLegalName != BusinessChecklist.LegalName(startup.Name) ? "Recheck required" :
-            e.Approved && e.ExpiresAtUtc?.AddDays(14) <= clock.UtcNow ? "Expired" : e.AwaitingReview ? "Waiting for review" :
-            e.ReviewedAtUtc.HasValue ? "Changes requested" : "Not started", e.ApprovedAtUtc, e.ExpiresAtUtc)).ToList();
-        checks.AddRange(missing.Select(type => new BusinessDocumentCheck(BusinessChecklist.Label(type), "Not started", null, null)));
+            e.Approved && e.ExpiresAtUtc <= clock.UtcNow ? "Expired" : "Unverified",
+            BusinessChecklist.Counts(e, startup, clock.UtcNow) ? e.ApprovedAtUtc : null,
+            BusinessChecklist.Counts(e, startup, clock.UtcNow) ? e.ExpiresAtUtc : null)).ToList();
+        checks.AddRange(missing.Select(type => new BusinessDocumentCheck(BusinessChecklist.Label(type), "Unverified", null, null)));
         return new(required.Count + missing.Count, counted.Count, counted.Count(e => e.ExpiresAtUtc <= clock.UtcNow), confirmed, checks, startup.IsActiveVerifiedAt(clock.UtcNow));
     }
 }

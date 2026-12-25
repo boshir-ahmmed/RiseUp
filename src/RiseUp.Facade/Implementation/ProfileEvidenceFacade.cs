@@ -9,20 +9,27 @@ using RiseUp.Framework.Time;
 namespace RiseUp.Facade.Verification;
 
 public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evidence, IStartupRepository startups, IInvestorRepository investors, ITeamAccountRepository team,
-    IUnitOfWork uow, IClock clock, IFileStorage storage, IMalwareScanner scanner, ActivityRecorder activity, IPdfPageRenderer pdfPages) : IProfileEvidenceFacade
+    IUnitOfWork uow, IClock clock, IFileStorage storage, IMalwareScanner scanner, ActivityRecorder activity, IPdfPageRenderer pdfPages,
+    IBusinessFieldProtection fieldProtection) : IProfileEvidenceFacade
 {
     private static bool Reviewer(Actor actor) => actor.AccountId.HasValue &&
         (actor.IsAdmin(AdminRole.VerificationAdmin) || actor.IsAdmin(AdminRole.SuperAdmin));
 
     public async Task<IReadOnlyList<ProfileEvidence>> ListAsync(Actor actor, CancellationToken ct)
     {
-        if (Reviewer(actor)) return await evidence.ListAsync(null, null, ct);
+        if (Reviewer(actor))
+        {
+            var queue = await evidence.ListAsync(null, null, ct);
+            return queue.Where(e => e.AccountId != actor.AccountId).Select(e => e.ForReview()).ToList();
+        }
         if (actor.IsFounder && actor.StartupId is int startupId)
         {
             var startup = await startups.GetByIdAsync(startupId, ct);
-            if (startup is null || startup.IsDeleted || startup.OwnerAccountId != actor.AccountId) return [];
+            if (startup is null || startup.IsDeleted || startup.IsSuspended || startup.OwnerAccountId != actor.AccountId) return [];
             await EnsureChecklistAsync(actor, startupId, ct);
-            return await evidence.ListAsync(null, startupId, ct);
+            return (await evidence.ListAsync(null, startupId, ct)).Select(e => e.AccountId == actor.AccountId ? e :
+                new ProfileEvidence { Id = e.Id, Version = e.Version, StartupId = startupId, Label = e.Label, Required = e.Required,
+                    AwaitingReview = false, DocumentType = e.DocumentType, LegalStructure = e.LegalStructure }).ToList();
         }
         if (actor.IsTeamMember) return await evidence.ListForTeamAsync(actor.TeamAccountId!.Value, ct);
         return actor.AccountId.HasValue ? (await evidence.ListAsync(actor.AccountId, null, ct)).Where(e => e.StartupId is null).ToList() : [];
@@ -39,6 +46,8 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
         if (id.HasValue && (item is null || (item.StartupId.HasValue
             ? !actor.IsFounder || item.StartupId != actor.StartupId || (await startups.GetByIdAsync(item.StartupId.Value, ct))?.OwnerAccountId != account
             : item.AccountId != account || item.TeamAccountId != actor.TeamAccountId))) return Result.Failure(Guard.Forbidden());
+        if (item?.SubmittedDetails != null || item?.DraftDetails != null)
+            return Result.Failure(ErrorCodes.Validation, "Use the business verification form for this check.");
         if (file is not null)
         {
             if (file.SizeBytes is <= 0 or > 10485760) return Result.Failure(ErrorCodes.Validation, "Evidence is limited to 10 MB.");
@@ -92,7 +101,9 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
             return Result.Failure(ErrorCodes.Validation, "Choose a registered startup and a required document label.");
         if ((await evidence.ListAsync(null, startupId, ct)).Any(e => e.Required && e.LegalStructure == startup.LegalStructure && e.Label.Equals(label.Trim(), StringComparison.OrdinalIgnoreCase)))
             return Result.Failure(ErrorCodes.Conflict, "This requirement already exists.");
-        await evidence.AddAsync(new ProfileEvidence { AccountId = startup.OwnerAccountId, StartupId = startupId, Label = label.Trim(), Required = true, LegalStructure = startup.LegalStructure }, ct);
+        await evidence.AddAsync(new ProfileEvidence { AccountId = startup.OwnerAccountId, StartupId = startupId, Label = label.Trim(), Required = true, AwaitingReview = false, LegalStructure = startup.LegalStructure }, ct);
+        startup.BusinessChecklistFingerprint = null;
+        await activity.NotifyAccountAsync(startup.OwnerAccountId, "A new business check needs your attention.", "/profile-evidence", ct);
         await activity.AuditAsync(actor, "Business checklist requirement added", $"startup:{startupId}", label, ct: ct);
         return await SaveAsync("Required document added to the checklist.", ct);
     }
@@ -109,7 +120,12 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
         if (!Reviewer(actor)) return Guard.Forbidden();
         var item = await evidence.GetByIdAsync(id, ct);
         if (item?.StorageKey is null || item.AccountId == actor.AccountId) return Guard.NotFound("Evidence");
-        if (item.StartupId is int sid && await startups.GetByIdAsync(sid, ct) is not { IsDeleted: false, IsSuspended: false }) return Guard.NotFound("Evidence");
+        if (item.StartupId is int sid)
+        {
+            var startup = await startups.GetByIdAsync(sid, ct);
+            if (startup is not { IsDeleted: false, IsSuspended: false } || startup.OwnerAccountId == actor.AccountId ||
+                startup.OwnerAccountId != item.AccountId || startup.LegalStructure != item.LegalStructure) return Guard.NotFound("Evidence");
+        }
         if (item.InvestorId is int iid && await investors.GetByIdAsync(iid, ct) is not { IsDeleted: false, IsSuspended: false }) return Guard.NotFound("Evidence");
         if (item.TeamAccountId is int tid && !await CanReviewTeamAsync(tid, ct)) return Guard.NotFound("Evidence");
         var input = await storage.OpenAsync(item.StorageKey, ct);
@@ -129,6 +145,8 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
         if (!Reviewer(actor)) return Result.Failure(Guard.Forbidden());
         var item = await evidence.GetByIdAsync(id, ct);
         if (item is null) return Result.Failure(Guard.NotFound("Evidence"));
+        if (item.SubmittedDetails != null || item.DraftDetails != null)
+            return Result.Failure(ErrorCodes.Validation, "Use the field comparison for this submission.");
         if (item.AccountId == actor.AccountId) return Result.Failure(Guard.Forbidden("You cannot review your own evidence."));
         if (item.TeamAccountId is int tid && !await CanReviewTeamAsync(tid, ct)) return Result.Failure(Guard.NotFound("Evidence"));
         if (item.InvestorId is int iid && await investors.GetByIdAsync(iid, ct) is not { IsDeleted: false, IsSuspended: false }) return Result.Failure(Guard.NotFound("Evidence"));

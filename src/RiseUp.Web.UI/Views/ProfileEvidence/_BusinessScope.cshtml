@@ -1,0 +1,28 @@
+@model BusinessCase
+<section class="card card-b stack" id="scope">
+    <div class="bv-line"><h2>Checklist scope</h2><span class="badge @(Model.Status.ChecklistConfirmed ? "b-ver" : "b-pend")">@(Model.Status.ChecklistConfirmed ? "Confirmed" : "Review needed")</span></div>
+    <p>@Model.Company · @Model.Industry · @Model.Country</p>
+    <p class="small muted">Check VAT, representation, local presence and sector licences. Add applicable requirements before confirming. The public percentage depends on this step.</p>
+    @if (!Model.Checks.Any(e => e.DocumentType == BusinessDocumentType.VatRegistration)) {
+        <form action="/profile-evidence/vat" method="post" asp-antiforgery="true">
+            <input type="hidden" name="startupId" value="@Model.Item.StartupId" />
+            <button class="btn btn-outline">Require VAT registration / BIN</button>
+        </form>
+    }
+    <form class="stack" action="/profile-evidence/requirement" method="post" asp-antiforgery="true">
+        <input type="hidden" name="startupId" value="@Model.Item.StartupId" />
+        <label class="field"><span>Additional check · public label only</span><input class="input" name="label" required maxlength="150" placeholder="e.g. Sector licence" /></label>
+        <button class="btn btn-outline">Add requirement</button>
+    </form>
+    @if (Model.Item.DocumentType is BusinessDocumentType.Other or BusinessDocumentType.VatRegistration) {
+        <form class="stack" method="post" action="/profile-evidence/@Model.Item.Id/retire" asp-antiforgery="true">
+            <label class="field"><span>Why this additional check no longer applies</span><textarea class="input" name="reason" minlength="20" maxlength="1000" required></textarea></label>
+            <button class="btn btn-outline">Retire this requirement</button>
+        </form>
+    }
+    <form class="stack" method="post" action="/profile-evidence/checklist" asp-antiforgery="true">
+        <input type="hidden" name="startupId" value="@Model.Item.StartupId" /><input type="hidden" name="confirm" value="true" />
+        <label class="field"><span>Applicability findings and sources · private</span><textarea class="input" name="note" minlength="20" maxlength="1000" required></textarea></label>
+        <button class="btn btn-primary">Confirm checklist scope</button>
+    </form>
+</section>

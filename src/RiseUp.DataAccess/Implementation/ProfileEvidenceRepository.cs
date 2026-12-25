@@ -7,7 +7,7 @@ namespace RiseUp.DataAccess.Repositories;
 public sealed class ProfileEvidenceRepository(RiseUpDbContext db) : Repository<ProfileEvidence>(db), IProfileEvidenceRepository
 {
     public async Task<IReadOnlyList<ProfileEvidence>> ListDeletedSubjectsAsync(CancellationToken ct) =>
-        await Set.Where(e => (e.StorageKey != null || e.ApprovedStorageKey != null || e.ReferenceUrl != null || e.ApprovedReferenceUrl != null || e.ApprovedLegalName != null || e.RegistrySource != null) &&
+        await Set.Where(e => (e.DraftDetails != null || e.SubmittedDetails != null || e.ApprovedDetails != null || e.StorageKey != null || e.ApprovedStorageKey != null || e.ReferenceUrl != null || e.ApprovedReferenceUrl != null || e.ApprovedLegalName != null || e.RegistrySource != null) &&
             (Db.UserAccounts.Any(a => a.Id == e.AccountId && a.DeletedAtUtc != null) ||
              Db.Startups.Any(s => s.Id == e.StartupId && s.IsDeleted) ||
              Db.TeamAccounts.Any(t => t.Id == e.TeamAccountId && (t.Status == TeamAccountStatus.Deleted || Db.Startups.Any(s => s.Id == t.StartupId && s.IsDeleted)))))
@@ -22,7 +22,8 @@ public sealed class ProfileEvidenceRepository(RiseUpDbContext db) : Repository<P
             // Do not keep showing private references in the review queue until the erasure job runs.
             rows = rows.Where(e =>
                 !Db.UserAccounts.Any(a => a.Id == e.AccountId && a.DeletedAtUtc != null) &&
-                !Db.Startups.Any(s => s.Id == e.StartupId && (s.IsDeleted || s.IsSuspended)) &&
+                !Db.Startups.Any(s => s.Id == e.StartupId && (s.IsDeleted || s.IsSuspended ||
+                    e.Required && (e.LegalStructure != s.LegalStructure || e.AccountId != s.OwnerAccountId))) &&
                 !Db.InvestorProfiles.Any(i => i.Id == e.InvestorId && (i.IsDeleted || i.IsSuspended)) &&
                 !Db.TeamAccounts.Any(t => t.Id == e.TeamAccountId && (t.Status != TeamAccountStatus.Active ||
                     Db.Startups.Any(s => s.Id == t.StartupId && (s.IsDeleted || s.IsSuspended)))));

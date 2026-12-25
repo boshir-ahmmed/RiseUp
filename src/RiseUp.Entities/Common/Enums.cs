@@ -6,7 +6,8 @@ public enum VerificationStatus { Unverified = 0, Pending = 1, Verified = 2, Reje
 public enum PublicationStatus { Draft, Published, Hidden }
 public enum ProductStage { Idea = 1, Prototype, Mvp, EarlyRevenue, Growth }
 public enum LegalStructure { Unregistered = 0, SoleProprietorship = 1, Partnership = 2, PrivateLimited = 3, ForeignEntity = 4, OnePersonCompany = 5, PublicLimited = 6 }
-public enum BusinessDocumentType { Other = 0, TradeLicence, TaxRegistration, PartnershipDeed, Incorporation, MemorandumArticles, ShareholderReturn, AuthorityToRepresent, ForeignIncorporation }
+public enum BusinessDocumentType { Other = 0, TradeLicence, TaxRegistration, PartnershipDeed, Incorporation, MemorandumArticles, ShareholderReturn, AuthorityToRepresent, ForeignIncorporation, VatRegistration }
+public enum BusinessDecision { None, Approved, Changes, Proof, Declined }
 public enum FundingStage { PreSeed = 1, Seed = 2, SeriesA = 3, SeriesB = 4 }
 public enum RequestType { Pitch = 1, Invitation = 2 }
 public enum RequestStatus { Pending = 0, Accepted = 1, Rejected = 2, Expired = 3, Cancelled = 4 }

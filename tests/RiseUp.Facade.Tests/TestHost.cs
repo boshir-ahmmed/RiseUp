@@ -52,6 +52,8 @@ public sealed class TestHost : IAsyncDisposable
         services.AddLogging(b => b.SetMinimumLevel(LogLevel.Warning));
         services.AddDataAccess(config, isProduction: false, o => o.UseSqlite(_connection));
         services.AddAi(config);
+        services.AddSingleton<RiseUp.Entities.Abstractions.IBusinessFieldProtection>(new RiseUp.Web.UI.Infrastructure.BusinessFieldProtection(
+            new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider()));
         services.AddFacade();
         services.AddSingleton<IClock>(Clock);
         services.AddSingleton(sp => Model1 = new SpyContentSafety(

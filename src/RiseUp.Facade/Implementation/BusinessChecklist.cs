@@ -25,9 +25,10 @@ public static class BusinessChecklist
         BusinessDocumentType.TradeLicence => "Trade licence",
         BusinessDocumentType.TaxRegistration => "Tax registration / e-TIN",
         BusinessDocumentType.PartnershipDeed => "Partnership deed",
-        BusinessDocumentType.Incorporation => "Certificate of incorporation",
-        BusinessDocumentType.MemorandumArticles => "Memorandum and articles of association",
-        BusinessDocumentType.ShareholderReturn => "Current shareholder and director record",
+        BusinessDocumentType.Incorporation => "RJSC registration",
+        BusinessDocumentType.MemorandumArticles => "Company constitution",
+        BusinessDocumentType.ShareholderReturn => "Ownership & authority",
+        BusinessDocumentType.VatRegistration => "VAT registration / BIN",
         BusinessDocumentType.AuthorityToRepresent => "Authority to represent the business",
         BusinessDocumentType.ForeignIncorporation => "Home-country registration certificate",
         _ => "Additional evidence"
@@ -40,7 +41,11 @@ public static class BusinessChecklist
         var input = string.Join('\n', new[] { Version.ToString(), startup.OwnerAccountId.ToString(), LegalName(startup.Name), ((int)startup.LegalStructure).ToString(), startup.Country.Trim().ToUpperInvariant(), startup.Industry.Trim().ToUpperInvariant() }.Concat(requirements));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
     }
+    // Preserve the legacy upload policy. Form-based approvals end at the printed cutoff.
+    public static DateTime ExpiryCutoff(ProfileEvidence item) =>
+        item.ExpiresAtUtc!.Value.AddDays(item.ApprovedDetails is null ? 14 : 0);
+
     public static bool Counts(ProfileEvidence item, Startup startup, DateTime now) => item.AccountId == startup.OwnerAccountId && item.Approved && item.ApprovedAtUtc.HasValue &&
         item.LegalStructure == startup.LegalStructure && item.ApprovedLegalName == LegalName(startup.Name) &&
-        (item.ExpiresAtUtc is null || now < item.ExpiresAtUtc.Value.AddDays(14));
+        (item.ExpiresAtUtc is null || now < ExpiryCutoff(item));
 }

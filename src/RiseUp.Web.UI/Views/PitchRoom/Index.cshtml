@@ -43,9 +43,9 @@
 @if (Model.Status is RequestStatus.Accepted) { <div class="notice n-ok" style="margin-bottom:16px">This pitch was accepted — you are connected. Continue in your <a href="/conversations/@Model.ConversationId">conversation</a>.</div> }
 else if (Model.Status is RequestStatus.Rejected or RequestStatus.Expired or RequestStatus.Cancelled) { <div class="notice n-warn" style="margin-bottom:16px">This pitch is @(Model.Status == RequestStatus.Rejected ? "declined" : Model.Status.ToString()!.ToLowerInvariant()). @if (!string.IsNullOrWhiteSpace(Model.DecisionNote)) { <span>Reason: @Model.DecisionNote</span> }</div> }
 @if (Model.BusinessVerification is { } business) {
-    <div class="notice n-info"><span>Business documents: @(business.Percentage is decimal percentage ? $"{percentage}% · {business.Approved} of {business.Required} required documents verified" : "Checklist scope awaiting review").
+    <div class="notice n-info"><span><strong>@business.Status</strong> · @(business.Percentage is decimal percentage ? $"{percentage}% · {business.Approved} of {business.Required} required checks verified" : "Checklist scope awaiting review").
     @if (business.InGrace > 0) { <span>Renewal due for @business.InGrace document(s).</span> }
-    <a href="/startups/@Model.StartupId">View document statuses</a>. Shows what RiseUp has checked, not the quality of the investment.</span></div>
+    <a href="/startups/@Model.StartupId#business-verification">View business checks</a>. Shows what RiseUp has checked, not the quality of the investment.</span></div>
 }
 <div class="grid room" style="align-items:start">
     <div class="stack">

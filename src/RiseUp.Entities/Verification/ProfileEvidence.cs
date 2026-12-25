@@ -27,5 +27,18 @@ public class ProfileEvidence : BaseEntity, IConcurrencyAware
     public int? OpenedByAccountId { get; set; }
     public int? ReviewerAccountId { get; set; }
     public string? ReviewNote { get; set; }
+    // Private field snapshots. Editing a renewal must never overwrite the reviewed record.
+    public string? DraftDetails { get; set; }
+    public string? SubmittedDetails { get; set; }
+    public string? ApprovedDetails { get; set; }
+    public DateTime? SubmittedAtUtc { get; set; }
+    public BusinessDecision Decision { get; set; }
+    public ProfileEvidence ForReview()
+    {
+        var copy = (ProfileEvidence)MemberwiseClone();
+        copy.DraftDetails = null;
+        return copy;
+    }
+
     public Guid Version { get; set; }
 }

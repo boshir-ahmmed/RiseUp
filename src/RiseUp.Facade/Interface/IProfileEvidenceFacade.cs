@@ -10,10 +10,17 @@ public sealed record BusinessVerification(int Required, int Approved, int InGrac
     IReadOnlyList<BusinessDocumentCheck>? Documents = null, bool FounderVerified = false)
 {
     public decimal? Percentage => !ChecklistConfirmed || Required == 0 ? null : decimal.Round(100m * Approved / Required, 2, MidpointRounding.ToZero);
-    public bool Complete => ChecklistConfirmed && Required > 0 && Approved == Required && FounderVerified;
+    public string Status => InGrace > 0 || Documents?.Any(d => d.Status == "Expired") == true ? "Renewal needed" :
+        Complete ? "Business verified" : !ChecklistConfirmed ? "Scope under review" :
+        Approved == Required && !FounderVerified ? "Founder identity pending" : "In progress";
+    public bool Complete => InGrace == 0 && ChecklistConfirmed && Required > 0 && Approved == Required && FounderVerified;
 }
 public interface IProfileEvidenceFacade
 {
+    Task<BusinessCase?> BusinessCaseAsync(Actor actor, int id, CancellationToken ct);
+    Task<Result> RequireVatAsync(Actor actor, int startupId, CancellationToken ct);
+    Task<Result> SaveBusinessAsync(Actor actor, int id, BusinessEntry entry, CancellationToken ct);
+    Task<Result> DecideBusinessAsync(Actor actor, int id, BusinessReview review, CancellationToken ct);
     Task<Result> EnsureChecklistAsync(Actor actor, int startupId, CancellationToken ct);
     Task<Result> ConfirmChecklistAsync(Actor actor, int startupId, string note, CancellationToken ct);
     Task InvalidateBusinessIdentityAsync(int startupId, CancellationToken ct);

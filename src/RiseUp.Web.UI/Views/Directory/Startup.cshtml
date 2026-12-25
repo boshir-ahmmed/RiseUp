@@ -14,7 +14,9 @@
             <h1 class="prof-n">@s.Name</h1>
             @if (s.FounderPublicName is not null) { <p class="small muted">Founder · @s.FounderPublicName</p> }
             <p class="lead prof-hl">@s.Tagline</p>
-            <div class="row prof-meta">@if (s.Status == VerificationStatus.Verified) {<span class="badge b-ver" title="Founder identity manually checked.">✓ Founder identity verified</span>} else {<span class="badge b-pend">Verification @s.Status.ToString().ToLowerInvariant()</span>}<partial name="_IndustryChip" model="s.Industry" />@if (s.ProductStage is ProductStage productStage) { <span class="chip">@productStage.Label()</span> }@if (s.IsRaising) { <span class="badge b-ver">Raising</span> }<span class="chip">@s.Location</span>@if (s.FoundingYear > 0) { <span class="chip">Founded @s.FoundingYear</span> }</div>
+            <div class="row prof-meta">
+                @if (s.BusinessVerification is { } badge) { <a href="#business-verification" class="badge @(badge.Complete ? "b-ver" : "b-pend")">@(badge.Complete ? "✓ Business verified" : "Business · " + badge.Status)</a> }
+                @if (s.Status == VerificationStatus.Verified) {<span class="badge b-ver" title="Founder identity manually checked.">✓ Founder identity verified</span>} else {<span class="badge b-pend">Verification @s.Status.ToString().ToLowerInvariant()</span>}<partial name="_IndustryChip" model="s.Industry" />@if (s.ProductStage is ProductStage productStage) { <span class="chip">@productStage.Label()</span> }@if (s.IsRaising) { <span class="badge b-ver">Raising</span> }<span class="chip">@s.Location</span>@if (s.FoundingYear > 0) { <span class="chip">Founded @s.FoundingYear</span> }</div>
             @if (s.Status != VerificationStatus.Verified) { <div class="notice n-warn mt16">This is a basic public profile. This startup cannot pitch, post or receive invitations until verified.</div> }
             <div class="row prof-actions">
                 @if (s.ViewerIsConnected) { <span class="badge b-ver">Connected</span> <a class="btn btn-primary" href="/conversations/@s.ConversationId">Message</a> <a class="btn btn-outline" href="/investments/@s.Id/@actor.InvestorId">Investment record</a> }
@@ -43,19 +45,27 @@
             @if (spot?.Demo is not null) { <a href="@spot.Demo.Url" class="btn btn-outline">Watch product demo</a> }
         </div>
         <div class="stack">
-            <section class="card card-b"><h3>Business document verification</h3>
-                @if (s.BusinessVerification is null) { <p>Business registration not declared.</p><p class="small muted">Founder identity is checked separately.</p> }
-                else if (s.BusinessVerification.Percentage is decimal percentage) { <p><strong>@percentage%</strong> · @s.BusinessVerification.Approved of @s.BusinessVerification.Required required documents verified</p>@if (s.BusinessVerification.InGrace > 0) { <p>Renewal due for @s.BusinessVerification.InGrace document(s).</p> } }
-                else { <p>Checklist awaiting review</p> }
+            <section class="card card-b bv" id="business-verification">
+                <h3>Business verification</h3>
                 @if (s.BusinessVerification is { } verification) {
-                    @if (verification.Complete) { <p class="badge b-ver" style="white-space:normal">Required business documents verified · @Ui.Structure(s.LegalStructure)</p> }
-                    <ul class="small">@foreach (var check in verification.Documents ?? []) { <li><strong>@check.Label</strong> · @check.Status
-                        @if (check.CheckedAtUtc is DateTime date) { <span class="muted"> · checked @Ui.Dhaka(date)</span> }
-                        @if (check.ExpiresAtUtc is DateTime end) { <span class="muted"> · valid through @Ui.Dhaka(end.AddTicks(-1))</span> }
-                    </li> }</ul>
-                }
-                <p class="small muted">Shows what RiseUp has checked, not the quality of the investment.</p>
-                @if (s.ViewerIsOwner) { <a href="/profile-evidence">Open your document checklist</a> }
+                    <div class="bv-line mt16"><strong>@verification.Approved of @verification.Required checks verified</strong>
+                        <span class="badge @(verification.Complete ? "b-ver" : "b-pend")">@verification.Status</span>
+                    </div>
+                    <progress value="@verification.Approved" max="@verification.Required" aria-label="Business checks verified"></progress>
+                    @if (verification.Percentage is decimal percentage) { <p class="small muted">@percentage% · @Ui.Structure(s.LegalStructure)</p> }
+                    else { <p class="small muted">RiseUp is reviewing which checks apply. The total may change.</p> }
+                    @foreach (var check in verification.Documents ?? []) {
+                        <div class="bv-public">
+                            <div><strong>@check.Label</strong>
+                                @if (check.CheckedAtUtc is DateTime date) { <small>Checked @Ui.Dhaka(date)</small> }
+                                @if (check.ExpiresAtUtc is DateTime end) { <small>Valid through @Ui.Dhaka(end.AddTicks(-1))</small> }
+                            </div>
+                            <span class="badge @(check.Status == "Approved" ? "b-ver" : "b-gray")">@(check.Status == "Approved" ? "Verified" : check.Status)</span>
+                        </div>
+                    }
+                } else { <p>Business registration not declared.</p> }
+                <p class="small muted mt16">Founder identity is checked separately. Business verification does not assess returns or investment risk.</p>
+                @if (s.ViewerIsOwner) { <a href="/profile-evidence">Open your checklist →</a> }
             </section>
             <section class="card card-b"><h2>Traction</h2>
                 <p class="small muted">Founder-reported figures.</p>

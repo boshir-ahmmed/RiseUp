@@ -10,7 +10,9 @@ internal static class SqliteBusinessChecklist
         var additions = new Dictionary<string, string[]>
         {
             ["Startups"] = ["BusinessChecklistFingerprint TEXT NULL", "BusinessChecklistConfirmedAtUtc TEXT NULL", "BusinessChecklistConfirmedByAccountId INTEGER NULL"],
-            ["ProfileEvidence"] = ["DocumentType INTEGER NOT NULL DEFAULT 0", "ApprovedLegalName TEXT NULL", "ApprovedAtUtc TEXT NULL", "ReviewedAtUtc TEXT NULL", "RegistrySource TEXT NULL"]
+            ["ProfileEvidence"] = ["DocumentType INTEGER NOT NULL DEFAULT 0", "ApprovedLegalName TEXT NULL", "ApprovedAtUtc TEXT NULL", "ReviewedAtUtc TEXT NULL", "RegistrySource TEXT NULL",
+                "DraftDetails TEXT NULL", "SubmittedDetails TEXT NULL", "ApprovedDetails TEXT NULL",
+                "SubmittedAtUtc TEXT NULL", "Decision INTEGER NOT NULL DEFAULT 0"]
         };
         foreach (var (table, columns) in additions)
         {

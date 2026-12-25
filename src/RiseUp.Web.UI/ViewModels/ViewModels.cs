@@ -131,3 +131,6 @@ public sealed record NameChangesViewModel(IReadOnlyList<NameChangeDto> Requests)
 public sealed record EvidencePageViewModel(IReadOnlyList<RiseUp.Entities.Verification.ProfileEvidence> Items,
     IReadOnlyDictionary<int, string> StartupNames, RiseUp.Facade.Verification.BusinessVerification? Business,
     RiseUp.Entities.Common.LegalStructure? OwnerStructure);
+
+public sealed record BusinessPage(BusinessCase Case, Dictionary<string, string>? Input = null,
+    BusinessReview? Review = null, string? Error = null);

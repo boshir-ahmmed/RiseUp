@@ -53,6 +53,8 @@ public class SqlServerCommerceTests
         services.AddLogging();
         services.AddDataAccess(config, false);
         services.AddAi(config);
+        services.AddSingleton<RiseUp.Entities.Abstractions.IBusinessFieldProtection>(new RiseUp.Web.UI.Infrastructure.BusinessFieldProtection(
+            new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider()));
         services.AddFacade();
         await using var provider = services.BuildServiceProvider();
         using var setup = provider.CreateScope();

@@ -1,0 +1,52 @@
+@model EvidencePageViewModel
+@inject RiseUp.Framework.Time.IClock Clock
+@{
+    var actor = CurrentActor.From(User);
+    var sid = actor.StartupId!.Value;
+    var checks = Model.Items.Where(i => i.Required && i.LegalStructure == Model.OwnerStructure).OrderBy(i => i.DocumentType).ToList();
+}
+@if (Model.Business is { } status) {
+    <div class="bv bv-layout mb16">
+        <div class="stack bv-summary">
+            <section class="card">
+                <div class="bv-art"><img src="~/images/verification.svg" alt="" /></div>
+                <div class="card-b">
+                    <h2>@Model.StartupNames.GetValueOrDefault(sid)</h2>
+                    <p class="muted small">@Ui.Structure(Model.OwnerStructure!.Value)</p>
+                    <div class="bv-line mt16"><strong class="bv-score">@(status.Percentage is decimal pct ? $"{pct:0.##}%" : $"{status.Approved}/{status.Required}")</strong><span class="badge @(status.Complete ? "b-ver" : "b-pend")">@status.Status</span></div>
+                    <progress value="@status.Approved" max="@status.Required" aria-label="Approved business checks"></progress>
+                    <p>@status.Approved of @status.Required required checks verified</p>
+                    @if (!status.ChecklistConfirmed) { <p class="small muted">RiseUp must confirm which checks apply before publishing a percentage.</p> }
+                    <div class="bv-line mt16"><a href="/verification">Founder identity</a><strong>@(status.FounderVerified ? "Verified" : "Review →")</strong></div>
+                </div>
+            </section>
+            <a class="btn btn-outline" href="/startups/@sid#business-verification">View public status →</a>
+            <a href="/settings#startup-editor">Edit name or legal structure →</a>
+        </div>
+        <section class="card">
+            <div class="card-b"><h2>Required checks</h2><p class="small muted">Submit details first. Attach a document only if a reviewer requests it.</p></div>
+            @foreach (var item in checks) {
+                var state = BusinessForms.Status(item, Clock.UtcNow);
+                var title = item.DocumentType == BusinessDocumentType.Other ? item.Label : BusinessChecklist.Label(item.DocumentType);
+                var action = state switch { "Verified" or "In review" => "View details", "Renewal due" => "Renew", "Draft saved" => "Continue", "Not submitted" => "Start form", "Proof needed" => "Add proof", _ => "Revise" };
+                <div class="bv-item">
+                    <div><h3>@title</h3><span class="small muted">@(state == "Proof needed" ? "Review the request and attach proof" : BusinessForms.Get(item.DocumentType).Source)</span></div>
+                    <span class="badge @(state == "Verified" ? "b-ver" : state == "Not submitted" ? "b-gray" : "b-pend")">@state</span>
+                    <a class="btn @(action is "Start form" or "Add proof" ? "btn-primary" : "btn-outline")" href="/profile-evidence/business/@item.Id" aria-label="@action · @title">@action →</a>
+                </div>
+            }
+            @if (!checks.Any(i => i.DocumentType == BusinessDocumentType.VatRegistration)) {
+                <form class="bv-line bv-proof" method="post" action="/profile-evidence/vat" asp-antiforgery="true">
+                    <input type="hidden" name="startupId" value="@sid" />
+                    <div><h3>VAT registration / BIN</h3><span class="small muted">Add this requirement if VAT applies to your business.</span></div>
+                    <button class="btn btn-outline">Add VAT check</button>
+                </form>
+            }
+        </section>
+    </div>
+} else {
+    <section class="card card-b mb16"><h2>Declare your business structure</h2>
+        <p>Choose your registered legal structure to see the checks that apply. Idea-stage startups can still publish and pitch after founder identity verification.</p>
+        <a class="btn btn-primary mt16" href="/settings#startup-editor">Review legal structure →</a>
+    </section>
+}
