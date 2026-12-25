@@ -561,4 +561,69 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.NotEqual(original, copy);
         Assert.Equal(original, await founder.GetByteArrayAsync(path + "/download"));
     }
+
+    [Fact]
+    public async Task PostFormsRequireExplicitIntentAndOwnerCanWithdrawPublication()
+    {
+        using var founder = await Login(Founder);
+        using var investor = await Login(Investor);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        const string path = "/my-posts";
+        var page = await founder.GetStringAsync(path);
+        var fields = new Dictionary<string, string>
+        {
+            ["title"] = "Warehouse launch", ["body"] = "Our newest warehouse is ready for customers.", ["category"] = "Products",
+            ["__RequestVerificationToken"] = Hidden(page, "__RequestVerificationToken")
+        };
+        using var invalid = await founder.PostAsync(path, new FormUrlEncodedContent(fields));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.False(await db.Posts.AnyAsync(p => p.LiveTitle == "Warehouse launch"));
+        fields["intent"] = "publish";
+        await Submit(founder, page, path, fields);
+        var id = await db.Posts.Where(p => p.LiveTitle == "Warehouse launch").Select(p => p.Id).SingleAsync();
+        var remove = $"{path}/{id}/remove";
+        var studio = await founder.GetStringAsync(path);
+        Assert.Contains(remove, studio);
+        Assert.DoesNotContain(remove, await investor.GetStringAsync(path));
+        Assert.Contains("Warehouse launch", await investor.GetStringAsync($"/posts/{id}"));
+        await Submit(founder, studio, remove, new() { ["confirmed"] = "true" });
+        Assert.True(await db.Posts.AnyAsync(p => p.Id == id && p.IsHidden));
+        Assert.DoesNotContain(remove, await founder.GetStringAsync(path));
+        Assert.Equal(HttpStatusCode.NotFound, (await investor.GetAsync($"/posts/{id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task PromotionFormRequiresCurrentPriceAndCannotBeReplayedAfterExpiry()
+    {
+        using var owner = await Login(Founder);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        const string studio = "/my-posts";
+        await Submit(owner, await owner.GetStringAsync(studio), studio, new()
+        {
+            ["intent"] = "publish", ["category"] = "Products", ["title"] = "Port expansion",
+            ["body"] = "A second loading bay opens this week."
+        });
+        var id = await db.Posts.Where(p => p.LiveTitle == "Port expansion").Select(p => p.Id).SingleAsync();
+        var path = $"{studio}/{id}/promote";
+        var page = await owner.GetStringAsync(studio);
+        var form = Capture(page, $"(<form[^>]+action=\"{path}\"[\\s\\S]*?</form>)");
+        Assert.Contains("Confirm promotion", form);
+        Assert.Contains("value=\"1:3\"", form);
+        var request = Hidden(form, "requestId");
+        var before = await Balance();
+        await Submit(owner, page, path, new() { ["package"] = "1:2", ["requestId"] = request });
+        Assert.Equal(before, await Balance());
+        Task<string> Buy() => Submit(owner, page, path, new() { ["package"] = "1:3", ["requestId"] = request });
+        await Buy();
+        Assert.Equal(before - 3, await Balance());
+        var promo = await db.Promotions.SingleAsync(p => p.PostId == id);
+        promo.LastTickUtc = DateTime.UtcNow.AddDays(-2);
+        await db.SaveChangesAsync();
+        await Buy();
+        Assert.Equal(before - 3, await Balance());
+        Assert.Equal(1, await db.TokenLedger.CountAsync(l => l.Reference == $"post:{id}"));
+        Assert.Equal(1, await db.Promotions.CountAsync(p => p.PostId == id));
+    }
 }

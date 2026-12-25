@@ -18,6 +18,8 @@ using RiseUp.Facade.Investors;
 using RiseUp.Facade.Payments;
 using RiseUp.Facade.Notifications;
 using RiseUp.Facade.Pitching;
+using RiseUp.Facade.Posts;
+using RiseUp.Facade.Promotions;
 using RiseUp.Facade.TeamAccounts;
 using RiseUp.Facade.Startups;
 using RiseUp.Framework.Results;
@@ -227,6 +229,25 @@ public class SqlServerCommerceTests
             Assert.Equal(1, await db.Notifications.CountAsync(n => n.Link == $"/library#document-{documentId}"));
             Assert.True((await Run<IDocumentFacade, Result>(f => f.RevokeAsync(actor, documentId, investor.Id))).IsSuccess);
             Assert.Empty(await Run<IDocumentFacade, IReadOnlyList<DocumentDto>>(f => f.ListSharedWithMeAsync(recipient)));
+
+            db.PromotionPackages.Add(new PromotionPackage { Days = 1, CostPurchasedTokens = 3 });
+            await db.SaveChangesAsync();
+            var update = new SubmitPostRequest(null, PostCategory.Products, "Our launch", "The new order tracker is available today.");
+            var draft = await Run<IPostFacade, Result<int>>(f => f.SaveDraftAsync(actor, update));
+            Assert.True(draft.IsSuccess, draft.Error.Message);
+            var post = await Run<IPostFacade, Result<int>>(f => f.SubmitAsync(actor, update with { PostId = draft.Value }));
+            Assert.True(post.IsSuccess, post.Error.Message);
+            var requestId = Guid.NewGuid();
+            var balance = await db.Wallets.Select(w => w.PurchasedBalance).SingleAsync();
+            Task<Result<int>> Promote() => Run<IPromotionFacade, Result<int>>(f => f.PurchaseAsync(actor, post.Value, 1, 3, requestId, default));
+            var purchases = await Task.WhenAll(Promote(), Promote());
+            Assert.Single(purchases, r => r.IsSuccess);
+            Assert.Single(purchases, r => r.Error.Code == ErrorCodes.Conflict);
+            Assert.Equal(balance - 3, await db.Wallets.Select(w => w.PurchasedBalance).SingleAsync());
+            Assert.Equal(1, await db.TokenLedger.CountAsync(l => l.Reference == $"post:{post.Value}"));
+            var feed = await Run<IPostFacade, IReadOnlyList<FeedItemDto>>(f => f.GetFeedAsync(Actor.Anonymous, "for-you", null, 10));
+            Assert.Contains(feed, item => item.Id == post.Value && item.IsPromoted);
+            Assert.Equal(1, await db.Promotions.Where(c => c.PostId == post.Value).Select(c => c.Impressions).SingleAsync());
 
             var investment = await Run<IInvestmentFacade, Result>(f => f.ProposeAsync(recipient, startup.Id, investor.Id, 0,
                 1200000.75m, DateOnly.FromDateTime(DateTime.UtcNow), null, default));

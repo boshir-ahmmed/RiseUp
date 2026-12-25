@@ -22,11 +22,34 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
     MatchRanker ranker, IContentSafetyModel model1, IUnitOfWork uow, IClock clock, IValidator<SubmitPostRequest> validator,
     ILogger<PostFacade> logger, ISavedPostRepository saved, IProfileRepository profiles, MediaIntake intake, NameDirectory names, IMediaRepository media) : IPostFacade
 {
-    private async Task<bool> CanInteractAsync(Actor actor, CancellationToken ct)
+    private async Task<bool> IsPublisherAsync(Actor actor, bool requireVerified, CancellationToken ct)
     {
-        if (actor.IsFounder && actor.StartupId is int sid) return (await startups.GetByIdAsync(sid, ct))?.IsActiveVerifiedAt(clock.UtcNow) == true;
-        if (actor.IsInvestor) return (await investors.GetByIdAsync(actor.InvestorId!.Value, ct))?.IsActiveVerifiedAt(clock.UtcNow) == true;
-        return false;   // visitors, team members and admins cannot react (FR-113–115)
+        if (actor.AccountId is not int accountId) return false;
+        if (actor.IsFounder && actor.StartupId is int sid)
+            return (await startups.GetManyAsync([sid], ct)).SingleOrDefault() is { IsDeleted: false } startup &&
+                startup.OwnerAccountId == accountId && (!requireVerified || startup.IsActiveVerifiedAt(clock.UtcNow));
+        if (actor.IsInvestor && actor.InvestorId is int iid)
+            return (await investors.GetManyAsync([iid], ct)).SingleOrDefault() is { IsDeleted: false } investor &&
+                investor.AccountId == accountId && (!requireVerified || investor.IsActiveVerifiedAt(clock.UtcNow));
+        return false;
+    }
+
+    private Task<bool> CanInteractAsync(Actor actor, CancellationToken ct) => IsPublisherAsync(actor, true, ct);
+
+    private static bool Unchanged(StartupPost current, StartupPost original) =>
+        !current.IsHidden && current.StartupId == original.StartupId && current.InvestorId == original.InvestorId &&
+        current.Category == original.Category && current.LiveTitle == original.LiveTitle && current.LiveBody == original.LiveBody &&
+        current.PendingTitle == original.PendingTitle && current.PendingBody == original.PendingBody &&
+        current.PendingState == original.PendingState && current.VideoMediaId == original.VideoMediaId &&
+        current.PosterMediaId == original.PosterMediaId;
+
+    private async Task<bool> MediaReadyAsync(StartupPost post, CancellationToken ct)
+    {
+        if (post.Category == PostCategory.Reel && post.VideoMediaId is null) return false;
+        var ids = new[] { post.VideoMediaId, post.PosterMediaId }.OfType<int>().ToArray();
+        if (ids.Length == 0) return true;
+        var assets = await media.GetManyAsync(ids, ct);
+        return assets.Count == ids.Length && assets.All(a => a.ScanStatus == ScanStatus.Clean);
     }
 
     private static bool Owns(Actor actor, StartupPost post) =>
@@ -37,18 +60,39 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         new() { StartupId = actor.IsFounder ? actor.StartupId : null, InvestorId = actor.IsInvestor ? actor.InvestorId : null, Category = category };
 
     public async Task<bool> IsPublishedByOwnerAsync(Actor actor, int id, CancellationToken ct = default) =>
-        await posts.GetByIdAsync(id, ct) is { LiveTitle: not null } post && Owns(actor, post);
+        await posts.SnapshotAsync(id, ct) is { IsLive: true } post && Owns(actor, post) && await IsPublisherAsync(actor, false, ct);
+
+    public async Task<Result> RemoveAsync(Actor actor, int id, CancellationToken ct = default)
+    {
+        await using var tx = await uow.BeginTransactionAsync(ct);
+        if (!await CanInteractAsync(actor, ct)) return Result.Failure(Guard.Forbidden());
+        var post = await posts.ForUpdateAsync(id, ct);
+        if (post is null || !Owns(actor, post)) return Result.Failure(Guard.Forbidden());
+        if (post.IsHidden) return Result.Success("Already removed.");
+        post.IsHidden = true;
+        if (await promotions.GetOpenForPostAsync(id, ct) is { } campaign)
+        {
+            campaign.Status = PromotionStatus.Completed;
+            campaign.RemainingSeconds = 0;
+            campaign.LastTickUtc = clock.UtcNow;
+            campaign.PauseReason = null;
+        }
+        await uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return Result.Success("Removed from your publications and public feeds.");
+    }
 
     public async Task<Result<int>> SaveDraftAsync(Actor actor, SubmitPostRequest request, CancellationToken ct = default)
     {
+        await using var tx = await uow.BeginTransactionAsync(ct);
         if (!await CanInteractAsync(actor, ct)) return Guard.Forbidden("A verified founder or investor can save drafts.");
         if (!request.Category.CanPublish(actor.IsInvestor) || request.Title.Length > BusinessRules.PostTitleMax || request.Body.Length > BusinessRules.PostBodyMax)
             return new Error(ErrorCodes.Validation, "Check the category and text lengths.");
         StartupPost post;
         if (request.PostId is int id)
         {
-            var existing = await posts.GetByIdAsync(id, ct);
-            if (existing is null || !Owns(actor, existing) || existing.LiveTitle is not null ||
+            var existing = await posts.ForUpdateAsync(id, ct);
+            if (existing is null || existing.IsHidden || !Owns(actor, existing) || existing.LiveTitle is not null ||
                 (existing.Category == PostCategory.Reel) != (request.Category == PostCategory.Reel)) return Guard.Forbidden();
             post = existing;
         }
@@ -63,6 +107,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         post.PendingState = ModerationState.None;
         post.PendingReasonCode = null;
         await uow.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return Result.Success(post.Id, "Draft saved.");
     }
 
@@ -72,49 +117,66 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         if (await Guard.ValidateAsync(validator, request, ct) is { } invalid) return invalid;
         if (!request.Category.CanPublish(actor.IsInvestor)) return new Error(ErrorCodes.Validation, "Choose a category for your profile.");
         if (!await CanInteractAsync(actor, ct)) return new Error(ErrorCodes.NotVerified, "Publishing requires a verified profile.");
-        StartupPost post;
-        if (request.PostId is int id)
-        {
-            var existing = await posts.GetByIdAsync(id, ct);
-            if (existing is null || !Owns(actor, existing)) return Guard.Forbidden();
-            if ((existing.Category == PostCategory.Reel) != (request.Category == PostCategory.Reel)) return Guard.Forbidden();
-            post = existing;
-        }
-        else if (request.Category == PostCategory.Reel) return new Error(ErrorCodes.InvalidMedia, "Add a reel video first.");
-        else { post = NewPost(actor, request.Category); await posts.AddAsync(post, ct); }
-        if (request.Category == PostCategory.Reel && (post.VideoMediaId is not int videoId ||
-            (await media.GetByIdAsync(videoId, ct))?.ScanStatus != ScanStatus.Clean))
-            return new Error(ErrorCodes.InvalidMedia, "A reel needs a video that has passed its file scan. Check the upload before publishing.");
-        if (post.LiveTitle is null && request.Category != PostCategory.Reel && (post.VideoMediaId ?? post.PosterMediaId) is int attachment &&
-            (await media.GetByIdAsync(attachment, ct))?.ScanStatus != ScanStatus.Clean)
-            return new Error(ErrorCodes.InvalidMedia, "Your attachment needs a clean file scan before publication.");
-        post.PendingTitle = request.Title.Trim(); post.PendingBody = request.Body.Trim(); post.PendingState = ModerationState.PendingCheck;
-        if (request.ImageStorageKey is not null) post.ImageStorageKey = request.ImageStorageKey;
+        if (request.ImageStorageKey is not null)
+            return new Error(ErrorCodes.InvalidMedia, "Add images through the attachment upload.");
+        var original = request.PostId is int id ? await posts.SnapshotAsync(id, ct) : null;
+        if (request.PostId.HasValue && (original is null || original.IsHidden || !Owns(actor, original) ||
+            (original.Category == PostCategory.Reel) != (request.Category == PostCategory.Reel))) return Guard.Forbidden();
+        if (original is null ? request.Category == PostCategory.Reel : !await MediaReadyAsync(original, ct))
+            return new Error(ErrorCodes.InvalidMedia, "A reel needs a video. All attachments must pass their file scans before publishing.");
 
-        ContentSafetyResult safety;
-        try { safety = await model1.CheckAsync("post", $"{post.PendingTitle}\n{post.PendingBody}", ct); }
+        var title = request.Title.Trim();
+        var body = request.Body.Trim();
+        ContentSafetyResult? safety;
+        try { safety = await model1.CheckAsync("post", $"{title}\n{body}", ct); }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning("AI Model 1 failed for post: {Error}", ex.GetType().Name);
-            safety = new ContentSafetyResult(SafetyOutcome.Unavailable, null, "unknown");
+            safety = null;
         }
-        if (safety.Outcome == SafetyOutcome.Unavailable)
+
+        await using var tx = await uow.BeginTransactionAsync(ct);
+        if (!await CanInteractAsync(actor, ct))
+            return new Error(ErrorCodes.NotVerified, "Your publishing access changed. Refresh your profile before trying again.");
+        StartupPost post;
+        if (original is not null)
+        {
+            var current = await posts.ForUpdateAsync(original.Id, ct);
+            if (current is null || !Unchanged(current, original))
+                return new Error(ErrorCodes.Conflict, "This publication changed during review. Refresh to see the latest version.");
+            if (!await MediaReadyAsync(current, ct))
+                return new Error(ErrorCodes.InvalidMedia, "Check your attachment scans before publishing.");
+            post = current;
+        }
+        else
+        {
+            post = NewPost(actor, request.Category);
+            await posts.AddAsync(post, ct);
+        }
+        post.PendingTitle = title;
+        post.PendingBody = body;
+        post.PendingReasonCode = null;
+        if (safety?.Outcome is not (SafetyOutcome.Reject or SafetyOutcome.Approve))
         {
             post.PendingState = ModerationState.AiUnavailable;
             await uow.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             return new Error(ErrorCodes.AiTemporarilyUnavailable, "Safety check unavailable. Saved as a draft and not published." + (post.LiveTitle is null ? "" : " The last approved version stays live."));
         }
         if (safety.Outcome == SafetyOutcome.Reject)
         {
-            post.PendingState = ModerationState.Rejected; post.PendingReasonCode = safety.ReasonCode;
+            post.PendingState = ModerationState.Rejected; post.PendingReasonCode = safety.ReasonCode is { Length: <= 60 } ? safety.ReasonCode : null;
             await uow.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             return new Error(ErrorCodes.ContentRejected, SafetyFeedback.For(safety.ReasonCode) + (post.LiveTitle is null ? "" : " The last approved version stays live."));
         }
         post.Category = request.Category;
         post.LiveTitle = post.PendingTitle; post.LiveBody = post.PendingBody; post.PendingTitle = null; post.PendingBody = null;
         post.PendingState = ModerationState.Approved; post.PendingReasonCode = null; post.PublishedAtUtc ??= clock.UtcNow;
         await uow.SaveChangesAsync(ct);
-        return Result.Success(post.Id, actor.IsFounder && (await startups.GetByIdAsync(actor.StartupId!.Value, ct))?.PublicationStatus != PublicationStatus.Published
+        var isPrivate = actor.IsFounder && (await startups.GetByIdAsync(actor.StartupId!.Value, ct))?.PublicationStatus != PublicationStatus.Published;
+        await tx.CommitAsync(ct);
+        return Result.Success(post.Id, isPrivate
             ? "Post approved and saved. It becomes visible when you publish your startup page in Startup profile."
             : "Approved by the safety check and published.");
     }
@@ -195,7 +257,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
     {
         var p = await posts.GetLiveAsync(postId, ct);
         if (p is null) return Guard.NotFound("Post");
-        var promo = await promotions.GetOpenForPostAsync(p.Id, ct);
+        var promo = await promotions.GetRunningForPostAsync(p.Id, ct);
         var item = (await MapAsync(actor, [p], promo?.IsRunningAt(clock.UtcNow) == true ? [p.Id] : [], ct)).SingleOrDefault();
         if (item is null) return Guard.NotFound("Post");
         p.ViewCount++;
@@ -221,11 +283,15 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
 
     public async Task<IReadOnlyList<OwnPostDto>> ListOwnAsync(Actor actor, CancellationToken ct = default)
     {
+        if (!await IsPublisherAsync(actor, false, ct)) return [];
         var owned = actor.IsFounder && actor.StartupId is int sid ? await posts.ListByStartupAsync(sid, false, ct)
             : actor.IsInvestor ? await posts.ListByInvestorAsync(actor.InvestorId!.Value, false, ct) : [];
         var result = new List<OwnPostDto>();
-        foreach (var p in owned)
-            result.Add(new OwnPostDto(p.Id, p.Category, p.LiveTitle, p.PendingTitle, p.PendingState, p.PendingReasonCode, p.IsHidden, await promotions.GetOpenForPostAsync(p.Id, ct) is not null, p.PendingBody ?? p.LiveBody,
+        var open = actor.IsFounder && actor.StartupId is int ownerId
+            ? (await promotions.ListForStartupAsync(ownerId, ct)).Where(c => c.Status == PromotionStatus.Paused || c.IsRunningAt(clock.UtcNow))
+                .Select(c => c.PostId).ToHashSet() : [];
+        foreach (var p in owned.Where(p => !p.IsHidden))
+            result.Add(new OwnPostDto(p.Id, p.Category, p.LiveTitle, p.PendingTitle, p.PendingState, p.PendingReasonCode, p.IsHidden, open.Contains(p.Id), p.PendingBody ?? p.LiveBody,
                 p.VideoMediaId is int video ? UrlRewrite.Media(video) : null, p.PosterMediaId is int poster ? UrlRewrite.Media(poster) : null, p.PublishedAtUtc));
         return result;
     }
@@ -239,7 +305,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         if (existing is null)
         {
             await posts.AddReactionAsync(new PostReaction { PostId = postId, ActorAccountId = actor.AccountId.Value }, ct);
-            if (await promotions.GetOpenForPostAsync(postId, ct) is { } promo && promo.IsRunningAt(clock.UtcNow)) promo.Engagements++;
+            if (await promotions.GetRunningForPostAsync(postId, ct) is { } promo) promo.Engagements++;
         }
         else posts.RemoveReaction(existing);
         try { await uow.SaveChangesAsync(ct); }
@@ -264,7 +330,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         // Deliberately NO call to the content-safety model here (FR-107, acceptance test 25).
         var comment = new PostComment { PostId = postId, ParentCommentId = parentCommentId, Depth = depth, AuthorAccountId = actor.AccountId!.Value, AuthorName = await names.CurrentNameAsync(actor, ct), Body = body.Trim() };
         await posts.AddCommentAsync(comment, ct);
-        if (await promotions.GetOpenForPostAsync(postId, ct) is { } promo && promo.IsRunningAt(clock.UtcNow)) promo.Engagements++;
+        if (await promotions.GetRunningForPostAsync(postId, ct) is { } promo) promo.Engagements++;
         await uow.SaveChangesAsync(ct);
         return Result.Success(comment.Id);
     }
@@ -285,7 +351,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         var p = await posts.GetLiveAsync(postId, ct);
         if (p is null) return Guard.NotFound("Post");
         p.ShareCount++;
-        if (await promotions.GetOpenForPostAsync(postId, ct) is { } promo && promo.IsRunningAt(clock.UtcNow)) promo.Clicks++;
+        if (await promotions.GetRunningForPostAsync(postId, ct) is { } promo) promo.Clicks++;
         await uow.SaveChangesAsync(ct);
         return Result.Success<string>($"/posts/{p.Id}");
     }
@@ -310,22 +376,31 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
     private async Task<Result> AttachAsync(Actor actor, int postId, MediaKind kind, UploadedFile file, UploadedFile? poster, CancellationToken ct)
     {
         if (!await CanInteractAsync(actor, ct)) return Result.Failure(ErrorCodes.NotVerified, "Publishing media requires a verified profile.");
-        var post = await posts.GetByIdAsync(postId, ct);
-        if (post is null || !Owns(actor, post)) return Result.Failure(Guard.Forbidden());
+        var post = await posts.SnapshotAsync(postId, ct);
+        if (post is null || post.IsHidden || !Owns(actor, post)) return Result.Failure(Guard.Forbidden());
         var image = kind == MediaKind.PostImage;
         if ((image && (post.LiveTitle is not null || post.Category == PostCategory.Reel)) ||
             (post.Category == PostCategory.Reel && post.LiveTitle is not null))
             return Result.Failure(ErrorCodes.Validation, "Create a new draft to share this media.");
 
-        var accepted = await intake.AcceptAsync(kind, file, post.StartupId, actor.AccountId, null, ct);
+        var accepted = await intake.PreparePostMediaAsync(kind, file, post.StartupId, actor.AccountId, null, ct);
         if (accepted.IsFailure) return accepted;
-        var cover = poster is null ? null : await intake.AcceptAsync(MediaKind.VideoPoster, poster, post.StartupId, actor.AccountId, null, ct);
+        var cover = poster is null ? null : await intake.PreparePostMediaAsync(MediaKind.VideoPoster, poster, post.StartupId, actor.AccountId, null, ct);
         if (cover is { IsFailure: true }) return cover;
 
         var oldVideo = post.VideoMediaId;
         var oldPoster = post.PosterMediaId;
         await using (var tx = await uow.BeginTransactionAsync(ct))
         {
+            if (!await CanInteractAsync(actor, ct)) return Result.Failure(Guard.Forbidden());
+            var current = await posts.ForUpdateAsync(postId, ct);
+            if (current is null || !Unchanged(current, post))
+                return Result.Failure(ErrorCodes.Conflict, "This post changed during upload. Refresh and try again.");
+            if (current.IsLive && (accepted.Value!.ScanStatus != ScanStatus.Clean || cover?.Value is { ScanStatus: not ScanStatus.Clean }))
+                return Result.Failure(ErrorCodes.InvalidMedia, "The replacement must pass scanning. The original is unchanged.");
+            post = current;
+            await media.AddAsync(accepted.Value!, ct);
+            if (cover?.Value is { } posterAsset) await media.AddAsync(posterAsset, ct);
             await uow.SaveChangesAsync(ct);
             post.VideoMediaId = image ? null : accepted.Value!.Id;
             post.VideoSeconds = image ? null : file.DurationSeconds;

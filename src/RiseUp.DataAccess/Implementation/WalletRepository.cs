@@ -19,6 +19,15 @@ public sealed class WalletRepository(RiseUpDbContext db) : Repository<StartupWal
 {
     public Task<bool> HasCreditAsync(int startupId, CancellationToken ct) =>
         Set.AnyAsync(w => w.StartupId == startupId && (w.WelcomeBalance > 0 || w.PurchasedBalance > 0), ct);
+    // A startup can submit purchases on different posts against the same balance.
+    public Task<StartupWallet?> GetForDebitAsync(int startupId, CancellationToken ct)
+    {
+        var query = Db.Database.IsSqlServer()
+            ? Set.FromSql($"SELECT * FROM [Wallets] WITH (UPDLOCK) WHERE [StartupId] = {startupId}")
+            : Set.Where(w => w.StartupId == startupId);
+        return query.SingleOrDefaultAsync(ct);
+    }
+
     public Task<StartupWallet?> GetByStartupAsync(int startupId, CancellationToken ct = default) => Set.FirstOrDefaultAsync(w => w.StartupId == startupId, ct);
     public Task<TokenLedgerEntry?> GetLedgerByKeyAsync(string key, CancellationToken ct) => Db.TokenLedger.AsNoTracking().SingleOrDefaultAsync(l => l.IdempotencyKey == key, ct);
     public Task<bool> LedgerKeyExistsAsync(string idempotencyKey, CancellationToken ct = default) => Db.TokenLedger.AnyAsync(l => l.IdempotencyKey == idempotencyKey, ct);

@@ -84,7 +84,7 @@
                 @if (!liveEdit)
                 {
                     <label class="media-picker"><strong>@(reels ? "Reel video" : "Add media (optional)")</strong>
-                        <small>@(reels ? "9:16 player · MP4, MOV or WebM · up to 90 s and 100 MB" : "JPG, PNG or WebP up to 10 MB · video up to 90 s and 100 MB")</small>
+                        <small>@(reels ? "9:16 player · MP4, MOV or WebM · up to 90 s and 100 MB" : "JPG, PNG or WebP up to 5 MB · video up to 90 s and 100 MB")</small>
                         <input name="attachment" type="file" accept="@(reels ? ".mp4,.mov,.webm" : ".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm")" required="@(reels && editing?.VideoUrl is null)" /></label>
                     <input type="hidden" name="clientDuration" />
                 }
@@ -111,18 +111,30 @@
                     <span class="badge @(live ? "b-ver" : "b-gray")">@(p.IsHidden ? "Hidden" : live ? Model.StartupPublished ? "Published" : "Approved — startup private" : "Draft")</span>
                     @if (p.PendingState is ModerationState.Rejected or ModerationState.AiUnavailable) { <span class="small">@(p.PendingState == ModerationState.Rejected ? "Needs revision" : "Awaiting safety check") @(p.PendingState == ModerationState.Rejected ? SafetyFeedback.For(p.ReasonCode) : "")</span> }
                     @if (live) { <a href="/posts/@p.Id">View</a> } <a href="/my-posts?edit=@p.Id">Edit</a>
-                    @if (live && Model.StartupPublished && !p.HasOpenPromotion && Model.Packages.Count > 0)
+                    @if (verified && live && Model.StartupPublished && !p.HasOpenPromotion && Model.Packages.Count > 0)
                     {
                         <details class="promote-picker"><summary>Promote</summary><form method="post" action="/my-posts/@p.Id/promote" asp-antiforgery="true">
                             <input type="hidden" name="tab" value="@Model.Tab" />
-                            <label class="field"><span>Promotion package</span><select class="input" name="days">
-                                @foreach (var package in Model.Packages) { <option value="@package.Days" disabled="@(package.Cost > balance)">@package.Days @(package.Days == 1 ? "day" : "days") · @package.Cost credits</option> }
+                            <input type="hidden" name="requestId" value="@Guid.NewGuid()" />
+                            <label class="field"><span>Promotion package</span><select class="input" name="package">
+                                @foreach (var package in Model.Packages) { <option value="@($"{package.Days}:{package.Cost}")" disabled="@(package.Cost > balance)">@package.Days @(package.Days == 1 ? "day" : "days") · @package.Cost credits</option> }
                             </select></label>
-                            @if (Model.Packages.All(x => x.Cost > balance)) { <a href="/wallet">Buy purchased credits</a> } }
+                            @if (Model.Packages.All(x => x.Cost > balance)) { <a href="/wallet">Buy purchased credits</a> }
                             else { <button class="btn btn-primary btn-sm">Confirm promotion</button> }
                         </form></details>
                     }
                     @if (p.HasOpenPromotion) { <a href="#campaigns">See campaign</a> }
+                    @if (verified)
+                    {
+                        <details><summary>Remove</summary>
+                            <form method="post" action="/my-posts/@p.Id/remove" asp-antiforgery="true">
+                                <input type="hidden" name="tab" value="@Model.Tab" />
+                                @if (p.HasOpenPromotion) { <p>This ends the promotion without a refund.</p> }
+                                <label><input type="checkbox" required name="confirmed" value="true" /> Remove this @noun</label>
+                                <button class="btn btn-outline btn-sm">Confirm removal</button>
+                            </form>
+                        </details>
+                    }
                 </div>
                 @if (!reels && live)
                 {
