@@ -51,8 +51,9 @@ public sealed class PostRepository(RiseUpDbContext db, RiseUp.Framework.Time.ICl
     public async Task<IReadOnlyList<StartupPost>> ListLiveAsync(PostCategory? category, int take, bool prioritizePromotions, CancellationToken ct = default)
     {
         var live = Live.AsNoTracking().Where(p => category == null || p.Category == category);
+        var running = Db.RunningPromotions(clock.UtcNow);
         var ordered = prioritizePromotions
-            ? live.OrderByDescending(p => Db.Promotions.Any(c => c.PostId == p.Id && c.Status == PromotionStatus.Active && c.LastTickUtc.AddSeconds(c.RemainingSeconds) > clock.UtcNow)).ThenByDescending(p => p.PublishedAtUtc)
+            ? live.OrderByDescending(p => running.Any(c => c.PostId == p.Id)).ThenByDescending(p => p.PublishedAtUtc)
             : live.OrderByDescending(p => p.PublishedAtUtc);
         return await ordered.ThenBy(p => p.Id).Take(take).ToListAsync(ct);
     }

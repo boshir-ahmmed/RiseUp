@@ -499,7 +499,14 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     }
 
     [Authorize(Policy = Policies.Founder), HttpPost("/my-posts/{id:int}/promote")]
-    public async Task<IActionResult> Promote(int id, int days, string? tab, CancellationToken ct) { Flash(await promotions.PurchaseAsync(Actor, id, days, ct)); return RedirectToAction(nameof(MyPosts), new { tab }); }
+    public async Task<IActionResult> Promote(int id, [FromForm] string? package, [FromForm] Guid requestId, string? tab, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || requestId == Guid.Empty || package?.Split(':') is not [var duration, var price] ||
+            !int.TryParse(duration, out var days) || !int.TryParse(price, out var cost) || cost <= 0)
+            return BadRequest();
+        Flash(await promotions.PurchaseAsync(Actor, id, days, cost, requestId, ct));
+        return RedirectToAction(nameof(MyPosts), new { tab });
+    }
 
     // ------------------------------------------------------------ wallet & payments (owner)
     [Authorize(Policy = Policies.Founder), HttpGet("/" + UrlRewrite.Wallet)]

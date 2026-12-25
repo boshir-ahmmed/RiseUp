@@ -173,6 +173,9 @@ public sealed partial class VerificationFacade(IVerificationRepository applicati
         {
             var startup = await startups.GetByIdAsync(app.StartupId!.Value, ct);
             var owner = await accounts.GetByIdAsync(startup!.OwnerAccountId, ct);
+            // A renewal can be approved before the expiry worker records the preceding lapse.
+            if (startup.VerifiedUntilUtc is DateTime previousEnd && previousEnd <= clock.UtcNow)
+                await promotions.PauseForStartupAsync(startup.Id, "verification lapsed", ct);
             startup.VerificationStatus = VerificationStatus.Verified;
             startup.VerifiedUntilUtc = validUntil;
             // FR-121/122: exactly 20 Welcome credits on FIRST verification only; idempotency key prevents duplicates.

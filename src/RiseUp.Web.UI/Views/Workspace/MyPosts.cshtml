@@ -111,14 +111,15 @@
                     <span class="badge @(live ? "b-ver" : "b-gray")">@(p.IsHidden ? "Hidden" : live ? Model.StartupPublished ? "Published" : "Approved — startup private" : "Draft")</span>
                     @if (p.PendingState is ModerationState.Rejected or ModerationState.AiUnavailable) { <span class="small">@(p.PendingState == ModerationState.Rejected ? "Needs revision" : "Awaiting safety check") @(p.PendingState == ModerationState.Rejected ? SafetyFeedback.For(p.ReasonCode) : "")</span> }
                     @if (live) { <a href="/posts/@p.Id">View</a> } <a href="/my-posts?edit=@p.Id">Edit</a>
-                    @if (live && Model.StartupPublished && !p.HasOpenPromotion && Model.Packages.Count > 0)
+                    @if (verified && live && Model.StartupPublished && !p.HasOpenPromotion && Model.Packages.Count > 0)
                     {
                         <details class="promote-picker"><summary>Promote</summary><form method="post" action="/my-posts/@p.Id/promote" asp-antiforgery="true">
                             <input type="hidden" name="tab" value="@Model.Tab" />
-                            <label class="field"><span>Promotion package</span><select class="input" name="days">
-                                @foreach (var package in Model.Packages) { <option value="@package.Days" disabled="@(package.Cost > balance)">@package.Days @(package.Days == 1 ? "day" : "days") · @package.Cost credits</option> }
+                            <input type="hidden" name="requestId" value="@Guid.NewGuid()" />
+                            <label class="field"><span>Promotion package</span><select class="input" name="package">
+                                @foreach (var package in Model.Packages) { <option value="@($"{package.Days}:{package.Cost}")" disabled="@(package.Cost > balance)">@package.Days @(package.Days == 1 ? "day" : "days") · @package.Cost credits</option> }
                             </select></label>
-                            @if (Model.Packages.All(x => x.Cost > balance)) { <a href="/wallet">Buy purchased credits</a> } }
+                            @if (Model.Packages.All(x => x.Cost > balance)) { <a href="/wallet">Buy purchased credits</a> }
                             else { <button class="btn btn-primary btn-sm">Confirm promotion</button> }
                         </form></details>
                     }

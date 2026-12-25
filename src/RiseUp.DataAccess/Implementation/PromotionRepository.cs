@@ -15,15 +15,29 @@ using RiseUp.Entities.Wallets;
 
 namespace RiseUp.DataAccess.Repositories;
 
+internal static class PromotionQueries
+{
+    // The background clock may be delayed. Apply the same cutoff to ranking, labels and counts.
+    internal static IQueryable<Promotion> RunningPromotions(this RiseUpDbContext db, DateTime now) =>
+        db.Promotions.Where(p => p.Status == PromotionStatus.Active && p.LastTickUtc.AddSeconds(p.RemainingSeconds) > now &&
+            db.Startups.Any(s => s.Id == p.StartupId && !s.IsSuspended && !s.IsDeleted &&
+                s.PublicationStatus == PublicationStatus.Published && s.VerificationStatus == VerificationStatus.Verified &&
+                s.VerifiedUntilUtc > now) &&
+            db.Posts.Any(post => post.Id == p.PostId && post.StartupId == p.StartupId && !post.IsHidden && post.LiveTitle != null));
+}
+
 public sealed class PromotionRepository(RiseUpDbContext db, RiseUp.Framework.Time.IClock clock) : Repository<Promotion>(db), IPromotionRepository
 {
     public Task<Dictionary<int, int>> ActiveIdsByPostAsync(IReadOnlyCollection<int> postIds, CancellationToken ct) =>
-        Set.Where(p => p.Status == PromotionStatus.Active && p.LastTickUtc.AddSeconds(p.RemainingSeconds) > clock.UtcNow && postIds.Contains(p.PostId)).ToDictionaryAsync(p => p.PostId, p => p.Id, ct);
+        Db.RunningPromotions(clock.UtcNow).Where(p => postIds.Contains(p.PostId)).ToDictionaryAsync(p => p.PostId, p => p.Id, ct);
 
     public Task RecordImpressionsAsync(IReadOnlyCollection<int> promotionIds, bool fallback, CancellationToken ct) =>
-        Set.Where(p => promotionIds.Contains(p.Id) && p.Status == PromotionStatus.Active && p.LastTickUtc.AddSeconds(p.RemainingSeconds) > clock.UtcNow).ExecuteUpdateAsync(update => update
+        Db.RunningPromotions(clock.UtcNow).Where(p => promotionIds.Contains(p.Id)).ExecuteUpdateAsync(update => update
             .SetProperty(p => p.Impressions, p => p.Impressions + 1)
             .SetProperty(p => p.FallbackImpressions, p => p.FallbackImpressions + (fallback ? 1 : 0)), ct);
+
+    public Task<Promotion?> GetRunningForPostAsync(int postId, CancellationToken ct) =>
+        Db.RunningPromotions(clock.UtcNow).FirstOrDefaultAsync(p => p.PostId == postId, ct);
 
     public Task<Promotion?> GetOpenForPostAsync(int postId, CancellationToken ct = default) =>
         Set.FirstOrDefaultAsync(p => p.PostId == postId && p.Status != PromotionStatus.Completed, ct);

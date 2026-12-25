@@ -257,7 +257,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
     {
         var p = await posts.GetLiveAsync(postId, ct);
         if (p is null) return Guard.NotFound("Post");
-        var promo = await promotions.GetOpenForPostAsync(p.Id, ct);
+        var promo = await promotions.GetRunningForPostAsync(p.Id, ct);
         var item = (await MapAsync(actor, [p], promo?.IsRunningAt(clock.UtcNow) == true ? [p.Id] : [], ct)).SingleOrDefault();
         if (item is null) return Guard.NotFound("Post");
         p.ViewCount++;
@@ -287,8 +287,11 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         var owned = actor.IsFounder && actor.StartupId is int sid ? await posts.ListByStartupAsync(sid, false, ct)
             : actor.IsInvestor ? await posts.ListByInvestorAsync(actor.InvestorId!.Value, false, ct) : [];
         var result = new List<OwnPostDto>();
+        var open = actor.IsFounder && actor.StartupId is int ownerId
+            ? (await promotions.ListForStartupAsync(ownerId, ct)).Where(c => c.Status == PromotionStatus.Paused || c.IsRunningAt(clock.UtcNow))
+                .Select(c => c.PostId).ToHashSet() : [];
         foreach (var p in owned.Where(p => !p.IsHidden))
-            result.Add(new OwnPostDto(p.Id, p.Category, p.LiveTitle, p.PendingTitle, p.PendingState, p.PendingReasonCode, p.IsHidden, await promotions.GetOpenForPostAsync(p.Id, ct) is not null, p.PendingBody ?? p.LiveBody,
+            result.Add(new OwnPostDto(p.Id, p.Category, p.LiveTitle, p.PendingTitle, p.PendingState, p.PendingReasonCode, p.IsHidden, open.Contains(p.Id), p.PendingBody ?? p.LiveBody,
                 p.VideoMediaId is int video ? UrlRewrite.Media(video) : null, p.PosterMediaId is int poster ? UrlRewrite.Media(poster) : null, p.PublishedAtUtc));
         return result;
     }
@@ -302,7 +305,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         if (existing is null)
         {
             await posts.AddReactionAsync(new PostReaction { PostId = postId, ActorAccountId = actor.AccountId.Value }, ct);
-            if (await promotions.GetOpenForPostAsync(postId, ct) is { } promo && promo.IsRunningAt(clock.UtcNow)) promo.Engagements++;
+            if (await promotions.GetRunningForPostAsync(postId, ct) is { } promo) promo.Engagements++;
         }
         else posts.RemoveReaction(existing);
         try { await uow.SaveChangesAsync(ct); }
@@ -327,7 +330,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         // Deliberately NO call to the content-safety model here (FR-107, acceptance test 25).
         var comment = new PostComment { PostId = postId, ParentCommentId = parentCommentId, Depth = depth, AuthorAccountId = actor.AccountId!.Value, AuthorName = await names.CurrentNameAsync(actor, ct), Body = body.Trim() };
         await posts.AddCommentAsync(comment, ct);
-        if (await promotions.GetOpenForPostAsync(postId, ct) is { } promo && promo.IsRunningAt(clock.UtcNow)) promo.Engagements++;
+        if (await promotions.GetRunningForPostAsync(postId, ct) is { } promo) promo.Engagements++;
         await uow.SaveChangesAsync(ct);
         return Result.Success(comment.Id);
     }
@@ -348,7 +351,7 @@ public sealed class PostFacade(IPostRepository posts, IStartupRepository startup
         var p = await posts.GetLiveAsync(postId, ct);
         if (p is null) return Guard.NotFound("Post");
         p.ShareCount++;
-        if (await promotions.GetOpenForPostAsync(postId, ct) is { } promo && promo.IsRunningAt(clock.UtcNow)) promo.Clicks++;
+        if (await promotions.GetRunningForPostAsync(postId, ct) is { } promo) promo.Clicks++;
         await uow.SaveChangesAsync(ct);
         return Result.Success<string>($"/posts/{p.Id}");
     }

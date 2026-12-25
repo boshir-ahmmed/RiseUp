@@ -2,6 +2,8 @@ using RiseUp.Entities.Abstractions;
 using RiseUp.Entities.Common;
 using RiseUp.Entities.Promotions;
 using RiseUp.Entities.Wallets;
+using RiseUp.Entities.Startups;
+using RiseUp.Framework.Constants;
 using RiseUp.Facade.Common;
 using RiseUp.Framework.Results;
 using RiseUp.Framework.Time;
@@ -12,26 +14,55 @@ public sealed class PromotionFacade(IPromotionRepository promotions, IPostReposi
     IWalletRepository wallets, IPaymentRepository payments, IUnitOfWork uow, IClock clock) : IPromotionFacade
 {
     public async Task<IReadOnlyList<(int Days, int Cost)>> ListPackagesAsync(CancellationToken ct = default) =>
-        (await payments.ListPromotionPackagesAsync(ct)).Select(p => (p.Days, p.CostPurchasedTokens)).ToList();
+        (await payments.ListPromotionPackagesAsync(ct)).Where(p => BusinessRules.PromotionDays.Contains(p.Days) && p.CostPurchasedTokens > 0).Select(p => (p.Days, p.CostPurchasedTokens)).ToList();
 
-    public async Task<Result<int>> PurchaseAsync(Actor actor, int postId, int days, CancellationToken ct = default)
+    public Task<Result<int>> PurchaseAsync(Actor actor, int postId, int days, CancellationToken ct = default) =>
+        PurchaseCoreAsync(actor, postId, days, null, Guid.NewGuid(), ct);
+
+    public Task<Result<int>> PurchaseAsync(Actor actor, int postId, int days, int quotedCost, Guid requestId, CancellationToken ct) =>
+        PurchaseCoreAsync(actor, postId, days, quotedCost, requestId, ct);
+
+    private async Task<Result<int>> PurchaseCoreAsync(Actor actor, int postId, int days, int? quotedCost, Guid requestId, CancellationToken ct)
+    {
+        try { return await BuyAsync(actor, postId, days, quotedCost, requestId, ct); }
+        catch (PersistenceConflictException)
+        {
+            return new Error(ErrorCodes.Conflict, "The campaign or wallet changed. Refresh your promotions before retrying.");
+        }
+    }
+
+    private async Task<Result<int>> BuyAsync(Actor actor, int postId, int days, int? quotedCost, Guid requestId, CancellationToken ct)
     {
         if (!actor.IsFounder || actor.StartupId is null) return Guard.Forbidden("Only the Main Startup Owner can buy promotions.");
         await using var tx = await uow.BeginTransactionAsync(ct);
-        var startup = await startups.GetByIdAsync(actor.StartupId.Value, ct);
-        if (startup is null || !startup.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.NotVerified, "Only verified startups can promote posts.");
+        var startup = (await startups.GetManyAsync([actor.StartupId.Value], ct)).SingleOrDefault();
+        if (startup is null || startup.OwnerAccountId != actor.AccountId) return Guard.Forbidden();
+        if (!startup.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.NotVerified, "Only verified startups can promote posts.");
         if (startup.PublicationStatus != PublicationStatus.Published) return new Error(ErrorCodes.Validation, "Publish your startup page before promoting a post. No credits were charged.");
-        var post = await posts.GetByIdAsync(postId, ct);
+        var post = await posts.ForUpdateAsync(postId, ct);
         if (post is null || post.StartupId != startup.Id || !post.IsLive) return Guard.NotFound("Approved post");
         var package = (await payments.ListPromotionPackagesAsync(ct)).FirstOrDefault(p => p.Days == days);
-        if (package is null) return new Error(ErrorCodes.Validation, "Choose a 1, 3 or 7-day package.");
-        if (await promotions.GetOpenForPostAsync(postId, ct) is not null) return new Error(ErrorCodes.AlreadyPromoted, "This post already has a promotion.");
+        if (package is null || !BusinessRules.PromotionDays.Contains(days) || package.CostPurchasedTokens <= 0 || requestId == Guid.Empty) return new Error(ErrorCodes.Validation, "Choose a 1, 3 or 7-day package.");
+        if (quotedCost is int quote && quote != package.CostPurchasedTokens)
+            return new Error(ErrorCodes.Conflict, "The price changed. Refresh the packages and confirm the new cost.");
+        var wallet = await wallets.GetForDebitAsync(startup.Id, ct);
+        var key = $"promo:{postId}:{requestId:N}";
+        if (await wallets.LedgerKeyExistsAsync(key, ct))
+            return new Error(ErrorCodes.Conflict, "This purchase was already processed. Check your campaigns.");
+        if (await promotions.GetOpenForPostAsync(postId, ct) is { } previous)
+        {
+            if (previous.Status == PromotionStatus.Paused || previous.IsRunningAt(clock.UtcNow))
+                return new Error(ErrorCodes.AlreadyPromoted, "This post already has a promotion.");
+            // Release the filtered unique index before inserting a renewal in this transaction.
+            Advance(previous, startup, clock.UtcNow);
+            await uow.SaveChangesAsync(ct);
+        }
 
-        var wallet = await wallets.GetByStartupAsync(startup.Id, ct);
         // FR-126: promotions are payable from Purchased credits only — Welcome credits are never touched.
         if (wallet is null || wallet.PurchasedBalance < package.CostPurchasedTokens)
             return new Error(ErrorCodes.InsufficientPurchasedTokens, $"Promotions need {package.CostPurchasedTokens} purchased credits. Welcome credits can't be used for promotions.");
         var now = clock.UtcNow;
+        if (!startup.IsActiveVerifiedAt(now)) return new Error(ErrorCodes.NotVerified, "Verification expired before purchase.");
         wallet.PurchasedBalance -= package.CostPurchasedTokens;
         var promotion = new Promotion
         {
@@ -42,7 +73,7 @@ public sealed class PromotionFacade(IPromotionRepository promotions, IPostReposi
         await wallets.AddLedgerAsync(new TokenLedgerEntry
         {
             StartupId = startup.Id, Description = $"Promotion · {days} day{(days > 1 ? "s" : "")}", Bucket = TokenBucket.Purchased,
-            Amount = -package.CostPurchasedTokens, Reference = $"post:{post.Id}", IdempotencyKey = $"promo:{post.Id}:{now.Ticks}", ActorAccountId = actor.AccountId,
+            Amount = -package.CostPurchasedTokens, Reference = $"post:{post.Id}", IdempotencyKey = key, ActorAccountId = actor.AccountId,
         }, ct);
         await uow.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -52,53 +83,64 @@ public sealed class PromotionFacade(IPromotionRepository promotions, IPostReposi
     public async Task<IReadOnlyList<PromotionDto>> ListForStartupAsync(Actor actor, CancellationToken ct = default)
     {
         if (!actor.IsFounder || actor.StartupId is null) return [];
+        var startup = (await startups.GetManyAsync([actor.StartupId.Value], ct)).SingleOrDefault();
+        if (startup is null || startup.IsDeleted || startup.OwnerAccountId != actor.AccountId) return [];
         var list = await promotions.ListForStartupAsync(actor.StartupId.Value, ct);
         var result = new List<PromotionDto>();
         foreach (var p in list)
         {
             var post = await posts.GetByIdAsync(p.PostId, ct);
-            result.Add(new PromotionDto(p.Id, p.PostId, post?.LiveTitle ?? "(removed)", p.Days, p.CostTokens, p.Status,
-                TimeSpan.FromSeconds(p.RemainingSeconds), p.PauseReason, p.Impressions, p.Clicks, p.Engagements, p.FallbackImpressions));
+            var state = Effective(p, startup, clock.UtcNow);
+            result.Add(new PromotionDto(p.Id, p.PostId, post is { IsLive: true } ? post.LiveTitle! : "(removed)", p.Days, p.CostTokens, state.Status,
+                TimeSpan.FromSeconds(state.Seconds), state.Reason, p.Impressions, p.Clicks, p.Engagements, p.FallbackImpressions));
         }
         return result;
+    }
+
+    private static (PromotionStatus Status, long Seconds, string? Reason) Effective(Promotion p, Startup? startup, DateTime now)
+    {
+        if (p.Status != PromotionStatus.Active) return (p.Status, p.RemainingSeconds, p.PauseReason);
+        var cutoff = startup?.VerifiedUntilUtc is DateTime expiry && expiry < now ? expiry : now;
+        var elapsed = Math.Max(0, (cutoff - p.LastTickUtc).Ticks / TimeSpan.TicksPerSecond);
+        var left = Math.Max(0, p.RemainingSeconds - elapsed);
+        if (left == 0) return (PromotionStatus.Completed, 0, null);
+        if (startup is null || !startup.IsActiveVerifiedAt(now) || startup.PublicationStatus != PublicationStatus.Published)
+            return (PromotionStatus.Paused, left, startup?.IsSuspended == true ? "account suspended" :
+                startup?.PublicationStatus != PublicationStatus.Published ? "startup page is private" : "verification lapsed");
+        return (PromotionStatus.Active, left, null);
+    }
+
+    private static void Advance(Promotion p, Startup? startup, DateTime now)
+    {
+        var state = Effective(p, startup, now);
+        // Carry fractions of a second into the next tick.
+        p.LastTickUtc = state.Status == PromotionStatus.Active ? p.LastTickUtc.AddSeconds(p.RemainingSeconds - state.Seconds) : now;
+        (p.Status, p.RemainingSeconds, p.PauseReason) = state;
     }
 
     public async Task<int> RunClockAsync(CancellationToken ct = default)
     {
         var now = clock.UtcNow;
-        var changed = 0;
-        foreach (var p in await promotions.ListByStatusAsync(PromotionStatus.Active, ct))
-        {
-            if (!p.IsRunningAt(now))
-            {
-                p.Status = PromotionStatus.Completed;
-                p.RemainingSeconds = 0;
-                p.LastTickUtc = now;
-                changed++;
-                continue;
-            }
-            var startup = await startups.GetByIdAsync(p.StartupId, ct);
-            if (startup is null || !startup.IsActiveVerifiedAt(clock.UtcNow) || startup.PublicationStatus != PublicationStatus.Published)
-            {
-                // FR-143/148/151: lapse or suspension pauses and preserves remaining paid time.
-                p.Status = PromotionStatus.Paused; p.PauseReason = startup?.IsSuspended == true ? "account suspended" : startup?.PublicationStatus != PublicationStatus.Published ? "startup page is private" : "verification lapsed";
-                p.LastTickUtc = now; changed++; continue;
-            }
-            var elapsed = (long)Math.Max(0, (now - p.LastTickUtc).TotalSeconds);
-            p.RemainingSeconds = Math.Max(0, p.RemainingSeconds - elapsed);
-            p.LastTickUtc = now;
-            if (p.RemainingSeconds == 0) p.Status = PromotionStatus.Completed;
-            changed++;
-        }
+        var active = await promotions.ListByStatusAsync(PromotionStatus.Active, ct);
+        var owners = (await startups.GetManyAsync(active.Select(p => p.StartupId).Distinct().ToList(), ct)).ToDictionary(s => s.Id);
+        foreach (var p in active) Advance(p, owners.GetValueOrDefault(p.StartupId), now);
         await uow.SaveChangesAsync(ct);
-        return changed;
+        return active.Count;
     }
 
     public async Task PauseForStartupAsync(int startupId, string reason, CancellationToken ct = default)
     {
-        await RunClockAsync(ct); // bank elapsed time first, so pausing never loses or gains paid time
+        var startup = await startups.GetByIdAsync(startupId, ct);
+        var now = clock.UtcNow;
         foreach (var p in await promotions.ListForStartupAsync(startupId, ct))
-            if (p.Status == PromotionStatus.Active) { p.Status = PromotionStatus.Paused; p.PauseReason = reason; p.LastTickUtc = clock.UtcNow; }
+        {
+            if (p.Status != PromotionStatus.Active) continue;
+            Advance(p, startup, now);
+            if (p.Status == PromotionStatus.Completed) continue;
+            p.Status = PromotionStatus.Paused;
+            p.PauseReason = reason;
+            p.LastTickUtc = now;
+        }
     }
 
     public async Task ResumeForStartupAsync(int startupId, CancellationToken ct = default)
