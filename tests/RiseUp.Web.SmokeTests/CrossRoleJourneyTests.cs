@@ -245,6 +245,36 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ExpandedDemoKeepsExistingWorkAndPublishesOnlySampleApprovals()
+    {
+        using var guest = Browser();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        var nodi = await db.Startups.SingleAsync(s => s.Name == "Nodi Freight");
+        nodi.LegalStructure = RiseUp.Entities.Common.LegalStructure.Partnership;
+        var pair = await db.Connections.SingleAsync();
+        db.InvestmentRevisions.Add(new() { ConnectionId = pair.Id, ProposedByAccountId = nodi.OwnerAccountId,
+            AmountPaisa = 123456700, AsOf = new DateOnly(2025, 1, 1) });
+        await db.SaveChangesAsync();
+        scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<SeedOptions>>().Value.IncludeNetwork = true;
+        await scope.ServiceProvider.GetRequiredService<DemoDataSeeder>().SeedAsync();
+
+        var edited = WebUtility.HtmlDecode(await guest.GetStringAsync($"/startups/{nodi.Id}"));
+        Assert.Contains("Partnership", edited);
+        Assert.Contains("Self-declared", edited);
+        Assert.DoesNotContain("৳12,34,567", edited);
+        Assert.Single(await db.InvestmentRevisions.Where(r => r.ConnectionId == pair.Id).ToListAsync());
+        var aruna = await db.Startups.SingleAsync(s => s.Name == "Aruna Dispatch");
+        var profile = WebUtility.HtmlDecode(await guest.GetStringAsync($"/startups/{aruna.Id}"));
+        Assert.Contains("RJSC registration verified", profile);
+        Assert.Contains("6 of 6 checks verified", profile);
+        Assert.Contains("confirmed investors", profile);
+        Assert.Contains("Document verified by counterparty", profile);
+        Assert.DoesNotContain("Demo review completed", profile);
+        Assert.DoesNotContain("Demo-Incorporation.pdf", profile);
+    }
+
+    [Fact]
     public async Task InvestmentRequiresSeparateMutualConsentForListingAndAmountOnBothProfiles()
     {
         using var founder = await Login(Founder);
