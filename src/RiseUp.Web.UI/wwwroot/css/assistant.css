@@ -10,7 +10,7 @@
 }
 #rise-guide:not([hidden]){
  position:fixed;z-index:59;top:var(--guide-top,98px);right:max(24px,calc((100vw - 1730px)/2 + var(--edge)));
- width:405px;max-height:calc(100dvh - var(--guide-top,98px) - 20px);
+ width:435px;max-height:calc(100dvh - var(--guide-top,98px) - 20px);
  background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:20px;
  box-shadow:0 16px 60px #082e242b,0 4px 14px #153b300c;display:flex;flex-direction:column;overflow:hidden
 }
@@ -25,7 +25,7 @@
 #rise-guide p{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 #rise-guide .guide-welcome p{color:var(--muted);margin-bottom:17px}
 #rise-guide [data-suggestion],#rise-guide .guide-links a{display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left;color:var(--teal-d);border-radius:11px;padding:12px 14px;background:var(--surface-soft);border:1px solid var(--border);width:100%;margin-top:8px;font-weight:610}
-#rise-guide .guide-links a{padding:9px 12px;background:var(--teal-l);font-size:14px}
+#rise-guide .guide-links a{padding:7px 11px;background:var(--teal-l);font-size:14px;width:auto;margin:0}
 #rise-guide .guide-links a::after{content:'→'}
 #rise-guide :is([data-suggestion],.guide-links a):hover{border-color:var(--teal-d)}
 #rise-guide .guide-question{width:fit-content;max-width:90%;padding:10px 14px;margin:20px 0 12px auto;background:#00543d;color:white;border-radius:15px 15px 3px 15px}
@@ -39,3 +39,9 @@
 #rise-guide [type=submit]{display:grid;place-items:center;border-radius:11px;width:40px;height:40px}
 #rise-guide button:disabled{cursor:wait;opacity:.55}
 #rise-guide small{font-size:12px;display:block;color:var(--muted);margin-top:8px;text-align:center}
+
+#rise-guide .guide-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#rise-guide .guide-progress{display:flex;align-items:baseline;gap:14px}
+#rise-guide [data-stop]{text-decoration:underline;color:var(--teal-d);font-weight:700;font-size:14px}
+#rise-guide .guide-follow{display:block;color:var(--teal-d);border:1px solid var(--border);padding:6px 12px;border-radius:16px;font-size:14px;margin-top:12px;text-align:left}
+#rise-guide .guide-follow:hover{background:var(--surface-soft);border-color:var(--teal-d)}

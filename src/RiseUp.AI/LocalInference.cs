@@ -35,7 +35,7 @@ public sealed class LocalInference : IDisposable
         messages.Add(new { role = "user", content = input.Replace("<|", "< |").Replace("|>", "| >") });
         var model = guard ? "qwen3guard" : "qwen3-instruct";
         var result = await PostAsync(guard ? 18782 : 18783, "chat/completions",
-            new { model, messages, temperature = 0, max_tokens = guard ? 64 : 128, stream = false }, ct);
+            new { model, messages, temperature = 0, max_tokens = guard ? 64 : 224, stream = false }, ct);
         var choices = result.GetProperty("choices");
         if (result.GetProperty("model").GetString() != model || choices.GetArrayLength() != 1 ||
             choices[0].GetProperty("finish_reason").GetString() != "stop")

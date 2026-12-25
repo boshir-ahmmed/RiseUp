@@ -17,7 +17,7 @@
     </header>
     <div class="guide-body">
         <div class="guide-welcome">
-            <h3>What can I help you find?</h3>
+            <h3>How can I help?</h3>
             <p>Ask in English, বাংলা or Banglish.</p>
             @foreach (var prompt in prompts)
             {
@@ -25,7 +25,10 @@
             }
         </div>
         <div role="log" aria-label="Conversation"></div>
-        <p role="status"></p>
+        <div class="guide-progress">
+            <p role="status"></p>
+            <button type="button" data-stop hidden>Stop</button>
+        </div>
     </div>
     <form>
         <div class="guide-input">

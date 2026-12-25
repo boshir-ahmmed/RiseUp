@@ -39,6 +39,18 @@ assert.ok(['127.0.0.1', 'localhost'].includes(base.hostname));
       await panel.locator('textarea').press('Enter');
       await panel.locator('.guide-links').last().locator('a[href="' + path + '"]').waitFor();
     }
+    await ask('Hello', '/pitches');
+    assert.match(await panel.innerText(), /Hi!/);
+    await ask('RiseUp somporke bolo', '/discover');
+    await panel.getByText(/RiseUp holo/).waitFor();
+    await ask('Team', '/team#member-form');
+    assert.match(await panel.innerText(), /5 jon/);
+    await panel.locator('[data-follow]').click();
+    await panel.getByText(/Selected groups only/).waitFor();
+    await panel.locator('a[href="/team#member-form"]').last().click();
+    await page.waitForURL('**/team#member-form');
+    assert.ok(await page.locator('#member-form').isVisible());
+    await panel.locator('[data-clear]').click();
     await ask('How can I verify my business?', '/profile-evidence');
     await panel.locator('a[href="/profile-evidence"]').click();
     await page.waitForURL('**/profile-evidence');
