@@ -40,7 +40,7 @@ public sealed partial class ProfileFacade(IProfileRepository profiles, IUserAcco
     {
         if (actor.IsInvestor && await investors.GetByIdAsync(actor.InvestorId!.Value, ct) is { } i)
             return (i.DisplayName, $"{(i.InvestorType == "Venture fund" ? "Partner" : i.InvestorType)} · {i.Affiliation}", i.ColorIndex, i.IsActiveVerifiedAt(clock.UtcNow), i.Affiliation, null, null,
-                new WorkspaceChecks(AffiliationVerified: i.AffiliationVerified, IntakeConfigured: i.CanAcceptPitches, Receiving: i.ReceivePitches, Identity: i.VerificationStatus));
+                new WorkspaceChecks(AffiliationVerified: i.HasCurrentAffiliation, IntakeConfigured: i.CanAcceptPitches, Receiving: i.ReceivePitches && i.CanAcceptPitches, Identity: i.VerificationStatus));
         if (actor.IsTeamMember && await team.GetByIdAsync(actor.TeamAccountId!.Value, ct) is { } t)
         {
             var s = await startups.GetByIdAsync(t.StartupId, ct);

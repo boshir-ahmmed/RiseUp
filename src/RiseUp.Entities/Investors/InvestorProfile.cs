@@ -14,9 +14,13 @@ public class InvestorProfile : BaseEntity, IConcurrencyAware
     public bool AnyIndustry { get; set; }
     public bool AnyStage { get; set; }
     public DateTime? NoFeePledgeAcceptedAtUtc { get; set; }
-    public bool CanAcceptPitches => AffiliationVerified && NoFeePledgeAcceptedAtUtc.HasValue && !string.IsNullOrWhiteSpace(InvestorType)
+    // Derived at read time so an expiry takes effect even before any scheduled job runs.
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public bool AffiliationUnavailable { get; set; }
+    public bool HasCurrentAffiliation => AffiliationVerified && !AffiliationUnavailable;
+    public bool CanAcceptPitches => HasCurrentAffiliation && NoFeePledgeAcceptedAtUtc.HasValue && !string.IsNullOrWhiteSpace(InvestorType)
         && (AnyIndustry || Industries.Any()) && (AnyStage || Stages.Any());
-    public string PublicAffiliation => AffiliationVerified ? Affiliation : string.Empty;
+    public string PublicAffiliation => HasCurrentAffiliation ? Affiliation : string.Empty;
     public string Bio { get; set; } = string.Empty;
     /// <summary>Comma-separated industries (normalised table is a later migration).</summary>
     public string PreferredIndustries { get; set; } = string.Empty;

@@ -32,5 +32,5 @@ public interface IProfileEvidenceFacade
     Task<Result> RetireRequirementAsync(Actor actor, int id, string reason, CancellationToken ct);
     Task<Result> AddRequirementAsync(Actor actor, int startupId, string label, CancellationToken ct);
     Task<Result<Stream>> OpenAsync(Actor actor, int id, CancellationToken ct);
-    Task<Result> ReviewAsync(Actor actor, int id, bool approve, bool required, DateOnly? expires, string note, CancellationToken ct, BusinessReviewInput? business = null);
+    Task<Result> ReviewAsync(Actor actor, int id, bool approve, bool required, DateOnly? expires, string note, CancellationToken ct, BusinessReviewInput? business = null, Guid? version = null);
 }

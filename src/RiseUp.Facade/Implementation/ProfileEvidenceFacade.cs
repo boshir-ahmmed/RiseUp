@@ -66,7 +66,7 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
         if (actor.IsFounder)
         {
             var startup = await startups.GetByIdAsync(actor.StartupId!.Value, ct);
-            if (startup is null || startup.OwnerAccountId != account) return Result.Failure(Guard.Forbidden());
+            if (startup is null || startup.IsSuspended || startup.IsDeleted || startup.OwnerAccountId != account) return Result.Failure(Guard.Forbidden());
             if (item.LegalStructure != startup.LegalStructure && id.HasValue)
                 return Result.Failure(ErrorCodes.Validation, "Use the checklist for your current legal structure. Historical evidence cannot be reassigned.");
             if (item.AccountId != account) item.Approved = false;
@@ -84,7 +84,13 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
         else
         {
             var investor = await investors.GetByIdAsync(actor.InvestorId!.Value, ct);
-            if (investor is null || investor.AccountId != account) return Result.Failure(Guard.Forbidden());
+            if (investor is null || investor.IsDeleted || investor.IsSuspended || investor.AccountId != account || item.InvestorId != investor.Id)
+                return Result.Failure(Guard.Forbidden());
+            if (id.HasValue && await evidence.HasNewerAffiliationAsync(investor.Id, item.Id, ct))
+                return Result.Failure(ErrorCodes.Conflict, "Use the latest affiliation to submit a correction.");
+            // Even same-label resubmissions must conflict with a concurrent review.
+            investor.Version = Guid.NewGuid();
+            item.Version = Guid.NewGuid();
             investor.Affiliation = label.Trim();
             investor.AffiliationVerified = false;
         }
@@ -137,7 +143,8 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
             if (startup is not { IsDeleted: false, IsSuspended: false } || startup.OwnerAccountId == actor.AccountId ||
                 startup.OwnerAccountId != item.AccountId || startup.LegalStructure != item.LegalStructure) return Guard.NotFound("Evidence");
         }
-        if (item.InvestorId is int iid && await investors.GetByIdAsync(iid, ct) is not { IsDeleted: false, IsSuspended: false }) return Guard.NotFound("Evidence");
+        if (item.InvestorId is int iid && (await investors.GetByIdAsync(iid, ct) is not { IsDeleted: false, IsSuspended: false } investor ||
+            investor.AccountId != item.AccountId || await evidence.HasNewerAffiliationAsync(iid, id, ct))) return Guard.NotFound("Evidence");
         if (item.TeamAccountId is int tid && !await CanReviewTeamAsync(tid, ct)) return Guard.NotFound("Evidence");
         var input = await storage.OpenAsync(item.StorageKey, ct);
         if (input is null) return Guard.NotFound("Evidence file");
@@ -151,7 +158,7 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
         return Result.Success(input);
     }
 
-    public async Task<Result> ReviewAsync(Actor actor, int id, bool approve, bool required, DateOnly? expires, string note, CancellationToken ct, BusinessReviewInput? business = null)
+    public async Task<Result> ReviewAsync(Actor actor, int id, bool approve, bool required, DateOnly? expires, string note, CancellationToken ct, BusinessReviewInput? business = null, Guid? version = null)
     {
         if (!Reviewer(actor)) return Result.Failure(Guard.Forbidden());
         var item = await evidence.GetByIdAsync(id, ct);
@@ -160,7 +167,15 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
             return Result.Failure(ErrorCodes.Validation, "Use the field comparison for this submission.");
         if (item.AccountId == actor.AccountId) return Result.Failure(Guard.Forbidden("You cannot review your own evidence."));
         if (item.TeamAccountId is int tid && !await CanReviewTeamAsync(tid, ct)) return Result.Failure(Guard.NotFound("Evidence"));
-        if (item.InvestorId is int iid && await investors.GetByIdAsync(iid, ct) is not { IsDeleted: false, IsSuspended: false }) return Result.Failure(Guard.NotFound("Evidence"));
+        var investor = item.InvestorId is int iid ? await investors.GetByIdAsync(iid, ct) : null;
+        if (item.InvestorId.HasValue)
+        {
+            if (investor is null || investor.IsDeleted || investor.IsSuspended || investor.AccountId != item.AccountId)
+                return Result.Failure(Guard.NotFound("Evidence"));
+            if (!item.AwaitingReview || version != item.Version || investor.Affiliation != item.Label ||
+                await evidence.HasNewerAffiliationAsync(investor.Id, id, ct))
+                return Result.Failure(ErrorCodes.Conflict, "This affiliation changed or was already reviewed. Reload the latest submission.");
+        }
         var startup = item.StartupId is int sid ? await startups.GetByIdAsync(sid, ct) : null;
         if (startup is not null)
         {
@@ -199,11 +214,12 @@ public sealed partial class ProfileEvidenceFacade(IProfileEvidenceRepository evi
         item.ReviewerAccountId = actor.AccountId;
         item.ReviewNote = note.Trim();
 
-        if (item.InvestorId is int investorId)
+        if (investor is not null)
         {
-            var investor = await investors.GetByIdAsync(investorId, ct);
-            if (investor?.Affiliation != item.Label) return Result.Failure(ErrorCodes.Conflict, "The investor has submitted a different affiliation. Review the current claim.");
+            investor.Version = Guid.NewGuid();
             investor.AffiliationVerified = approve;
+            await activity.NotifyAccountAsync(investor.AccountId, approve ? "Your investor affiliation was approved." :
+                "Your affiliation needs a correction. Review the feedback before resubmitting.", "/profile-evidence", ct);
         }
         if (item.TeamAccountId is int memberId)
         {

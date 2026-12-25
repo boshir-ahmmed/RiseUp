@@ -9,6 +9,9 @@ public sealed class ProfileEvidenceRepository(RiseUpDbContext db) : Repository<P
 {
     private const string Removal = "evidence.delete";
 
+    public Task<bool> HasNewerAffiliationAsync(int investorId, int id, CancellationToken ct) =>
+        Set.AnyAsync(e => e.InvestorId == investorId && e.Id > id, ct);
+
     public async Task QueueRemovalAsync(string key, CancellationToken ct) =>
         await Db.Outbox.AddAsync(new OutboxEvent { Type = Removal, Payload = key }, ct);
 
@@ -27,7 +30,8 @@ public sealed class ProfileEvidenceRepository(RiseUpDbContext db) : Repository<P
         await Set.Where(e => e.TeamAccountId == teamAccountId).OrderByDescending(e => e.Id).ToListAsync(ct);
     public async Task<IReadOnlyList<ProfileEvidence>> ListAsync(int? accountId, int? startupId, CancellationToken ct)
     {
-        var rows = Set.Where(e => (!accountId.HasValue || e.AccountId == accountId) && (!startupId.HasValue || e.StartupId == startupId));
+        var rows = Set.Where(e => e.InvestorId == null || !Set.Any(next => next.InvestorId == e.InvestorId && next.Id > e.Id))
+            .Where(e => (!accountId.HasValue || e.AccountId == accountId) && (!startupId.HasValue || e.StartupId == startupId));
         if (accountId is null && startupId is null)
         {
             // Do not keep showing private references in the review queue until the erasure job runs.
