@@ -10,11 +10,12 @@ function setup() {
   const input = form.querySelector('textarea');
   const log = panel.querySelector('[role=log]');
   const status = panel.querySelector('[role=status]');
+  const stop = panel.querySelector('[data-stop]');
   const welcome = panel.querySelector('.guide-welcome');
   const body = panel.querySelector('.guide-body');
   const viewer = panel.dataset.viewer;
   const key = 'riseup-guide';
-  let turns = [], busy = false, revision = 0;
+  let turns = [], busy = false, request = null;
 
   function save() {
     try {
@@ -54,59 +55,95 @@ function setup() {
         a.href = url.pathname + url.search + url.hash;
         actions.append(a);
       }
-      log.append(actions);
-      if (!generated && canExplain && turn === turns.at(-1)) {
-        const explain = node('button', turn.topic === 'tools' ? 'Find with AI' : 'Explain with AI');
+      if (links.length) log.append(actions);
+      if (turn === turns.at(-1) && turn.suggestion && !request) {
+        const follow = node('button', turn.suggestion, 'guide-follow');
+        follow.type = 'button';
+        follow.dataset.follow = '';
+        log.append(follow);
+      }
+      if (!request && !generated && canExplain && turn === turns.at(-1)) {
+        const explain = node('button', turn.topic === 'clarify' ? 'Find with AI' : 'Explain with AI');
         explain.type = 'button';
         explain.dataset.explain = '';
         explain.disabled = busy;
         log.append(explain);
       }
     }
+    stop.hidden = !request || busy;
     form.querySelector('button').disabled = busy;
     body.scrollTop = body.scrollHeight;
   }
+  function cancel() {
+    request?.abort();
+    request = null;
+    busy = false;
+    status.textContent = '';
+  }
+
   async function ask(question, explain = false) {
     if (busy || !question) return;
-    const id = ++revision;
-    const topic = turns.at(-1)?.topic === 'tools' ? null : turns.at(-1)?.topic;
-    const page = location.pathname;
+    cancel();
+    const turn = explain ? turns.at(-1) : { question, page: location.pathname };
     if (!explain) {
-      turns.push({ question });
+      turns.push(turn);
       turns = turns.slice(-8);
       input.value = '';
     }
-    busy = true;
-    status.textContent = explain ? 'Thinking with local AI…' : 'Finding the right page…';
-    draw();
+    const prior = turns.slice(0, -1).reverse().find(t => t.topic && !['tools', 'clarify'].includes(t.topic));
+    const payload = { question, topic: prior?.topic, language: turns.at(-2)?.language, page: turn.page ?? location.pathname };
+    const controller = new AbortController();
+    request = controller;
+    async function send(quick) {
+      const result = await post('/assistant/ask', { ...payload, quick }, controller.signal);
+      if (request !== controller || !result.ok) throw new Error();
+      Object.assign(turn, result.value);
+    }
     try {
-      const result = await post('/assistant/ask', { question, topic, page, quick: !explain });
-      if (revision !== id) return;
-      if (!result.ok) throw new Error();
-      Object.assign(turns.at(-1), result.value);
-      status.textContent = explain && !result.value.generated ? 'No further AI answer available. Showing the verified guide.' : '';
-    } catch {
-      if (revision !== id) return;
       if (!explain) {
+        busy = true;
+        status.textContent = 'Finding an answer…';
+        draw();
+        await send(true);
+        status.textContent = '';
+        save();
+        if (!turn.autoExplain) return;
+      }
+      // The initial answer stays available while local inference runs. A new question cancels it.
+      busy = false;
+      status.textContent = turn.topic === 'clarify' ? 'Searching RiseUp with local AI…' : 'Thinking with local AI…';
+      draw();
+      await send(false);
+      status.textContent = turn.generated || turn.topic === 'clarify' ? '' : 'Showing the verified guide.';
+    } catch {
+      if (request !== controller) return;
+      if (!turn.answer) {
         turns.pop();
         if (!input.value) input.value = question;
       }
-      status.textContent = 'Could not load help. Please try again shortly.';
+      status.textContent = turn.answer ? 'Local AI unavailable. You can still use the guide.' : 'Could not load help. Please try again shortly.';
     } finally {
-      if (revision === id) {
+      if (request === controller) {
         busy = false;
+        request = null;
         draw();
         save();
       }
     }
   }
 
+  stop.addEventListener('click', () => {
+    cancel();
+    draw();
+    input.focus();
+  });
+
   button.hidden = !desktop.matches;
   desktop.addEventListener('change', () => { button.hidden = !desktop.matches; if (button.hidden) toggle(false, false); });
   button.addEventListener('click', () => toggle(panel.hidden));
   panel.querySelector('[data-close]').addEventListener('click', () => toggle(false));
   panel.querySelector('[data-clear]').addEventListener('click', () => {
-    ++revision;
+    cancel();
     turns = [];
     busy = false;
     status.textContent = input.value = '';
@@ -116,6 +153,7 @@ function setup() {
   });
   panel.querySelectorAll('[data-suggestion]').forEach(b => b.addEventListener('click', () => ask(b.firstChild.textContent.trim())));
   log.addEventListener('click', e => {
+    if (e.target.closest('[data-follow]')) ask(turns.at(-1).suggestion);
     if (e.target.closest('[data-explain]')) ask(turns.at(-1).question, true);
   });
   form.addEventListener('submit', e => { e.preventDefault(); ask(input.value.trim()); });
@@ -125,7 +163,7 @@ function setup() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) toggle(false); });
   document.addEventListener('submit', e => {
     if (e.target.matches('form[action="/logout"]')) {
-      ++revision;
+      cancel();
       turns = [];
       toggle(false, false);
       draw();

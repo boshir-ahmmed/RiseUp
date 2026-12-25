@@ -5,19 +5,38 @@ using RiseUp.Facade.Profiles;
 namespace RiseUp.Facade.Assistance;
 
 // Build the permitted set before retrieval. Never accept a URL from the client or a model.
-internal sealed record GuideTopic(string Id, string Keywords, string English, string Bangla, string Banglish, params GuideLink[] Links);
+internal sealed record GuideTopic(string Id, string Keywords, string English, string Bangla, string Banglish, params GuideLink[] Links)
+{
+    internal string In(string language) => language switch { "bn" => Bangla, "bn-Latn" => Banglish, _ => English };
+}
 
-internal static class GuideCatalog
+internal static partial class GuideCatalog
 {
     internal static IEnumerable<GuideTopic> For(Actor a, WorkspaceChecks checks)
     {
+        yield return Orientation(a, checks);
         if (a.IsFounder)
         {
-            yield return new("business", "business verification|business|company registration|trade licence|trade license|rjsc|tax|vat|tin|ব্যবসা|ট্রেড লাইসেন্স|কোম্পানি|ব্যবসার|ব্যবসায়িক|bebsha|byabsha",
+            yield return new("trade", "trade licence|trade license|ট্রেড লাইসেন্স|tred license",
+                "Open Trade licence under Required checks. Enter the licence number, issuer, registered name, holder, activity, address, issue date and expiry. Attach proof only if requested.",
+                "Required checks থেকে Trade licence খুলুন। লাইসেন্স নম্বর, ইস্যুকারী কর্তৃপক্ষ, নিবন্ধিত নাম, লাইসেন্সধারী, ব্যবসার ধরন, ঠিকানা, ইস্যু ও মেয়াদ শেষের তারিখ দিন। প্রমাণ চাইলে তবেই ফাইল দিন।",
+                "Required checks theke Trade licence khulun. Licence number, issuer, registered name, holder, business activity, address, issue ar expiry date din. Proof chaile tokhon file din.",
+                new GuideLink("Business verification", "/profile-evidence"));
+            yield return new("rjsc", "rjsc|incorporation|আরজেএসসি",
+                "If RJSC registration is on your checklist, open its form. Use the registration number, registered name, company type, incorporation date and address from your record. Upload proof only if requested.",
+                "তালিকায় RJSC registration থাকলে ফর্মটি খুলুন। নিবন্ধন নম্বর, নিবন্ধিত নাম, কোম্পানির ধরন, নিবন্ধনের তারিখ ও ঠিকানা দিন। প্রমাণ চাইলে তবেই ফাইল দিন।",
+                "Checklist e RJSC registration thakle form ta khulun. Registration number, registered name, company type, incorporation date ar address din. Proof chaile tokhon file din.",
+                new GuideLink("Business verification", "/profile-evidence"));
+            yield return new("business", "business verification|business|company registration|tax|vat|tin|ব্যবসা|কোম্পানি|ব্যবসার|ব্যবসায়িক|bebsha|byabsha",
                 "Save your legal structure in Startup profile. In Business verification, open each required form. Attach proof only if a reviewer asks.",
                 "Startup profile-এ ব্যবসার আইনি ধরন সংরক্ষণ করুন। Business verification-এ প্রয়োজনীয় ফর্মগুলো পূরণ করুন। পর্যালোচক চাইলে তবেই প্রমাণপত্র দিন।",
                 "Startup profile e legal structure save korun. Business verification e required form gulo puron korun. Reviewer chaile proof din.",
                 new("Business verification", "/profile-evidence"), new("Startup profile", "/settings#startup-editor"));
+            yield return new("funding", "funding|fundraising|raise capital|raise money|find funding|investment chai|fund lagbe|ফান্ডিং|তহবিল|বিনিয়োগ চাই",
+                "Start by publishing a clear Startup profile. In Recommended, look for investors who match your industry and stage. Prepare your materials in Pitch Studio and send an individual note. Sending a pitch does not guarantee funding.",
+                "আগে Startup profile পূরণ করে প্রকাশ করুন। Recommended থেকে আপনার খাত ও পর্যায়ের সঙ্গে মানানসই বিনিয়োগকারী খুঁজুন। Pitch Studio-তে উপকরণ তৈরি করে আলাদা নোট পাঠান। পিচ পাঠালেই বিনিয়োগ নিশ্চিত হয় না।",
+                "Age Startup profile puron kore publish korun. Recommended e apnar industry ar stage er sathe mile emon investor khujun. Pitch Studio te materials ready kore alada note pathan. Pitch pathalei funding guaranteed na.",
+                new("Startup profile", "/settings#startup-editor"), new("Recommended investors", "/discover"), new("Pitch Studio", "/pitches"));
             yield return new("pitch", "send a pitch|pitch studio|pitch|pitches|deck|পিচ|পিচ পাঠাতে|পিচিং|pich|pitch pathabo",
                 "Open Pitch Studio, check the package, then choose Send a pitch. Select an investor and write your own note. One credit is charged only on delivery.",
                 "Pitch Studio-তে প্যাকেজ দেখে Send a pitch খুলুন। বিনিয়োগকারী বেছে নিজের নোট লিখুন। পিচ পৌঁছালে এক ক্রেডিট কাটবে।",
@@ -33,9 +52,11 @@ internal static class GuideCatalog
                 checks.Published ? "আপনার স্টার্টআপ প্রকাশিত হয়েছে। Startup profile-এ তথ্য বদলান।" : "Startup profile পূরণ করে প্রকাশের শর্তগুলো দেখুন।",
                 checks.Published ? "Apnar startup published. Startup profile e information edit korun." : "Startup profile puron kore publish korar requirements dekhun.",
                 new("Startup profile", "/settings#startup-editor"), new("Publication", "/settings#publication"));
-            yield return new("team", "team|teammate|employee|টিম|সদস্য",
-                "Open Team to add a team member and manage their access.", "Team থেকে সদস্য যোগ করুন ও অনুমতি দেখুন।",
-                "Team theke member add korun ar access dekhun.", new GuideLink("Team", "/team"));
+            yield return new("team", "team|team member|add member|invite member|member add|teammate|employee|cofounder|co founder|group access|টিম|সদস্য|সহপ্রতিষ্ঠাতা",
+                "You can add up to five people to your startup. In Add team member, enter their name, designation, username and email. Choose the groups they can read, then select Create account.",
+                "আপনার স্টার্টআপে পাঁচজন পর্যন্ত সদস্য যোগ করতে পারেন। Add team member ফর্মে নাম, পদবি, ইউজারনেম ও ইমেইল দিন। কোন গ্রুপগুলো দেখতে পারবেন তা বেছে Create account চাপুন।",
+                "Apnar startup e 5 jon porjonto member add korte parben. Add team member form e naam, designation, username ar email din. Kon group dekhte parbe beche Create account chapun.",
+                new("Add team member", "/team#member-form"), new("Manage team", "/team"));
             yield return new("phone", "phone|mobile|ফোন|মোবাইল",
                 "Open phone verification to review or change your number.", "ফোন নম্বর যাচাই বা বদলাতে Phone verification খুলুন।",
                 "Number verify ba change korte Phone verification khulun.", new GuideLink("Phone verification", "/me/phone"));
@@ -110,13 +131,15 @@ internal static class GuideCatalog
                 "Workspace e jete sign in korun ba account khulun.", new("Sign in", "/login"), new("Create account", "/register"));
 
         yield return new("investors", "investors|investor|বিনিয়োগকারী|ইনভেস্টর|বিনিয়োগকারী",
-            "Browse Investors and filter by your needs.", "Investors খুলে ফিল্টার দিয়ে বিনিয়োগকারী খুঁজুন।",
-            "Investors e filter diye investor khujun.", new GuideLink("Browse investors", "/investors"));
+            "Open Investors and narrow the list by location. Read a profile to see whether their interests fit your startup before reaching out.",
+            "Investors খুলে এলাকা বেছে নিন। যোগাযোগের আগে প্রোফাইল দেখে নিন কোন ধরনের স্টার্টআপে তাঁরা আগ্রহী।",
+            "Investors e location diye filter korun. Jogajog korar age profile dekhe nin kon dhoroner startup e tara interested.", new GuideLink("Browse investors", "/investors"));
         yield return new("startups", "startup|startups|স্টার্টআপ",
             "Open Startups and filter the directory.", "Startups খুলে ফিল্টার দিয়ে খুঁজুন।",
             "Startups e filter diye khujun.", new GuideLink("Browse startups", "/startups"));
         yield return new("tools", "tools|help|support|guide|সাহায্য|সহায়তা",
-            "Choose a task in All tools or ask about a specific RiseUp feature.", "All tools থেকে কাজ বেছে নিন বা নির্দিষ্ট ফিচার সম্পর্কে জিজ্ঞেস করুন।",
-            "All tools e task bachun ba kono feature niye proshno korun.", new("All tools", "/tools"), new("Help", "/faq"));
+            "What are you trying to do? Tell me which page you’re on and where you got stuck. I can guide you through the next step.",
+            "কী করতে চাইছেন? কোন পাতায় কোথায় আটকে গেছেন বললে পরের ধাপ দেখাতে পারি।",
+            "Ki korte chachhen? Kon page e kothay atke gechen bolle porer step dekhate parbo.", new("All tools", "/tools"), new("Help", "/faq"));
     }
 }
