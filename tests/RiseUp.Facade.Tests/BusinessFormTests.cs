@@ -27,7 +27,12 @@ public class BusinessFormTests
         var founder = await h.Founder(); var admin = await h.Admin("verify"); var investor = await h.Investor();
         var sid = founder.StartupId!.Value;
         await h.Db(async db => { (await db.Startups.FindAsync(sid))!.LegalStructure = LegalStructure.PrivateLimited; return await db.SaveChangesAsync(); });
+        var first = (await Run(h, f => f.ListAsync(founder, default))).First();
+        var original = await Run(h, f => f.BusinessCaseAsync(admin, first.Id, default));
         Assert.True((await Run(h, f => f.RequireVatAsync(founder, sid, default))).IsSuccess);
+        var stale = await Run(h, f => f.ConfirmChecklistAsync(admin, sid, "Reviewed jurisdiction and permits", original!.ScopeFingerprint, default));
+        Assert.Equal(Framework.Results.ErrorCodes.Conflict, stale.Error.Code);
+        Assert.False((await Run(h, f => f.BusinessStatusAsync(sid, default)))!.ChecklistConfirmed);
         Assert.True((await Run(h, f => f.RequireVatAsync(founder, sid, default))).IsFailure);
         var rows = await Run(h, f => f.ListAsync(founder, default));
         Assert.Equal(6, rows.Count);
@@ -50,7 +55,7 @@ public class BusinessFormTests
         }
         Task<BusinessVerification?> Status() => Run(h, f => f.BusinessStatusAsync(sid, default));
         Assert.False((await Status())!.Complete);
-        Assert.True((await Run(h, f => f.ConfirmChecklistAsync(admin, sid, "Reviewed jurisdiction, VAT and permits", default))).IsSuccess);
+        Assert.True((await Run(h, async f => await f.ConfirmChecklistAsync(admin, sid, "Reviewed jurisdiction, VAT and permits", await h.ChecklistScope(sid), default))).IsSuccess);
         var status = (await Status())!;
         Assert.True(status.Complete);
         Assert.Equal(100m, status.Percentage);

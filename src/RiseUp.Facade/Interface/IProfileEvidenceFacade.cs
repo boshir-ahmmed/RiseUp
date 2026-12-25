@@ -22,7 +22,7 @@ public interface IProfileEvidenceFacade
     Task<Result> SaveBusinessAsync(Actor actor, int id, BusinessEntry entry, CancellationToken ct);
     Task<Result> DecideBusinessAsync(Actor actor, int id, BusinessReview review, CancellationToken ct);
     Task<Result> EnsureChecklistAsync(Actor actor, int startupId, CancellationToken ct);
-    Task<Result> ConfirmChecklistAsync(Actor actor, int startupId, string note, CancellationToken ct);
+    Task<Result> ConfirmChecklistAsync(Actor actor, int startupId, string note, string scopeFingerprint, CancellationToken ct);
     Task InvalidateBusinessIdentityAsync(int startupId, CancellationToken ct);
     Task<IReadOnlyDictionary<int, string>> StartupNamesAsync(Actor actor, CancellationToken ct);
     Task<Result<RiseUp.Entities.Abstractions.PdfPagePreview>> PreviewAsync(Actor actor, int id, int page, CancellationToken ct);

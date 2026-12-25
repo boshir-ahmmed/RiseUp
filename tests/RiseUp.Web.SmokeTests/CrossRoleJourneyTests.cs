@@ -112,8 +112,9 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         for (var n = 0; n < keys.Length; n++) review[$"checkedFields[{n}]"] = keys[n];
         await Submit(reviewer, submitted, path + "/decision", review);
         Assert.Equal(HttpStatusCode.Conflict, (await reviewer.PostAsync(path + "/decision", new FormUrlEncodedContent(review))).StatusCode);
-        await Submit(reviewer, await reviewer.GetStringAsync(path), "/profile-evidence/checklist",
-            new() { ["startupId"] = "1", ["confirm"] = "true", ["note"] = "Reviewed applicable trade and tax requirements." });
+        var scopePage = await reviewer.GetStringAsync(path);
+        await Submit(reviewer, scopePage, "/profile-evidence/checklist",
+            new() { ["scopeFingerprint"] = Hidden(scopePage, "scopeFingerprint"), ["startupId"] = "1", ["confirm"] = "true", ["note"] = "Reviewed applicable trade and tax requirements." });
         var profile = await investor.GetStringAsync("/startups/1");
         Assert.Contains("1 of 2 checks verified", profile);
         Assert.DoesNotContain("PRIVATE-TL", profile);

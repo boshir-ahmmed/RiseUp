@@ -34,7 +34,7 @@ public sealed class ProfileTrustTests
         Assert.Null((await Status())!.Percentage);
         Assert.True((await Run(f => f.AddRequirementAsync(founder, sid, "Registration", default))).IsFailure);
         Assert.True((await Run(f => f.EnsureChecklistAsync(founder, sid, default))).IsSuccess);
-        Assert.True((await Run(f => f.ConfirmChecklistAsync(admin, sid, "Reviewed Bangladesh scope, tax, authority and sector applicability", default))).IsSuccess);
+        Assert.True((await Run(async f => await f.ConfirmChecklistAsync(admin, sid, "Reviewed Bangladesh scope, tax, authority and sector applicability", await h.ChecklistScope(sid), default))).IsSuccess);
         var rows = await Run(f => f.ListAsync(founder, default));
         var expiring = rows.Single(e => e.DocumentType == BusinessDocumentType.TradeLicence);
         var perpetual = rows.Single(e => e.DocumentType == BusinessDocumentType.TaxRegistration);

@@ -29,7 +29,7 @@ public sealed partial class ProfileEvidenceFacade
                 : reviewer ? e.ForReview() : e).OrderBy(e => e.DocumentType).ToArray();
         var current = rows.Single(e => e.Id == id);
         var snapshot = current.DraftDetails ?? current.SubmittedDetails;
-        return new BusinessCase(startup.Name, startup.Country, startup.Industry, reviewer, current, rows, status,
+        return new BusinessCase(startup.Name, startup.Country, startup.Industry, reviewer, current, rows, status, BusinessChecklist.Fingerprint(startup, rows),
             snapshot is null ? [] : BusinessForms.Read(fieldProtection.Unprotect(id, snapshot)));
     }
 

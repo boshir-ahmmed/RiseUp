@@ -119,9 +119,9 @@ public sealed class ProfileEvidenceController(IProfileEvidenceFacade evidence, I
     }
 
     [Authorize(Policy = Policies.VerificationAdmin), HttpPost("/profile-evidence/checklist")]
-    public async Task<IActionResult> Checklist(int startupId, string? note, bool confirm, CancellationToken ct)
+    public async Task<IActionResult> Checklist(int startupId, string? note, bool confirm, string? scopeFingerprint, CancellationToken ct)
     {
-        Flash(confirm ? await evidence.ConfirmChecklistAsync(Actor, startupId, note ?? "", ct) : await evidence.EnsureChecklistAsync(Actor, startupId, ct));
+        Flash(confirm ? await evidence.ConfirmChecklistAsync(Actor, startupId, note ?? "", scopeFingerprint ?? "", ct) : await evidence.EnsureChecklistAsync(Actor, startupId, ct));
         return RedirectToAction(nameof(Index));
     }
 
