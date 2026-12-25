@@ -46,7 +46,11 @@ public sealed partial class DemoDataSeeder(RiseUpDbContext db, IPasswordHasher h
                 return;
             }
             await SeedGalleryAsync(ct);
-            if (seedOptions.Value.IncludeNetwork) await SeedNetworkAsync(ct);
+            if (seedOptions.Value.IncludeNetwork)
+            {
+                await SeedNetworkAsync(ct);
+                await SeedTrustExamplesAsync(ct);
+            }
             if (tx is not null) await tx.CommitAsync(ct);
         }
         catch

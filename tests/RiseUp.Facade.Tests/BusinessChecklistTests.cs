@@ -44,7 +44,7 @@ public class BusinessChecklistTests
         var initial = await Run(h, f => f.BusinessStatusAsync(founder.StartupId!.Value, default));
         Assert.Null(initial!.Percentage);
         Assert.False(initial.Complete);
-        Assert.True((await Run(h, f => f.ConfirmChecklistAsync(admin, founder.StartupId!.Value, Scope, default))).IsSuccess);
+        Assert.True((await Run(h, async f => await f.ConfirmChecklistAsync(admin, founder.StartupId!.Value, Scope, await h.ChecklistScope(founder.StartupId!.Value), default))).IsSuccess);
         Assert.Equal(0m, (await Run(h, f => f.BusinessStatusAsync(founder.StartupId!.Value, default)))!.Percentage);
         await Approve(h, founder, admin, rows[0]);
         Assert.Equal(decimal.Round(100m / required, 2, MidpointRounding.ToZero), (await Run(h, f => f.BusinessStatusAsync(founder.StartupId!.Value, default)))!.Percentage);
@@ -66,7 +66,10 @@ public class BusinessChecklistTests
         });
         var status = (await Run(h, f => f.BusinessStatusAsync(founder.StartupId!.Value, default)))!;
         Assert.Equal(6, status.Required); Assert.Equal(0, status.Approved); Assert.Null(status.Percentage);
-        Assert.True((await Run(h, f => f.ConfirmChecklistAsync(admin, founder.StartupId!.Value, Scope, default))).IsSuccess);
+        var legacy = await h.ChecklistScope(founder.StartupId!.Value);
+        Assert.True((await Run(h, f => f.ConfirmChecklistAsync(admin, founder.StartupId.Value, Scope, legacy, default))).IsFailure);
+        Assert.Null((await Run(h, f => f.BusinessStatusAsync(founder.StartupId.Value, default)))!.Percentage);
+        Assert.True((await Run(h, async f => await f.ConfirmChecklistAsync(admin, founder.StartupId!.Value, Scope, await h.ChecklistScope(founder.StartupId!.Value), default))).IsSuccess);
         Assert.Equal(0m, (await Run(h, f => f.BusinessStatusAsync(founder.StartupId!.Value, default)))!.Percentage);
     }
 
@@ -81,7 +84,7 @@ public class BusinessChecklistTests
         Assert.True((await Run(h, f => f.ReviewAsync(admin, item.Id, true, false, null, "Checked details", default, Match))).IsFailure);
         var self = admin with { AccountId = founder.AccountId };
         Assert.True((await Run(h, f => f.ReviewAsync(self, item.Id, true, true, null, "Checked details", default, Match))).IsFailure);
-        Assert.True((await Run(h, f => f.ConfirmChecklistAsync(self, founder.StartupId!.Value, Scope, default))).IsFailure);
+        Assert.True((await Run(h, async f => await f.ConfirmChecklistAsync(self, founder.StartupId!.Value, Scope, await h.ChecklistScope(founder.StartupId!.Value), default))).IsFailure);
         Assert.True((await Run(h, f => f.RetireRequirementAsync(admin, item.Id, Scope, default))).IsFailure);
     }
 
@@ -90,14 +93,14 @@ public class BusinessChecklistTests
     {
         await using var h = await TestHost.CreateAsync(); var founder = await h.Founder(); var admin = await h.Admin("verify");
         await Prepare(h, founder, LegalStructure.SoleProprietorship);
-        Assert.True((await Run(h, f => f.ConfirmChecklistAsync(admin, founder.StartupId!.Value, Scope, default))).IsSuccess);
+        Assert.True((await Run(h, async f => await f.ConfirmChecklistAsync(admin, founder.StartupId!.Value, Scope, await h.ChecklistScope(founder.StartupId!.Value), default))).IsSuccess);
         Assert.True((await Run(h, f => f.AddRequirementAsync(admin, founder.StartupId!.Value, "Activity-specific licence", default))).IsSuccess);
         Assert.Null((await Run(h, f => f.BusinessStatusAsync(founder.StartupId!.Value, default)))!.Percentage);
-        Assert.True((await Run(h, f => f.ConfirmChecklistAsync(admin, founder.StartupId!.Value, Scope, default))).IsSuccess);
+        Assert.True((await Run(h, async f => await f.ConfirmChecklistAsync(admin, founder.StartupId!.Value, Scope, await h.ChecklistScope(founder.StartupId!.Value), default))).IsSuccess);
         var custom = (await Run(h, f => f.ListAsync(founder, default))).Single(e => e.DocumentType == BusinessDocumentType.Other);
         Assert.True((await Run(h, f => f.RetireRequirementAsync(admin, custom.Id, "The reviewed activity does not require this licence; official source checked.", default))).IsSuccess);
         Assert.Null((await Run(h, f => f.BusinessStatusAsync(founder.StartupId!.Value, default)))!.Percentage);
-        Assert.True((await Run(h, f => f.ConfirmChecklistAsync(admin, founder.StartupId!.Value, Scope, default))).IsSuccess);
+        Assert.True((await Run(h, async f => await f.ConfirmChecklistAsync(admin, founder.StartupId!.Value, Scope, await h.ChecklistScope(founder.StartupId!.Value), default))).IsSuccess);
         Assert.Equal(2, (await Run(h, f => f.BusinessStatusAsync(founder.StartupId!.Value, default)))!.Required);
     }
 
@@ -110,7 +113,7 @@ public class BusinessChecklistTests
         await using var h = await TestHost.CreateAsync(); var founder = await h.Founder(); var admin = await h.Admin("verify");
         var rows = await Prepare(h, founder, LegalStructure.SoleProprietorship);
         foreach (var row in rows) await Approve(h, founder, admin, row);
-        Assert.True((await Run(h, f => f.ConfirmChecklistAsync(admin, founder.StartupId!.Value, Scope, default))).IsSuccess);
+        Assert.True((await Run(h, async f => await f.ConfirmChecklistAsync(admin, founder.StartupId!.Value, Scope, await h.ChecklistScope(founder.StartupId!.Value), default))).IsSuccess);
         var startup = await h.Db(db => db.Startups.SingleAsync(s => s.Id == founder.StartupId));
         var identityUntil = startup.VerifiedUntilUtc;
         var input = new UpdateStartupRequest(change == "name" ? "Renamed Legal Business" : startup.Name, startup.Tagline, startup.Description,
@@ -133,7 +136,7 @@ public class BusinessChecklistTests
         await using var h = await TestHost.CreateAsync(); var oldOwner = await h.Founder(); var admin = await h.Admin("verify");
         var rows = await Prepare(h, oldOwner, LegalStructure.SoleProprietorship);
         foreach (var row in rows) await Approve(h, oldOwner, admin, row);
-        await Run(h, f => f.ConfirmChecklistAsync(admin, oldOwner.StartupId!.Value, Scope, default));
+        await Run(h, async f => await f.ConfirmChecklistAsync(admin, oldOwner.StartupId!.Value, Scope, await h.ChecklistScope(oldOwner.StartupId!.Value), default));
         var recipient = await h.Imran();
         await h.Db(async db => { (await db.Startups.FindAsync(oldOwner.StartupId))!.OwnerAccountId = recipient.AccountId!.Value; return await db.SaveChangesAsync(); });
         var newOwner = recipient with { Role = PrimaryRole.Founder, StartupId = oldOwner.StartupId, InvestorId = null };
@@ -144,7 +147,7 @@ public class BusinessChecklistTests
         Assert.Null(status.Percentage); Assert.Equal(0, status.Approved);
         Assert.True((await Run(h, f => f.SubmitAsync(oldOwner, rows[0].Id, rows[0].Label, "https://registry.example/old-owner", null, default))).IsFailure);
         foreach (var row in transferred) await Approve(h, newOwner, admin, row);
-        Assert.True((await Run(h, f => f.ConfirmChecklistAsync(admin, newOwner.StartupId!.Value, Scope, default))).IsSuccess);
+        Assert.True((await Run(h, async f => await f.ConfirmChecklistAsync(admin, newOwner.StartupId!.Value, Scope, await h.ChecklistScope(newOwner.StartupId!.Value), default))).IsSuccess);
         Assert.Equal(100m, (await Run(h, f => f.BusinessStatusAsync(newOwner.StartupId!.Value, default)))!.Percentage);
     }
 

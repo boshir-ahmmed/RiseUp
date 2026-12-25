@@ -79,9 +79,10 @@ public sealed partial class ProfileEvidenceFacade
         return changed ? await SaveAsync("Baseline checklist prepared. RiseUp must review any additional local or sector requirements.", ct) : Result.Success("Checklist is current.");
     }
 
-    public async Task<Result> ConfirmChecklistAsync(Actor actor, int startupId, string note, CancellationToken ct)
+    public async Task<Result> ConfirmChecklistAsync(Actor actor, int startupId, string note, string scopeFingerprint, CancellationToken ct)
     {
         if (!Reviewer(actor)) return Result.Failure(Guard.Forbidden());
+        await using var tx = await uow.BeginTransactionAsync(ct);
         var startup = await startups.GetByIdAsync(startupId, ct);
         if (startup is null || startup.IsDeleted || startup.IsSuspended || startup.LegalStructure == LegalStructure.Unregistered || startup.OwnerAccountId == actor.AccountId)
             return Result.Failure(Guard.Forbidden());
@@ -90,12 +91,21 @@ public sealed partial class ProfileEvidenceFacade
         var prepared = await EnsureChecklistAsync(actor, startupId, ct);
         if (prepared.IsFailure) return prepared;
         var rows = await evidence.ListAsync(null, startupId, ct);
-        startup.BusinessChecklistFingerprint = BusinessChecklist.Fingerprint(startup, rows);
+        var current = BusinessChecklist.Fingerprint(startup, rows);
+        if (scopeFingerprint != current)
+        {
+            // Keep any missing baseline rows prepared for a legacy company, without confirming them.
+            await tx.CommitAsync(ct);
+            return Result.Failure(ErrorCodes.Conflict, "The checklist changed. Review the updated requirements before confirming.");
+        }
+        startup.BusinessChecklistFingerprint = current;
         startup.BusinessChecklistConfirmedAtUtc = clock.UtcNow;
         startup.BusinessChecklistConfirmedByAccountId = actor.AccountId;
         await activity.NotifyAccountAsync(startup.OwnerAccountId, "RiseUp confirmed the scope of your business checklist.", "/profile-evidence", ct);
         await AuditEvidenceAsync(actor, "Business checklist confirmed", $"startup:{startupId}", note.Trim(), ct);
-        return await SaveAsync("Checklist scope confirmed. Only approved, current required documents count.", ct);
+        var result = await SaveAsync("Checklist scope confirmed. Only approved, current required documents count.", ct);
+        if (result.IsSuccess) await tx.CommitAsync(ct);
+        return result;
     }
 
     public async Task InvalidateBusinessIdentityAsync(int startupId, CancellationToken ct)
@@ -140,6 +150,17 @@ public sealed partial class ProfileEvidenceFacade
             BusinessChecklist.Counts(e, startup, clock.UtcNow) ? e.ApprovedAtUtc : null,
             BusinessChecklist.Counts(e, startup, clock.UtcNow) ? e.ExpiresAtUtc : null)).ToList();
         checks.AddRange(missing.Select(type => new BusinessDocumentCheck(BusinessChecklist.Label(type), "Unverified", null, null)));
-        return new(required.Count + missing.Count, counted.Count, counted.Count(e => e.ExpiresAtUtc <= clock.UtcNow), confirmed, checks, startup.IsActiveVerifiedAt(clock.UtcNow));
+        // A licence or partnership deed is a distinct check, not a company registration certificate.
+        var proof = startup.LegalStructure switch
+        {
+            LegalStructure.SoleProprietorship => BusinessDocumentType.TradeLicence,
+            LegalStructure.Partnership => BusinessDocumentType.PartnershipDeed,
+            LegalStructure.ForeignEntity => BusinessDocumentType.ForeignIncorporation,
+            _ => BusinessDocumentType.Incorporation
+        };
+        var currentProof = confirmed && counted.Any(e => e.DocumentType == proof &&
+            (e.ExpiresAtUtc is null || e.ExpiresAtUtc > clock.UtcNow));
+        return new(required.Count + missing.Count, counted.Count, counted.Count(e => e.ExpiresAtUtc <= clock.UtcNow),
+            confirmed, checks, startup.IsActiveVerifiedAt(clock.UtcNow), currentProof ? proof : null);
     }
 }

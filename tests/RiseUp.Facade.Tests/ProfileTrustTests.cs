@@ -6,6 +6,7 @@ using RiseUp.Entities.Abstractions;
 using RiseUp.Entities.Common;
 using RiseUp.Entities.Verification;
 using RiseUp.Facade.Common;
+using RiseUp.Facade.ConnectionRequests;
 using RiseUp.Facade.ConfidentialDocuments;
 using RiseUp.Facade.Discovery;
 using RiseUp.Facade.Investors;
@@ -34,7 +35,7 @@ public sealed class ProfileTrustTests
         Assert.Null((await Status())!.Percentage);
         Assert.True((await Run(f => f.AddRequirementAsync(founder, sid, "Registration", default))).IsFailure);
         Assert.True((await Run(f => f.EnsureChecklistAsync(founder, sid, default))).IsSuccess);
-        Assert.True((await Run(f => f.ConfirmChecklistAsync(admin, sid, "Reviewed Bangladesh scope, tax, authority and sector applicability", default))).IsSuccess);
+        Assert.True((await Run(async f => await f.ConfirmChecklistAsync(admin, sid, "Reviewed Bangladesh scope, tax, authority and sector applicability", await h.ChecklistScope(sid), default))).IsSuccess);
         var rows = await Run(f => f.ListAsync(founder, default));
         var expiring = rows.Single(e => e.DocumentType == BusinessDocumentType.TradeLicence);
         var perpetual = rows.Single(e => e.DocumentType == BusinessDocumentType.TaxRegistration);
@@ -80,11 +81,97 @@ public sealed class ProfileTrustTests
         Assert.Equal("", (await Public()).Card.Affiliation);
         var record = Assert.Single(await h.Run<IProfileEvidenceFacade, IReadOnlyList<ProfileEvidence>>(f => f.ListAsync(investor, default)));
         Assert.Empty(await h.Run<IProfileEvidenceFacade, IReadOnlyList<ProfileEvidence>>(f => f.ListAsync(Actor.Anonymous, default)));
-        Assert.True((await h.Run<IProfileEvidenceFacade, Result>(f => f.ReviewAsync(admin, record.Id, true, false, null, "Matched official team listing", default))).IsSuccess);
+        Assert.True((await h.Run<IProfileEvidenceFacade, Result>(f => f.ReviewAsync(admin, record.Id, true, false, null, "Matched official team listing", default, version: record.Version))).IsSuccess);
         Assert.Equal("Partner at Example Ventures", (await Public()).Card.Affiliation);
         Assert.Null((await Public()).Card.Headline);
         var match = MatchingFacade.ToProfile(await h.Db(db => db.InvestorProfiles.SingleAsync(i => i.Id == investor.InvestorId)), true);
         Assert.Equal(70, RuleBasedMatcher.Score(match with { Location = "" }, new(100, ["Unusual industry"], [FundingStage.Seed], null, null, "", "")).Score);
+    }
+
+    [Fact]
+    public async Task OnlyLatestAffiliationCanBeReviewedAndInvitationsRemainIndependentOfIntake()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var investor = await h.Imran(); var founder = await h.Founder(); var admin = await h.Admin("verify");
+        async Task<ProfileEvidence> Submit(string path, int? id = null)
+        {
+            var result = await h.Run<IProfileEvidenceFacade, Result>(f => f.SubmitAsync(investor, id, "Partner at Demo Ventures",
+                "https://example.org/" + path, null, default));
+            Assert.True(result.IsSuccess, result.Error.Message);
+            return Assert.Single(await h.Run<IProfileEvidenceFacade, IReadOnlyList<ProfileEvidence>>(f => f.ListAsync(investor, default)));
+        }
+        Task<Result> Approve(ProfileEvidence row) => h.Run<IProfileEvidenceFacade, Result>(f =>
+            f.ReviewAsync(admin, row.Id, true, false, null, "Reviewed team directory", default, version: row.Version));
+        Task<Result<int>> Invite() => h.Run<IConnectionRequestFacade, Result<int>>(f =>
+            f.SendInvitationAsync(investor, founder.StartupId!.Value, "Review our thesis", Guid.NewGuid().ToString()));
+        Task<int> Used() => h.Run<IConnectionRequestFacade, int>(f => f.InvitationsUsedTodayAsync(investor.InvestorId!.Value));
+        var first = await Submit("original");
+        var second = await Submit("new");
+        var current = await Submit("correction", second.Id);
+        Assert.Equal(ErrorCodes.Conflict, (await Approve(first)).Error.Code);
+        Assert.Equal(ErrorCodes.Conflict, (await Approve(second)).Error.Code);
+        var used = await Used();
+        Assert.Equal(ErrorCodes.NotVerified, (await Invite()).Error.Code);
+        Assert.Equal(used, await Used());
+        Assert.True((await Approve(current)).IsSuccess);
+        Assert.True((await Approve(current)).IsFailure);
+        Assert.True((await h.Run<IInvestorFacade, Result>(f => f.SetReceivePitchesAsync(investor, false))).IsSuccess);
+        var invitation = await Invite();
+        Assert.True(invitation.IsSuccess, invitation.Error.Message);
+        Assert.Equal(used + 1, await Used());
+        async Task<bool> Ready() => (await h.Run<IConnectionRequestFacade, IReadOnlyList<RequestDto>>(f =>
+            f.ListForActorAsync(founder))).Single(r => r.Id == invitation.Value).InvestorReady;
+        var pending = await Submit("updated");
+        Assert.False(await Ready());
+        Task<Result> Accept() => h.Run<IConnectionRequestFacade, Result>(f => f.RespondAsync(founder, invitation.Value, true, null));
+        Assert.Equal(ErrorCodes.NotVerified, (await Accept()).Error.Code);
+        Assert.True((await Approve(pending)).IsSuccess);
+        Assert.True(await Ready());
+        Assert.True((await Accept()).IsSuccess);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AffiliationExpiresAtDhakaMidnightWithoutChargingOrConnecting(bool alreadySent)
+    {
+        await using var h = await TestHost.CreateAsync();
+        var investor = await h.Imran(); var founder = await h.Founder(); var admin = await h.Admin("verify");
+        int id = investor.InvestorId!.Value;
+        const string label = "Partner at Demo Ventures";
+        Assert.True((await h.Run<IProfileEvidenceFacade, Result>(f =>
+            f.SubmitAsync(investor, null, label, "https://example.org/team", null, default))).IsSuccess);
+        var row = Assert.Single(await h.Run<IProfileEvidenceFacade, IReadOnlyList<ProfileEvidence>>(f => f.ListAsync(investor, default)));
+        var today = DhakaTime.ToDhakaDate(h.Clock.UtcNow);
+        Assert.True((await h.Run<IProfileEvidenceFacade, Result>(f =>
+            f.ReviewAsync(admin, row.Id, true, false, today, "Matched public directory", default, version: row.Version))).IsSuccess);
+        Task<Result> Enable() => h.Run<IInvestorFacade, Result>(f => f.SetReceivePitchesAsync(investor, true));
+        async Task<InvestorDetailDto> Public() => (await h.Run<IInvestorFacade, Result<InvestorDetailDto>>(f => f.GetDetailAsync(Actor.Anonymous, id))).Value!;
+        Task<bool> Listed() => h.Run<IInvestorRepository, bool>(async r => (await r.SearchActiveVerifiedAsync(label, 10, default)).Any(i => i.Id == id));
+        Task<Result<int>> Pitch() => h.Run<IConnectionRequestFacade, Result<int>>(f => f.SendPitchAsync(founder,
+            new(id, "Nodi Freight connects SME shippers with vetted carriers across 38 districts.", Guid.NewGuid().ToString())));
+        Task<int> Credits() => h.Db(db => db.Wallets.Where(w => w.StartupId == founder.StartupId).SumAsync(w => w.WelcomeBalance + w.PurchasedBalance));
+        Assert.True((await Enable()).IsSuccess);
+        var request = alreadySent ? await Pitch() : null;
+        if (alreadySent) Assert.True(request!.IsSuccess, request.Error.Message);
+        var before = await Credits();
+        h.Clock.UtcNow = DhakaTime.FromDhaka(today.AddDays(1).ToDateTime(TimeOnly.MinValue)).AddTicks(-1);
+        Assert.Equal(label, (await Public()).Card.Affiliation);
+        Assert.True(await Listed());
+        h.Clock.Advance(TimeSpan.FromTicks(1));
+        var card = (await Public()).Card;
+        Assert.Empty(card.Affiliation);
+        Assert.False(card.ReceivePitches);
+        Assert.False(await Listed());
+        Assert.True((await Enable()).IsFailure);
+        if (alreadySent)
+        {
+            var decision = await h.Run<IConnectionRequestFacade, Result>(f => f.RespondAsync(investor, request!.Value, true, null));
+            Assert.Equal(ErrorCodes.NotVerified, decision.Error.Code);
+            Assert.Null(await h.Run<IConnectionRequestFacade, int?>(f => f.ConversationForRequestAsync(investor, request!.Value)));
+        }
+        else Assert.Equal(ErrorCodes.PitchDisabled, (await Pitch()).Error.Code);
+        Assert.Equal(before, await Credits());
     }
 
     [Fact]

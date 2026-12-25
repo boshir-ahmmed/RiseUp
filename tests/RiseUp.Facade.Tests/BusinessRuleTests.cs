@@ -199,6 +199,31 @@ public class BusinessRuleTests
         Assert.True(resubmit.IsSuccess);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SuspendedApplicantCannotBeApprovedOrReceiveCredits(bool suspendOwner)
+    {
+        await using var h = await TestHost.CreateAsync();
+        var admin = await h.Admin("verify");
+        var app = (await h.Run<IVerificationFacade, IReadOnlyList<ApplicationDto>>(f => f.ListQueueAsync(admin))).Single(a => a.Subject == VerificationSubject.Startup);
+        await OpenEvidence(h, admin, app.Id);
+        Task Suspend(bool value) => h.Db(async db =>
+        {
+            var startup = await db.Startups.SingleAsync(s => s.Id == app.SubjectId);
+            if (suspendOwner) (await db.UserAccounts.FindAsync(startup.OwnerAccountId))!.IsSuspended = value;
+            else startup.IsSuspended = value;
+            return await db.SaveChangesAsync();
+        });
+        Task<Result> Approve() => h.Run<IVerificationFacade, Result>(f => f.ApproveAsync(admin, app.Id, "NID and selfie match"));
+        await Suspend(true);
+        Assert.True((await Approve()).IsFailure);
+        Assert.Equal(0, await h.Db(db => db.Wallets.Where(w => w.StartupId == app.SubjectId).SumAsync(w => w.WelcomeBalance)));
+        await Suspend(false);
+        Assert.True((await Approve()).IsSuccess);
+        Assert.Equal((20, 0), await Wallet(h, app.SubjectId));
+    }
+
     [Fact]
     public async Task T05_WelcomeTokens_AreGrantedExactlyOnce_EvenAfterReverification()
     {

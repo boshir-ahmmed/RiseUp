@@ -91,4 +91,4 @@ public static class BusinessForms
 }
 
 public sealed record BusinessCase(string Company, string Country, string Industry, bool Reviewer,
-    ProfileEvidence Item, IReadOnlyList<ProfileEvidence> Checks, BusinessVerification Status, Dictionary<string, string> Values);
+    ProfileEvidence Item, IReadOnlyList<ProfileEvidence> Checks, BusinessVerification Status, string ScopeFingerprint, Dictionary<string, string> Values);

@@ -93,12 +93,17 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         using var investor = await Login(Investor);
         using var reviewer = await Login("verify@riseup.example");
         using var finance = await Login("finance@riseup.example");
+        Assert.Contains("Registration not declared", await investor.GetStringAsync("/startups/1"));
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
             (await db.Startups.SingleAsync(s => s.Id == 1)).LegalStructure = RiseUp.Entities.Common.LegalStructure.SoleProprietorship;
             await db.SaveChangesAsync();
         }
+        var declared = await investor.GetStringAsync("/startups/1");
+        Assert.Contains("Sole proprietorship", declared);
+        Assert.Contains("Self-declared", declared);
+        Assert.DoesNotContain("Trade licence verified", declared);
         var dashboard = await founder.GetStringAsync("/profile-evidence");
         var path = Capture(dashboard, @"href=""(/profile-evidence/business/\d+)"" aria-label=""Start form · Trade licence");
         var form = await founder.GetStringAsync(path);
@@ -138,8 +143,9 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         for (var n = 0; n < keys.Length; n++) review[$"checkedFields[{n}]"] = keys[n];
         await Submit(reviewer, submitted, path + "/decision", review);
         Assert.Equal(HttpStatusCode.Conflict, (await reviewer.PostAsync(path + "/decision", new FormUrlEncodedContent(review))).StatusCode);
-        await Submit(reviewer, await reviewer.GetStringAsync(path), "/profile-evidence/checklist",
-            new() { ["startupId"] = "1", ["confirm"] = "true", ["note"] = "Reviewed applicable trade and tax requirements." });
+        var scopePage = await reviewer.GetStringAsync(path);
+        await Submit(reviewer, scopePage, "/profile-evidence/checklist",
+            new() { ["scopeFingerprint"] = Hidden(scopePage, "scopeFingerprint"), ["startupId"] = "1", ["confirm"] = "true", ["note"] = "Reviewed applicable trade and tax requirements." });
         var profile = await investor.GetStringAsync("/startups/1");
         Assert.Contains("1 of 2 checks verified", profile);
         Assert.DoesNotContain("PRIVATE-TL", profile);
@@ -182,6 +188,8 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         await Submit(reviewer, submitted, taxPath + "/decision", approval);
         profile = await investor.GetStringAsync("/startups/1");
         Assert.Contains("Business verified", profile);
+        Assert.Contains("Trade licence verified", profile);
+        Assert.DoesNotContain("RJSC registration verified", profile);
         Assert.DoesNotContain("123456789012", profile);
         Assert.DoesNotContain("private-proof.png", profile);
         Assert.DoesNotContain("All fields match.", profile);
@@ -263,6 +271,36 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ExpandedDemoKeepsExistingWorkAndPublishesOnlySampleApprovals()
+    {
+        using var guest = Browser();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        var nodi = await db.Startups.SingleAsync(s => s.Name == "Nodi Freight");
+        nodi.LegalStructure = RiseUp.Entities.Common.LegalStructure.Partnership;
+        var pair = await db.Connections.SingleAsync();
+        db.InvestmentRevisions.Add(new() { ConnectionId = pair.Id, ProposedByAccountId = nodi.OwnerAccountId,
+            AmountPaisa = 123456700, AsOf = new DateOnly(2025, 1, 1) });
+        await db.SaveChangesAsync();
+        scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<SeedOptions>>().Value.IncludeNetwork = true;
+        await scope.ServiceProvider.GetRequiredService<DemoDataSeeder>().SeedAsync();
+
+        var edited = WebUtility.HtmlDecode(await guest.GetStringAsync($"/startups/{nodi.Id}"));
+        Assert.Contains("Partnership", edited);
+        Assert.Contains("Self-declared", edited);
+        Assert.DoesNotContain("৳12,34,567", edited);
+        Assert.Single(await db.InvestmentRevisions.Where(r => r.ConnectionId == pair.Id).ToListAsync());
+        var aruna = await db.Startups.SingleAsync(s => s.Name == "Aruna Dispatch");
+        var profile = WebUtility.HtmlDecode(await guest.GetStringAsync($"/startups/{aruna.Id}"));
+        Assert.Contains("RJSC registration verified", profile);
+        Assert.Contains("6 of 6 checks verified", profile);
+        Assert.Contains("confirmed investors", profile);
+        Assert.Contains("Document verified by counterparty", profile);
+        Assert.DoesNotContain("Demo review completed", profile);
+        Assert.DoesNotContain("Demo-Incorporation.pdf", profile);
+    }
+
+    [Fact]
     public async Task InvestmentRequiresSeparateMutualConsentForListingAndAmountOnBothProfiles()
     {
         using var founder = await Login(Founder);
@@ -276,6 +314,8 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
                 var profile = WebUtility.HtmlDecode(await guest.GetStringAsync(path));
                 var section = Capture(profile, @"id=""confirmed-investments"">([\s\S]*?)</section>");
                 Assert.Equal(listed, section.Contains("Confirmed by both parties"));
+                Assert.Equal(listed && !amountVisible, section.Contains("Amount private"));
+                Assert.Equal(amountVisible, section.Contains("Disclosed total"));
                 Assert.Equal(amountVisible, section.Contains("৳12,34,567.89"));
             }
         }

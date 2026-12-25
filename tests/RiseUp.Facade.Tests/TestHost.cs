@@ -98,6 +98,10 @@ public sealed class TestHost : IAsyncDisposable
         return await action(scope.ServiceProvider.GetRequiredService<TFacade>());
     }
 
+    public Task<string> ChecklistScope(int id) => Db(async db =>
+        Entities.Verification.BusinessChecklist.Fingerprint(await db.Startups.SingleAsync(s => s.Id == id),
+            await db.Set<Entities.Verification.ProfileEvidence>().Where(e => e.StartupId == id).ToListAsync()));
+
     public async Task<T> Db<T>(Func<RiseUpDbContext, Task<T>> query)
     {
         using var scope = Services.CreateScope();

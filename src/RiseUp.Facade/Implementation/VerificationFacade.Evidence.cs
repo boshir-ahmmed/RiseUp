@@ -16,10 +16,16 @@ public sealed partial class VerificationFacade
         return documents.Count == required.Count && required.SetEquals(documents);
     }
 
-    private async Task<bool> IsSubjectActiveAsync(VerificationApplication app, CancellationToken ct) =>
-        app.Subject == VerificationSubject.Startup
-            ? app.StartupId is int sid && await startups.GetByIdAsync(sid, ct) is { IsDeleted: false }
-            : app.InvestorId is int iid && await investors.GetByIdAsync(iid, ct) is { IsDeleted: false };
+    private async Task<bool> IsSubjectActiveAsync(VerificationApplication app, CancellationToken ct)
+    {
+        int? accountId = app.Subject == VerificationSubject.Startup
+            ? app.StartupId is int sid ? (await startups.GetManyAsync([sid], ct)).SingleOrDefault(s => !s.IsDeleted && !s.IsSuspended)?.OwnerAccountId : null
+            : app.InvestorId is int iid ? (await investors.GetManyAsync([iid], ct)).SingleOrDefault(i => !i.IsDeleted && !i.IsSuspended)?.AccountId : null;
+        return accountId is int id && await ActiveAccountAsync(id, ct);
+    }
+
+    private async Task<bool> ActiveAccountAsync(int id, CancellationToken ct) =>
+        (await accounts.GetManyAsync([id], ct)).Any(a => a.DeletedAtUtc == null && !a.IsSuspended);
 
     public async Task<Result<PdfPagePreview>> PreviewEvidenceAsync(Actor admin, int applicationId, int documentId, int page, CancellationToken ct = default)
     {
@@ -104,6 +110,19 @@ public sealed partial class VerificationFacade
 
     public async Task ProcessEvidenceErasureAsync(CancellationToken ct = default)
     {
+        foreach (var removal in await profileEvidence.PendingRemovalsAsync(ct))
+        {
+            removal.Attempts++;
+            try
+            {
+                await storage.DeleteAsync(removal.Payload, ct);
+                removal.ProcessedAtUtc = clock.UtcNow;
+                removal.Payload = "";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { logger.LogWarning("Replaced proof cleanup {Id} will be retried.", removal.Id); }
+            await uow.SaveChangesAsync(ct);
+        }
         foreach (var evidence in await profileEvidence.ListDeletedSubjectsAsync(ct))
         {
             try

@@ -79,7 +79,7 @@ public sealed class StartupFacade(IStartupRepository startups, IInvestorReposito
             cards.Add(card);
         }
         var pending = investor is null ? null : await connections.GetPendingForPairAsync(s.Id, investor.Id, ct);
-        var canInvite = verifiedInvestor && investor!.NoFeePledgeAcceptedAtUtc != null && s.IsActiveVerifiedAt(now) && !isConnected && pending is null
+        var canInvite = verifiedInvestor && investor!.HasCurrentAffiliation && investor.NoFeePledgeAcceptedAtUtc != null && s.IsActiveVerifiedAt(now) && !isConnected && pending is null
             && await connections.GetBlockAsync(s.Id, investor!.Id, ct) is null
             && await connections.GetActiveCooldownAsync(s.Id, investor.Id, RequestType.Invitation, now, ct) is null;
 

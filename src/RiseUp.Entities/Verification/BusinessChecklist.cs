@@ -2,9 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using RiseUp.Entities.Common;
 using RiseUp.Entities.Startups;
-using RiseUp.Entities.Verification;
 
-namespace RiseUp.Facade.Verification;
+namespace RiseUp.Entities.Verification;
 
 /// <summary>Versioned RiseUp evidence baseline, not a statutory compliance catalogue.
 /// A reviewer must confirm jurisdiction, tax, representation and sector-specific applicability.</summary>

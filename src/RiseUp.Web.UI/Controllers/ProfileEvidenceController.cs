@@ -119,9 +119,9 @@ public sealed class ProfileEvidenceController(IProfileEvidenceFacade evidence, I
     }
 
     [Authorize(Policy = Policies.VerificationAdmin), HttpPost("/profile-evidence/checklist")]
-    public async Task<IActionResult> Checklist(int startupId, string? note, bool confirm, CancellationToken ct)
+    public async Task<IActionResult> Checklist(int startupId, string? note, bool confirm, string? scopeFingerprint, CancellationToken ct)
     {
-        Flash(confirm ? await evidence.ConfirmChecklistAsync(Actor, startupId, note ?? "", ct) : await evidence.EnsureChecklistAsync(Actor, startupId, ct));
+        Flash(confirm ? await evidence.ConfirmChecklistAsync(Actor, startupId, note ?? "", scopeFingerprint ?? "", ct) : await evidence.EnsureChecklistAsync(Actor, startupId, ct));
         return RedirectToAction(nameof(Index));
     }
 
@@ -135,10 +135,10 @@ public sealed class ProfileEvidenceController(IProfileEvidenceFacade evidence, I
     }
 
     [Authorize(Policy = Policies.VerificationAdmin), HttpPost("/profile-evidence/{id:int}/review")]
-    public async Task<IActionResult> Review(int id, bool approve, bool required, DateOnly? expires, string note, bool nameMatches, string? sourceChecked, CancellationToken ct)
+    public async Task<IActionResult> Review(int id, bool approve, bool required, DateOnly? expires, string note, bool nameMatches, string? sourceChecked, Guid version, CancellationToken ct)
     {
         if (!ModelState.IsValid) return BadRequest();
-        Flash(await evidence.ReviewAsync(Actor, id, approve, required, expires, note, ct, new BusinessReviewInput(nameMatches, sourceChecked ?? "")));
+        Flash(await evidence.ReviewAsync(Actor, id, approve, required, expires, note, ct, new BusinessReviewInput(nameMatches, sourceChecked ?? ""), version));
         return RedirectToAction(nameof(Index));
     }
 }

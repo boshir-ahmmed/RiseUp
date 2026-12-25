@@ -22,7 +22,11 @@
             @if (Model.Type == RequestType.Pitch) { <a class="btn @(incoming && Model.Status == RequestStatus.Pending ? "btn-primary" : "btn-outline") btn-sm" href="/pitch-room/@(Model.Id)@(Model.InfoRequested ? "#information" : "")">@roomLabel</a> }
             @if (incoming && Model.Status == RequestStatus.Pending)
             {
-                @if (!owner.IsVerified || (actor.IsInvestor && !owner.Checks.AffiliationVerified))
+                @if (actor.IsFounder && !Model.InvestorReady)
+                {
+                    <span class="small muted">Waiting for investor verification</span>
+                }
+                else if (!owner.IsVerified || (actor.IsInvestor && !owner.Checks.AffiliationVerified))
                 {
                     <a class="btn btn-outline btn-sm" href="/verification?pitch=@Model.Id">@(owner.IsVerified ? "Verify affiliation" : "Verify identity") to accept</a>
                 }
