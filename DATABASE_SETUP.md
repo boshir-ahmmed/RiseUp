@@ -82,6 +82,18 @@ A fresh installation has **338 user accounts** (208 founders, 126 investors and 
 
 All these logins use `Demo#2026pass`. Existing demo accounts also work. The network includes pitches in several decision states, invitations, investment shortlists, saved posts, comments, attachments, meetings, sample PDFs, promotions, BDT sandbox payment orders and corresponding credit ledgers. Original demo accounts provide the verification and moderation queues.
 
+### Demonstrate registration and investments
+
+A fresh full demo has 807 business checks, 682 connected pairs with private conversations, 2,407 messages, 681 meetings and 1,350 pitches and invitations. The investment records include 496 mutually published listings, 20 confirmations kept private and 84 pending proposals. The remaining proposals are declined or withdrawn. The 362 historical profile claims are counted separately.
+
+1. Open **Nodi Freight** as a guest. Check the legal structure, six business checks and founder identity. Follow **Sadia Haque** from the Investors panel to see the same investment on her profile. Only mutually disclosed amounts contribute to the total.
+2. Compare **Taka Ledger** for a sole proprietorship, **Shasthyo Link** for a partially verified business and **Aruna Exchange** for a complete company example. **Aruna Supply** has no registration declaration. The evidence is fictional and does not represent a government lookup.
+3. Sign in as `farhan@nodifreight.example` and open the investment request in Alerts. Review the sample PDF before confirming the amount. The transaction remains private until the second consent step.
+4. Use `investor043@network.riseup.example` in another browser to open the connected Nodi Freight profile and **Investment record**. Allow public listing on both sides. First keep the amount private, then allow the amount on both sides and refresh the guest profile.
+5. Open **Requests** for pending invitations or use the Aruna Dispatch logins above to demonstrate pitch questions, document replies, group messages and meetings.
+
+The trust examples install once on eligible fictional profiles. Older demos may have fewer examples because existing checklists, proposals, blocked pairs and previous requests are preserved. No database reset or additional migration is required.
+
 Run the same install command after pulling the update to add the network to an existing RiseUp demo. It is installed in a transaction and recorded once. Later runs retain edits, deleted samples, wallet balances and activity dates. For a small test fixture on a fresh database, set `Seed:IncludeNetwork` to `false`.
 
 To verify the imported network in SSMS, select the same database you configured for the site and run:
@@ -91,7 +103,13 @@ SELECT DB_NAME() AS DatabaseName,
        (SELECT COUNT(*) FROM dbo.UserAccounts) AS UserAccounts,
        (SELECT COUNT(*) FROM dbo.Startups) AS Startups,
        (SELECT COUNT(*) FROM dbo.InvestorProfiles) AS Investors,
-       (SELECT COUNT(*) FROM dbo.InvestorClaims) AS Investments,
+       (SELECT COUNT(*) FROM dbo.InvestorClaims) AS HistoricalClaims,
+       (SELECT COUNT(*) FROM dbo.ProfileEvidence WHERE StartupId IS NOT NULL) AS BusinessChecks,
+       (SELECT COUNT(*) FROM dbo.Connections) AS Connections,
+       (SELECT COUNT(*) FROM dbo.Messages) AS Messages,
+       (SELECT COUNT(*) FROM dbo.InvestmentRevisions WHERE Decision = 0) AS PendingInvestments,
+       (SELECT COUNT(*) FROM dbo.InvestmentRevisions WHERE Decision = 1
+           AND CompanyApprovedPublication = 1 AND InvestorApprovedPublication = 1) AS PublishedRevisions,
        (SELECT COUNT(*) FROM dbo.TeamAccounts) AS TeamLogins;
 ```
 

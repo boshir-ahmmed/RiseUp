@@ -1,14 +1,28 @@
 @model (IReadOnlyList<PublishedInvestment> Rows, bool Startup)
 <section class="card card-b" id="confirmed-investments">
     <h2>@(Model.Startup ? "Investors" : "Invested in")</h2>
-    @if (Model.Rows.Count == 0) { <p class="small muted mb0">No investments have been confirmed by both parties yet.</p> }
+    @if (Model.Rows.Count == 0) { <p class="small muted mb0">No confirmed investments have been made public yet.</p> }
+    else
+    {
+        var disclosed = Model.Rows.Where(r => r.AmountBdt.HasValue).ToList();
+        <div class="row small">
+            <strong>@Model.Rows.Count @(Model.Startup ? Model.Rows.Count == 1 ? "investor" : "investors" : Model.Rows.Count == 1 ? "startup" : "startups")</strong>
+            @if (disclosed.Count > 0) {
+                <span>Disclosed total · <strong>@Ui.Bdt(disclosed.Sum(r => r.AmountBdt))</strong></span>
+            }
+            @if (Model.Rows.Any(r => r.DocumentReviewed)) {
+                <span class="badge b-ver">@Model.Rows.Count(r => r.DocumentReviewed) with reviewed documents</span>
+            }
+        </div>
+        <p class="small muted">Both parties approved each listing. Only amounts they agreed to share are shown.</p>
+    }
     @foreach (var row in Model.Rows)
     {
         var name = Model.Startup ? row.InvestorName : row.StartupName;
         var href = Model.Startup ? $"/investors/{row.InvestorId}" : $"/startups/{row.StartupId}";
         <div class="dossier-investment">
             <span class="dossier-monogram" aria-hidden="true">@Ui.Initials(name)</span>
-            <div><a href="@href"><strong>@name</strong></a><small>@if (row.AmountBdt.HasValue) { <span>@Ui.Bdt(row.AmountBdt) · </span> } @row.AsOf.ToString("dd MMM yyyy")</small></div>
+            <div><a href="@href"><strong>@name</strong></a><small>@(row.AmountBdt.HasValue ? Ui.Bdt(row.AmountBdt) : "Amount private") · @row.AsOf.ToString("dd MMM yyyy")</small></div>
             <span class="badge b-ver">@(row.DocumentReviewed ? "Document verified by counterparty" : "Confirmed by both parties")</span>
         </div>
     }
