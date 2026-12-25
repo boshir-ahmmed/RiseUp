@@ -3,56 +3,94 @@
 @{
     var a = Model.Actor;
     var s = Model.Shell;
-    var saved = Model.Path == "/" && Context.Request.Query["tab"] == "saved";
     var member = a.IsFounder || a.IsInvestor;
+    var saved = member && Model.Path == "/" && Context.Request.Query["tab"] == "saved";
     var discovery = member && Model.IsOn("/discover");
-    var links = new List<TopItem> { new("/", "Feed", "home") };
+    var groups = new List<(string Title, TopItem[] Links)>();
+    var explore = new List<TopItem> { new("/", "Feed", "home") };
+    if (!a.IsAnyAdmin)
+    {
+        explore.AddRange([new("/startups", "Startups", "rocket"), new("/investors", "Investors", "building")]);
+        if (!a.IsTeamMember) explore.Add(new("/reels", "Reels", "play"));
+    }
+    groups.Add(("Explore", explore.ToArray()));
+
     if (a.IsAnyAdmin)
     {
-        foreach (var item in Model.Nav.Where(n => n.Group == "Administration"))
-        {
-            links.Add(new(item.Href, item.Label, item.Href == "/admin" ? "dashboard" : "shield"));
-        }
+        groups.Add(("Administration", Model.Nav.Where(n => n.Group == "Administration")
+            .Select(n => new TopItem(n.Href, n.Label, n.Href == "/admin" ? "dashboard" : "shield", n.Badge)).ToArray()));
     }
-    else
+    else if (member)
     {
-        links.AddRange([new("/startups", "Startups", "rocket"), new("/investors", "Investors", "building")]);
-        if (member)
+        if (a.IsFounder)
         {
-            links.AddRange([new("/reels", "Reels", "play"), new("/?tab=saved", "Saved", "save")]);
-            links.Add(new("/requests", a.IsFounder ? "Requests" : "Pitches", a.IsFounder ? "inbox" : "layers", s.PendingBadge));
-            links.Add(a.IsFounder ? new("/pitches", "Pitch Studio", "pitch") : new("/shortlist", "Shortlist", "star"));
-            links.Add(new("/verification", "Verification", "shield"));
-            links.Add(new("/dashboard", "Dashboard", "dashboard"));
-            if (a.IsFounder) links.AddRange([new("/team", "Team", "team"), new("/wallet", "Wallet", "wallet")]);
-            links.AddRange([new("/library", a.IsFounder ? "Library" : "Shared files", "folder"),
-                new("/my-posts", "My posts", "edit"), new("/settings", a.IsFounder ? "Startup profile" : "Preferences", "preferences")]);
-        }
-        else if (a.IsTeamMember)
-        {
-            links.AddRange([new("/profile-evidence", "Verification", "shield"), new("/conversations", "Messages", "msg", s.UnreadMessages)]);
+            groups.Add(("Fundraising", [
+                new("/requests", "Requests", "inbox", s.PendingBadge),
+                new("/pitches", "Pitch Studio", "pitch")
+            ]));
+            groups.Add(("My startup", [
+                new("/dashboard", "Dashboard", "dashboard"),
+                new("/settings", "Startup profile", "preferences"),
+                new("/verification", "Verification", "shield"),
+                new("/team", "Team", "team"),
+                new("/wallet", "Wallet", "wallet")
+            ]));
         }
         else
         {
-            links.AddRange([new("/reels", "Reels", "play"), new("/pricing", "Pricing", "wallet"), new("/faq", "Help", "cmt")]);
+            groups.Add(("Investing", [
+                new("/dashboard", "Dashboard", "dashboard"),
+                new("/requests", "Pitches", "layers", s.PendingBadge),
+                new("/shortlist", "Shortlist", "star")
+            ]));
+            groups.Add(("Account", [
+                new("/verification", "Verification", "shield"),
+                new("/settings", "Preferences", "preferences")
+            ]));
         }
+        groups.Add(("My content", [
+            new("/my-posts", "My posts", "edit"),
+            new("/?tab=saved", "Saved", "save"),
+            new("/library", a.IsFounder ? "Library" : "Shared files", "folder")
+        ]));
     }
-    links.Add(new("/tools", "All tools", "tiles"));
+    else if (a.IsTeamMember)
+    {
+        groups.Add(("Workspace", [
+            new("/conversations", "Messages", "msg", s.UnreadMessages),
+            new("/profile-evidence", "Verification", "shield")
+        ]));
+    }
+    else
+    {
+        groups.Add(("About RiseUp", [new("/pricing", "Pricing", "wallet"), new("/faq", "Help", "cmt")]));
+    }
 }
 <aside class="desktop-only desktop-sidebar @(member ? "member-sidebar" : null)" aria-label="RiseUp">
     <partial name="_Wordmark" />
     <nav aria-label="Workspace shortcuts">
-    @foreach (var item in links)
-    {
-        var active = a.IsFounder && Model.IsOn("/profile-evidence") ? item.Href == "/verification" : discovery ? item.Href == (a.IsFounder ? "/investors" : "/startups")
-            : saved ? item.Href == "/?tab=saved" : Model.IsOn(item.Href);
-        var attention = item.Href == "/verification" && (!s.IsVerified || (a.IsInvestor && !s.Checks.AffiliationVerified));
-        <a href="@item.Href" aria-current="@(active ? "page" : null)">
-            <partial name="_Icon" model="item.Icon" /> @item.Label
-            @if (item.Badge > 0) { <span class="nav-count">@item.Badge</span> }
-            @if (attention) { <span class="nav-attention"><span class="sr">Review checks</span></span> }
+        @for (var i = 0; i < groups.Count; i++)
+        {
+            var group = groups[i];
+            <div class="sidebar-group" role="group" aria-labelledby="sidebar-group-@i">
+                <h2 id="sidebar-group-@i">@group.Title</h2>
+                @foreach (var item in group.Links)
+                {
+                    var active = a.IsFounder && Model.IsOn("/profile-evidence") ? item.Href == "/verification"
+                        : discovery ? item.Href == (a.IsFounder ? "/investors" : "/startups")
+                        : saved ? item.Href == "/?tab=saved" : Model.IsOn(item.Href);
+                    var attention = item.Href == "/verification" && (!s.IsVerified || (a.IsInvestor && !s.Checks.AffiliationVerified));
+                    <a href="@item.Href" aria-current="@(active ? "page" : null)">
+                        <partial name="_Icon" model="item.Icon" /> @item.Label
+                        @if (item.Badge > 0) { <span class="nav-count">@item.Badge</span> }
+                        @if (attention) { <span class="nav-attention"><span class="sr">Review checks</span></span> }
+                    </a>
+                }
+            </div>
+        }
+        <a class="sidebar-tools" href="/tools" aria-current="@(Model.IsOn("/tools") ? "page" : null)">
+            <partial name="_Icon" model='"tiles"' /> All tools
         </a>
-    }
     </nav>
     @if (a.IsAuthenticated)
     {

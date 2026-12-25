@@ -24,6 +24,24 @@ async function checkRole(browser, role, login) {
     const founder = role === 'founder';
     const investor = role === 'investor';
     const link = (nav, path) => nav.locator('a[href="' + path + '"]');
+    const sections = {
+        founder: ['Explore', 'Fundraising', 'My startup', 'My content'],
+        investor: ['Explore', 'Investing', 'Account', 'My content'],
+        team: ['Explore', 'Workspace'],
+        guest: ['Explore', 'About RiseUp']
+    };
+    assert.deepEqual(await sidebar.getByRole('heading').allTextContents(), sections[role]);
+    for (const title of sections[role]) {
+        assert.ok(await sidebar.getByRole('group', { name: title, exact: true }).isVisible(), title);
+    }
+    const destinations = await sidebar.locator('a').evaluateAll(links => links.map(a => a.getAttribute('href')));
+    assert.equal(new Set(destinations).size, destinations.length, 'Duplicate sidebar link');
+    assert.equal(destinations.at(-1), '/tools');
+    if (founder || investor) {
+        const content = sidebar.getByRole('group', { name: 'My content' });
+        for (const path of ['/my-posts', '/?tab=saved', '/library']) assert.ok(await link(content, path).isVisible());
+        assert.ok(await link(sidebar.getByRole('group', { name: founder ? 'My startup' : 'Account' }), '/verification').isVisible());
+    }
     for (const path of ['/team', '/wallet', '/pitches']) assert.equal(await link(sidebar, path).isVisible(), founder, path);
     assert.equal(await link(sidebar, '/shortlist').isVisible(), investor);
     assert.equal(await tabs.isVisible(), founder || investor);
