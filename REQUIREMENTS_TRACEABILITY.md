@@ -2,7 +2,7 @@
 
 Status of all 253 binding requirements (master prompt Appendix A). **Tested** = covered by an automated test
 (test names in `tests/`); **Implemented** = built and exercised manually/E2E; **Partial / Blocked / Not verified** = honest gaps.
-Summary after the [connected workflow](docs/connected-workflow-review.md) and [confidential library](docs/confidential-library-review.md) reviews includes **Tested** 153, **Implemented** 68, **Partial** 24, **Supported** 3, **Not verified** 3, **Deployment concern** 1, **Documented** 1. See [audit review](docs/claude-audit-review.md) for scope and remaining gaps.
+Summary after the [connected workflow](docs/connected-workflow-review.md), [confidential library](docs/confidential-library-review.md) and [publishing](docs/publication-workflow-review.md) reviews includes **Tested** 157, **Implemented** 64, **Partial** 24, **Supported** 3, **Not verified** 3, **Deployment concern** 1, **Documented** 1. See [audit review](docs/claude-audit-review.md) for scope and remaining gaps.
 
 
 ## 1.1 User requirements
@@ -178,8 +178,8 @@ Summary after the [connected workflow](docs/connected-workflow-review.md) and [c
 | FR-106 | Authorized administrators may inspect private-chat content only in response to a report and with an auditable reason, not through routine browsing. | Tested | T34 |
 | FR-107 | Comments, replies and private-chat messages shall use user reports and administrator moderation rather than routine AI content review. | Tested | T25 |
 | FR-108 | Changes in verification validity shall not automatically end already established group chats, except when an independent suspension or blocking res… | Tested | T16 |
-| FR-109 | Only verified Main Startup Owners shall publish, edit or remove startup posts, including announcements, milestones, product updates, achievements, … | Implemented |  |
-| FR-110 | AI Model 1 shall automatically approve or reject each proposed new or edited startup post before it becomes public. | Tested | T18 |
+| FR-109 | Only verified Main Startup Owners shall publish, edit or remove startup posts, including announcements, milestones, product updates, achievements, … | Tested | PublicationAndDraftsRequireTheCurrentAccount, EligibilityMustStillHoldWhenReviewReturns, PostFormsRequireExplicitIntentAndOwnerCanWithdrawPublication |
+| FR-110 | AI Model 1 shall automatically approve or reject each proposed new or edited startup post before it becomes public. | Tested | T18, DelayedReviewCannotPublishOverNewerDraft, UnknownReviewVerdictKeepsPreviousApprovalAndSavesRevision |
 | FR-111 | AI-rejected content shall not be published; the founder may edit it and request a fresh AI check without an administrator appeal. | Tested | T18 |
 | FR-112 | If AI Model 1 fails, post content shall remain a draft rather than bypass moderation or receive routine administrator pre-approval. | Tested | T08 |
 | FR-113 | Public visitors shall read approved public posts and comments without being able to perform social interactions. | Tested | E2E visitor like blocked |
@@ -187,7 +187,7 @@ Summary after the [connected workflow](docs/connected-workflow-review.md) and [c
 | FR-115 | The platform shall not provide public Member accounts, general-user social engagement or post bookmarking. | Implemented |  |
 | FR-116 | Authors may remove their own comments/replies, and authorized Moderators may act on reported content in line with policy. | Implemented |  |
 | FR-117 | The startup dashboard shall display permitted views, likes, comments, shares and post analytics. | Partial | likes/comments/shares/views + promotion analytics; dedicated post analytics page pending |
-| FR-118 | Posts shall support a title of up to 150 characters, body of up to 5,000 characters and an optional image of up to 5 MB. | Implemented | Post composer supports title/body and optional scanned image upload via AttachImageAsync; published media and upload validation are exercised in tests. |
+| FR-118 | Posts shall support a title of up to 150 characters, body of up to 5,000 characters and an optional image of up to 5 MB. | Tested | ImageLimitAndBothVideoScansAreEnforced, SuspensionDuringVideoReplacementLeavesOriginalAttachmentIntact (5 MB boundary using test metadata). |
 | FR-119 | Public post comments shall support up to 1,000 characters and replies up to three nested levels. | Tested | T25b |
 | FR-120 | Startup profile views shall be deduplicated to at most one per user or anonymous session per startup in a 24-hour period. | Implemented |  |
 | FR-121 | Exactly 20 one-time Welcome tokens shall be credited only when a startup first completes successful verification. | Tested | T05 |
@@ -205,19 +205,19 @@ Summary after the [connected workflow](docs/connected-workflow-review.md) and [c
 | FR-133 | RiseUp shall process platform-token purchases only, not investment commitments, escrow accounts or investor-to-startup payment transfers. | Implemented |  |
 | FR-134 | Verified startups shall be able to promote eligible approved posts using purchased tokens. | Tested | T06_T28 |
 | FR-135 | The promotion service shall offer administrator-configurable fixed-duration packages of 1, 3 and 7 days. | Implemented |  |
-| FR-136 | Promotion prices shall be specified in Purchased tokens and debited when the purchase is completed. | Tested | T06_T28 |
+| FR-136 | Promotion prices shall be specified in Purchased tokens and debited when the purchase is completed. | Tested | T06_T28, PromotionFormRequiresCurrentPriceAndCannotBeReplayedAfterExpiry, SqlServerCommerceTests |
 | FR-137 | Promoted posts shall be clearly labelled Promoted and shown in authorized promotional placements and relevant discovery feeds. | Implemented |  |
 | FR-138 | AI Model 2 shall select relevant audiences using industry, investment stage and investor interests while observing data visibility rules. | Partial | Model 2 relevance used in feed ordering; explicit audience-targeting records pending |
 | FR-139 | If AI Model 2 is unavailable, rule-based targeting shall continue active promotions using industry, stage and interests without pausing time or cha… | Tested | T26 |
 | FR-140 | AI audience targeting shall resume automatically after model recovery, and promotion impressions, clicks and engagement shall continue to be counted. | Implemented | counting continues; switches back automatically when the model call succeeds |
-| FR-141 | Promotion purchases shall normally be non-refundable if cancelled by a founder or later removed for a policy violation. | Implemented |  |
+| FR-141 | Promotion purchases shall normally be non-refundable if cancelled by a founder or later removed for a policy violation. | Tested | WithdrawalEndsPaidPlacementWithoutRefundAndCannotBeReopened (owner withdrawal). Policy removal remains untested. |
 | FR-142 | A refund of promotion cost shall be considered only for a confirmed technical failure by RiseUp to activate the purchased promotion. | Partial | manual Finance remediation via ledger adjustment; no automated refund flow |
 | FR-143 | Existing paid promotions shall pause on temporary account suspension or verification lapse and resume with remaining paid duration upon eligible re… | Tested | T06_T28 |
-| FR-144 | Founders shall see promotion status, remaining duration and authorized performance analytics. | Implemented |  |
+| FR-144 | Founders shall see promotion status, remaining duration and authorized performance analytics. | Tested | StaleOwnerCannotSeeCampaignsOrSpendPurchasedCredits, OwnerCanRenewAtExactEndWithoutWaitingForWorker, T26 |
 | FR-145 | On ordinary verification expiry, the system shall prevent new pitches, invitations, post publishing and promotion purchases until re-verified. | Tested | T17 |
 | FR-146 | When a startup or investor loses ordinary verified status, all related still-pending pitches and invitations shall be cancelled; previously deliver… | Tested | T17 |
 | FR-147 | Ordinary verification lapse shall not by itself disable messaging in previously created group chats. | Tested | T16 |
-| FR-148 | Paid promotions active at verification lapse shall pause and preserve unused time for resumption after successful re-verification. | Tested | T17 |
+| FR-148 | Paid promotions active at verification lapse shall pause and preserve unused time for resumption after successful re-verification. | Tested | T17, DelayedWorkerStopsServingAtVerificationExpiryAndBanksOnlyEligibleTime, T06_T28 |
 | FR-149 | Confirmed fraud or policy-based suspension shall block new requests, postings and existing group messaging until reinstatement. | Tested | T16 |
 | FR-150 | On suspension or verification revocation for misconduct, pending pitches and invitations shall be cancelled without refund of previously delivered … | Tested | T16 |
 | FR-151 | Active promotions shall pause during suspension and resume with remaining duration if the affected startup becomes eligible again. | Tested | T06_T28 |

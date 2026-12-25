@@ -126,4 +126,59 @@ public class PublicationWorkflowTests
         Assert.Equal(ErrorCodes.InvalidMedia, publish.Error.Code);
         Assert.Null(await h.Db(db => db.Posts.Where(p => p.Id == id).Select(p => p.LiveTitle).SingleAsync()));
     }
+
+    private sealed class ReviewScanner : IMalwareScanner
+    {
+        public Func<Task> During { get; set; } = () => Task.CompletedTask;
+        public async Task<ScanVerdict> ScanAsync(Stream content, CancellationToken ct = default)
+        {
+            await During();
+            return ScanVerdict.Clean;
+        }
+    }
+
+    [Fact]
+    public async Task SuspensionDuringVideoReplacementLeavesOriginalAttachmentIntact()
+    {
+        var scanner = new ReviewScanner();
+        await using var h = await TestHost.CreateAsync(configure: s => s.AddSingleton<IMalwareScanner>(scanner));
+        var owner = await h.Founder();
+        var draft = await h.Run<IPostFacade, Result<int>>(p => p.SaveDraftAsync(owner, Update));
+        var image = await h.UploadAsync([1, 2, 3], "at-limit.jpg", "image/jpeg");
+        var original = image with { SizeBytes = BusinessRules.PostImageMaxBytes };
+        Assert.True((await h.Run<IPostFacade, Result>(p => p.AttachImageAsync(owner, draft.Value, original))).IsSuccess);
+        Assert.True((await h.Run<IPostFacade, Result<int>>(p => p.SubmitAsync(owner, Update with { PostId = draft.Value }))).IsSuccess);
+        var video = await h.UploadAsync([1, 2, 3], "replacement.mp4", "video/mp4", 15);
+        scanner.During = async () => await h.Db(async db =>
+        {
+            (await db.Startups.SingleAsync(s => s.Id == owner.StartupId)).IsSuspended = true;
+            return await db.SaveChangesAsync();
+        });
+        var result = await h.Run<IPostFacade, Result>(p => p.AttachVideoAsync(owner, draft.Value, video, null));
+        Assert.True(result.IsFailure);
+        var post = await h.Db(db => db.Posts.SingleAsync(p => p.Id == draft.Value));
+        Assert.Null(post.VideoMediaId);
+        Assert.True(await h.Db(db => db.MediaAssets.AnyAsync(m => m.Id == post.PosterMediaId &&
+            m.StorageKey == image.StorageKey && m.DeletedAtUtc == null)));
+        Assert.False(await h.Db(db => db.MediaAssets.AnyAsync(m => m.StorageKey == video.StorageKey)));
+    }
+
+    [Fact]
+    public async Task PrivateStartupPostsStayOutOfPublicProfileAndOwnerKeepsStudioAccess()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var owner = await h.Founder();
+        var startup = owner.StartupId!.Value;
+        var post = await h.Run<IPostFacade, Result<int>>(p => p.SubmitAsync(owner, Update));
+        Task<IReadOnlyList<FeedItemDto>> PublicPosts() =>
+            h.Run<IPostFacade, IReadOnlyList<FeedItemDto>>(p => p.ListForStartupAsync(Actor.Anonymous, startup));
+        Assert.Contains(await PublicPosts(), item => item.Id == post.Value);
+        await h.Db(async db =>
+        {
+            (await db.Startups.SingleAsync(s => s.Id == startup)).PublicationStatus = PublicationStatus.Draft;
+            return await db.SaveChangesAsync();
+        });
+        Assert.Empty(await PublicPosts());
+        Assert.Contains(await h.Run<IPostFacade, IReadOnlyList<OwnPostDto>>(p => p.ListOwnAsync(owner)), item => item.Id == post.Value);
+    }
 }
