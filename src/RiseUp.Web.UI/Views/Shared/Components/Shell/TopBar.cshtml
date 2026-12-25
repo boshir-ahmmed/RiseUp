@@ -3,7 +3,10 @@
 <partial name="_DesktopSidebar" model="Model" />
 <header class="tb" role="banner"><div class="tb-in">
     <partial name="_Wordmark" />
-    @if (Model.Path == "/") { <h1 class="desktop-only network-title">@(Context.Request.Query["tab"] == "saved" ? "Saved" : "Network")</h1> }
+    @if (Model.Path == "/" && Context.Request.Query["tab"] == "saved")
+    {
+        <h1 class="desktop-only saved-title">Saved</h1>
+    }
     <form class="tb-search profile-lookup" data-profiles="all" method="get" action="/search" role="search"><partial name="_Icon" model='"search"' /><label class="sr" for="tbq">Search startups and investors</label><input id="tbq" name="q" maxlength="100" placeholder="Search startups and investors…" autocomplete="off" /></form>
     @if (Model.Path == "/" && (Model.Actor.IsFounder || Model.Actor.IsInvestor))
     {

@@ -13,6 +13,10 @@
     var weekly = Model.Trending.Any(s => s.RecentViews > 0);
 }
 <div class="home-feed feed-wrap in-app">
+    @if (Model.Tab != "saved")
+    {
+        <h1 class="desktop-only sr">Feed</h1>
+    }
     <partial name="_NetworkBanner" />
     <nav class="desktop-only network-topics" aria-label="Browse updates">
         <a href="/" aria-current="@(mixed ? "page" : null)">All updates</a>

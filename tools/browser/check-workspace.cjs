@@ -6,10 +6,14 @@ assert.ok(['127.0.0.1', 'localhost'].includes(base.hostname));
 
 async function checkStickyHeader(page) {
     const header = page.locator('.workspace-frame > .tb');
+    const search = await header.locator('.tb-search').boundingBox();
+    const welcome = await page.locator('.network-welcome').boundingBox();
+    assert.ok(Math.abs(search.x - welcome.x) < 1, 'Search should align with the left edge of the feed');
+    assert.deepEqual(await header.locator('.tb-nav .lbl:visible').allTextContents(), ['Messages', 'Alerts']);
     await page.evaluate(() => window.scrollTo({ top: innerHeight, behavior: 'instant' }));
     assert.ok(await page.evaluate(() => scrollY > 200), 'The page needs enough content to scroll');
     assert.equal((await header.boundingBox()).y, 0, 'Desktop header scrolled out of reach');
-    for (const selector of ['#tbq', 'a[href="/conversations"]', 'a[href="/notifications"]', '.tb-mebtn']) {
+    for (const selector of ['#tbq', '.new-post', 'a[href="/conversations"]', 'a[href="/notifications"]', '.tb-mebtn']) {
         // Hit-test before clicking so Playwright cannot scroll a missing control back into view.
         assert.ok(await header.locator(selector).evaluate(el => {
             const rect = el.getBoundingClientRect();

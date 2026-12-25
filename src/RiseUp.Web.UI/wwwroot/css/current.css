@@ -364,12 +364,12 @@ input[type=file]::file-selector-button{border:0;padding:6px 10px;font-weight:600
  .profile-editor-preview{top:var(--bar-clearance)}
  .profile-editor [data-profile-panel],#startup-team{scroll-margin-top:0}
  .tb .brand,.tb-nav a:not([href="/conversations"],[href="/notifications"]),.tb-nav .lbl,.tb-mebtn .lbl{display:none}
- .tb .network-title{font-size:clamp(36px,3vw,48px);font-weight:890;letter-spacing:-.057em;line-height:1.03;margin:0 clamp(10px,1.65vw,32px) 0 0}
+ .tb .saved-title{font-size:clamp(36px,3vw,48px);font-weight:890;letter-spacing:-.057em;line-height:1.03;margin:0 clamp(10px,1.65vw,32px) 0 0}
  .tb .tb-search{flex:1;min-height:48px;box-shadow:var(--lift);background:linear-gradient(130deg,var(--surface),var(--surface-soft))}
  .tb-search input{font-size:16px;text-overflow:ellipsis}
  @media (max-width:1240px){
    .tb .tb-in,.tb .tb-nav{gap:10px}
-   .tb .network-title{margin-right:0}
+   .tb .saved-title{margin-right:0}
    .tb .tb-search input{font-size:14px}
  }
  .tb .new-post{min-height:48px;padding-inline:23px;font-size:17px}
@@ -380,9 +380,12 @@ input[type=file]::file-selector-button{border:0;padding:6px 10px;font-weight:600
  }
  .tb .tb-nav a:hover,.tb .tb-mebtn:hover,.post-bookmark:hover{background:var(--teal-l)}
  .tb .tb-nav a.on{background:var(--teal-l);border-color:var(--teal-d);color:var(--teal-d)}
- @media (min-width:1200px){
-   .tb .tb-nav a{flex-direction:row;gap:8px;padding-inline:14px;font-size:15px;font-weight:650}
-   .tb-nav .lbl{display:block}
+ .tb .tb-nav a{flex-direction:row;gap:8px;padding-inline:14px;font-size:15px;font-weight:650}
+ .tb-nav .lbl{display:block}
+ @media (max-width:1199px){
+   .tb .new-post{padding-inline:16px;font-size:16px}
+   .tb .tb-nav a{gap:6px;padding-inline:10px;font-size:14px}
+   .tb .saved-title ~ .tb-nav .lbl{display:none}
  }
  .tb-nav .dot{top:-4px;left:auto;right:-4px;background:#be4225}
  .tb-me{border:0;padding:0;margin:0;height:auto}
