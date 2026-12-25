@@ -4,6 +4,15 @@
     ViewData["Title"] = s.Name;
     var actor = CurrentActor.From(User);
     var spot = Model.Spotlight;
+    var proof = s.BusinessVerification?.RegistrationProof;
+    var registration = proof switch
+    {
+        BusinessDocumentType.Incorporation => "RJSC registration verified",
+        BusinessDocumentType.ForeignIncorporation => "Home-country registration verified",
+        BusinessDocumentType.PartnershipDeed => "Partnership deed verified",
+        BusinessDocumentType.TradeLicence => "Trade licence verified",
+        _ => s.LegalStructure == LegalStructure.Unregistered ? "Registration not declared" : "Self-declared"
+    };
 }
 <section class="section profile-page"><div class="container">
     <a href="/startups" class="small">← All startups</a>
@@ -15,7 +24,16 @@
             @if (s.FounderPublicName is not null) { <p class="small muted">Founder · @s.FounderPublicName</p> }
             <p class="lead prof-hl">@s.Tagline</p>
             <div class="row prof-meta">
-                @if (s.BusinessVerification is { } badge) { <a href="#business-verification" class="badge @(badge.Complete ? "b-ver" : "b-pend")">@(badge.Complete ? "✓ Business verified" : "Business · " + badge.Status)</a> }
+                <a href="#business-verification" class="badge @(proof.HasValue ? "b-ver" : "b-gray")">
+                    @if (s.LegalStructure != LegalStructure.Unregistered) { <span>@Ui.Structure(s.LegalStructure) · </span> }
+                    @registration
+                </a>
+                @if (s.BusinessVerification is { } badge) {
+                    <a href="#business-verification" class="badge @(badge.Complete ? "b-ver" : "b-pend")">@(badge.Complete ? "✓ Business verified" : badge.Status) · @badge.Approved/@badge.Required checks</a>
+                }
+                @if (Model.Investments.Count > 0) {
+                    <a href="#confirmed-investments" class="badge b-ver">@Model.Investments.Count confirmed @(Model.Investments.Count == 1 ? "investor" : "investors")</a>
+                }
                 @if (s.Status == VerificationStatus.Verified) {<span class="badge b-ver" title="Founder identity manually checked.">✓ Founder identity verified</span>} else {<span class="badge b-pend">Verification @s.Status.ToString().ToLowerInvariant()</span>}<partial name="_IndustryChip" model="s.Industry" />@if (s.ProductStage is ProductStage productStage) { <span class="chip">@productStage.Label()</span> }@if (s.IsRaising) { <span class="badge b-ver">Raising</span> }<span class="chip">@s.Location</span>@if (s.FoundingYear > 0) { <span class="chip">Founded @s.FoundingYear</span> }</div>
             @if (s.Status != VerificationStatus.Verified) { <div class="notice n-warn mt16">This is a basic public profile. This startup cannot pitch, post or receive invitations until verified.</div> }
             <div class="row prof-actions">
@@ -38,8 +56,8 @@
     <div class="grid mt24 g-detail profile-details">
         <div class="stack">
             @if (s.Team is { Count: > 0 }) { <partial name="_StartupTeam" model="s.Team" /> }
-            <partial name="_ProfilePublications" model="Model.Publications" />
             <partial name="_Investments" model="(Model.Investments, true)" />
+            <partial name="_ProfilePublications" model="Model.Publications" />
             <div class="card card-b"><h3>About</h3><p><partial name="_ReadMore" model="(s.Description, 260)" /></p>
                 <dl class="kv"><dt>Business model</dt><dd>@(s.BusinessModel ?? "—")</dd><dt>Website</dt><dd>@(s.Website ?? "—")</dd><dt>Tags</dt><dd><div class="chips">@foreach (var t in s.Tags) {<span class="chip">@t</span>}</div></dd></dl></div>
             @if (spot?.Demo is not null) { <a href="@spot.Demo.Url" class="btn btn-outline">Watch product demo</a> }
@@ -48,11 +66,15 @@
             <section class="card card-b bv" id="business-verification">
                 <h3>Business verification</h3>
                 @if (s.BusinessVerification is { } verification) {
+                    <div class="bv-public">
+                        <strong>@Ui.Structure(s.LegalStructure)</strong>
+                        <span class="badge @(proof.HasValue ? "b-ver" : "b-gray")">@registration</span>
+                    </div>
                     <div class="bv-line mt16"><strong>@verification.Approved of @verification.Required checks verified</strong>
                         <span class="badge @(verification.Complete ? "b-ver" : "b-pend")">@verification.Status</span>
                     </div>
                     <progress value="@verification.Approved" max="@verification.Required" aria-label="Business checks verified"></progress>
-                    @if (verification.Percentage is decimal percentage) { <p class="small muted">@percentage% · @Ui.Structure(s.LegalStructure)</p> }
+                    @if (verification.Percentage is decimal percentage) { <p class="small muted">@percentage.ToString("0.##")% of required checks verified</p> }
                     else { <p class="small muted">RiseUp is reviewing which checks apply. The total may change.</p> }
                     @foreach (var check in verification.Documents ?? []) {
                         <div class="bv-public">
@@ -63,7 +85,7 @@
                             <span class="badge @(check.Status == "Approved" ? "b-ver" : "b-gray")">@(check.Status == "Approved" ? "Verified" : check.Status)</span>
                         </div>
                     }
-                } else { <p>Business registration not declared.</p> }
+                } else { <p><strong>Registration not declared</strong></p><p class="small muted">This startup has no registered legal structure on its RiseUp profile.</p> }
                 <p class="small muted mt16">Founder identity is checked separately. Business verification does not assess returns or investment risk.</p>
                 @if (s.ViewerIsOwner) { <a href="/profile-evidence">Open your checklist →</a> }
             </section>

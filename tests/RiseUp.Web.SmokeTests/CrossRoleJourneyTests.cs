@@ -67,12 +67,17 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         using var investor = await Login(Investor);
         using var reviewer = await Login("verify@riseup.example");
         using var finance = await Login("finance@riseup.example");
+        Assert.Contains("Registration not declared", await investor.GetStringAsync("/startups/1"));
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
             (await db.Startups.SingleAsync(s => s.Id == 1)).LegalStructure = RiseUp.Entities.Common.LegalStructure.SoleProprietorship;
             await db.SaveChangesAsync();
         }
+        var declared = await investor.GetStringAsync("/startups/1");
+        Assert.Contains("Sole proprietorship", declared);
+        Assert.Contains("Self-declared", declared);
+        Assert.DoesNotContain("Trade licence verified", declared);
         var dashboard = await founder.GetStringAsync("/profile-evidence");
         var path = Capture(dashboard, @"href=""(/profile-evidence/business/\d+)"" aria-label=""Start form · Trade licence");
         var form = await founder.GetStringAsync(path);
@@ -157,6 +162,8 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         await Submit(reviewer, submitted, taxPath + "/decision", approval);
         profile = await investor.GetStringAsync("/startups/1");
         Assert.Contains("Business verified", profile);
+        Assert.Contains("Trade licence verified", profile);
+        Assert.DoesNotContain("RJSC registration verified", profile);
         Assert.DoesNotContain("123456789012", profile);
         Assert.DoesNotContain("private-proof.png", profile);
         Assert.DoesNotContain("All fields match.", profile);
@@ -251,6 +258,8 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
                 var profile = WebUtility.HtmlDecode(await guest.GetStringAsync(path));
                 var section = Capture(profile, @"id=""confirmed-investments"">([\s\S]*?)</section>");
                 Assert.Equal(listed, section.Contains("Confirmed by both parties"));
+                Assert.Equal(listed && !amountVisible, section.Contains("Amount private"));
+                Assert.Equal(amountVisible, section.Contains("Disclosed total"));
                 Assert.Equal(amountVisible, section.Contains("৳12,34,567.89"));
             }
         }

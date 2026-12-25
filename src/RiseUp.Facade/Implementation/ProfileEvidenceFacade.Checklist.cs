@@ -150,6 +150,17 @@ public sealed partial class ProfileEvidenceFacade
             BusinessChecklist.Counts(e, startup, clock.UtcNow) ? e.ApprovedAtUtc : null,
             BusinessChecklist.Counts(e, startup, clock.UtcNow) ? e.ExpiresAtUtc : null)).ToList();
         checks.AddRange(missing.Select(type => new BusinessDocumentCheck(BusinessChecklist.Label(type), "Unverified", null, null)));
-        return new(required.Count + missing.Count, counted.Count, counted.Count(e => e.ExpiresAtUtc <= clock.UtcNow), confirmed, checks, startup.IsActiveVerifiedAt(clock.UtcNow));
+        // A licence or partnership deed is a distinct check, not a company registration certificate.
+        var proof = startup.LegalStructure switch
+        {
+            LegalStructure.SoleProprietorship => BusinessDocumentType.TradeLicence,
+            LegalStructure.Partnership => BusinessDocumentType.PartnershipDeed,
+            LegalStructure.ForeignEntity => BusinessDocumentType.ForeignIncorporation,
+            _ => BusinessDocumentType.Incorporation
+        };
+        var currentProof = confirmed && counted.Any(e => e.DocumentType == proof &&
+            (e.ExpiresAtUtc is null || e.ExpiresAtUtc > clock.UtcNow));
+        return new(required.Count + missing.Count, counted.Count, counted.Count(e => e.ExpiresAtUtc <= clock.UtcNow),
+            confirmed, checks, startup.IsActiveVerifiedAt(clock.UtcNow), currentProof ? proof : null);
     }
 }

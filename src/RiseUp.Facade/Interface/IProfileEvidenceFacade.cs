@@ -1,3 +1,4 @@
+using RiseUp.Entities.Common;
 using RiseUp.Entities.Verification;
 using RiseUp.Facade.Common;
 using RiseUp.Facade.Media;
@@ -7,7 +8,8 @@ namespace RiseUp.Facade.Verification;
 public sealed record BusinessDocumentCheck(string Label, string Status, DateTime? CheckedAtUtc, DateTime? ExpiresAtUtc);
 public sealed record BusinessReviewInput(bool NameMatches, string SourceChecked);
 public sealed record BusinessVerification(int Required, int Approved, int InGrace, bool ChecklistConfirmed = true,
-    IReadOnlyList<BusinessDocumentCheck>? Documents = null, bool FounderVerified = false)
+    IReadOnlyList<BusinessDocumentCheck>? Documents = null, bool FounderVerified = false,
+    BusinessDocumentType? RegistrationProof = null)
 {
     public decimal? Percentage => !ChecklistConfirmed || Required == 0 ? null : decimal.Round(100m * Approved / Required, 2, MidpointRounding.ToZero);
     public string Status => InGrace > 0 || Documents?.Any(d => d.Status == "Expired") == true ? "Renewal needed" :
