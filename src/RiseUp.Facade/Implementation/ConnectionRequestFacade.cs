@@ -17,8 +17,6 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
     IWalletRepository wallets, IConversationRepository conversations, IContentSafetyModel model1, IUnitOfWork uow, IClock clock,
     ActivityRecorder activity, ILogger<ConnectionRequestFacade> logger, IPitchRepository pitchPackages, IMediaRepository media, IProfileRepository memberProfiles, ITeamAccountRepository team, TeamGroupMembership groupMembership) : IConnectionRequestFacade
 {
-    private static readonly TimeSpan Model1Timeout = TimeSpan.FromSeconds(8);
-
     // ---------------------------------------------------------------- shared eligibility
     private async Task<Error?> PairBlockersAsync(int startupId, int investorId, RequestType type, CancellationToken ct)
     {
@@ -104,7 +102,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(Model1Timeout);
+            cts.CancelAfter(model1.Timeout);
             safety = await model1.CheckAsync("pitch", request.Text, cts.Token);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)

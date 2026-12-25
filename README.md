@@ -13,6 +13,21 @@ by the RiseUp master prompt (see `ARCHITECTURE.md`).
 > Production needs an approved text moderation service to publish posts and deliver pitches.
 > See the [release audit and moderation setup](docs/release-audit-2026-12-14.md).
 
+## Desktop assistant and local AI
+
+On Windows x64 with .NET 10 and Python 3.12+, double-click **Start-RiseUp-AI.cmd**. On Linux x64 run `python3 tools/ai/run.py`. The [local AI guide](docs/local-ai.md) covers the first download, hardware needs, optional models, privacy and fallback behavior.
+
+## Keep Visual Studio Community in sync with GitHub
+
+Use the same Git clone for everyday development. Open `RiseUp.slnx` in that folder.
+
+1. Before switching branches, check **Git Changes**. Commit and push any work you want to share on its own branch. A local commit becomes available to other machines only after a push.
+2. Choose **Git → Fetch**. To try a pending change, check out its branch under **Git → Manage Branches → Remotes → origin**. Confirm the active branch before pulling.
+3. For new work, start from an up-to-date `main`, create a feature branch, and push it. Use a pull request to review changes and run the repository checks. If two people or tools edit the same feature, share the branch name and latest pushed commit.
+4. After the pull request merges, switch to `main` and select **Git → Pull**. If Visual Studio reports conflicting edits, preserve them and review the differences before proceeding.
+
+Keep source, tests, database migrations and setup scripts in Git. Back up local databases and uploads separately. Keep secrets and model downloads outside the repository. The AI launcher reuses cached models across pulls.
+
 ## Quick start (no SQL Server needed)
 
 ```bash

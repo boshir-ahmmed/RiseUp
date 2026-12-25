@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -58,6 +59,31 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
         return await db.Wallets.Where(w => w.StartupId == 1).Select(w => w.WelcomeBalance + w.PurchasedBalance).SingleAsync();
+    }
+
+    [Fact]
+    public async Task AssistantReturnsOnlyAuthorizedNavigationAndRequiresAntiforgery()
+    {
+        using var founder = await Login(Founder);
+        using var investor = await Login(Investor);
+        using var guest = Browser();
+        var balance = await Balance();
+        var question = new { question = "Amar wallet kothay?", topic = "credits", page = "/wallet", quick = true };
+        const string path = "/assistant/ask";
+        Assert.Equal(HttpStatusCode.BadRequest, (await founder.PostAsJsonAsync(path, question)).StatusCode);
+        foreach (var browser in new[] { founder, investor, guest })
+        {
+            var html = await browser.GetStringAsync("/startups");
+            Assert.Contains("id=\"ask-riseup\"", html);
+            browser.DefaultRequestHeaders.Add("X-CSRF-TOKEN", Capture(html, "name=\"csrf-token\" content=\"([^\"]+)\""));
+            using var response = await browser.PostAsJsonAsync(path, question);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            var result = await response.Content.ReadAsStringAsync();
+            Assert.Equal(browser == founder, result.Contains("/wallet"));
+            Assert.Equal(HttpStatusCode.BadRequest, (await browser.PostAsJsonAsync(path, new { question = new string('a', 501) })).StatusCode);
+        }
+        Assert.Equal(balance, await Balance());
     }
 
     [Fact]

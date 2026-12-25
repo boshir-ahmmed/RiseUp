@@ -43,9 +43,12 @@ redirect + flash, or JSON with mapped status (400/401/403/404/409/429/503).`
 
 ## AI boundaries
 
-The `API` solution folder contains the `RiseUp.AI` class library. The MVC host calls `AddAi` to register local sandbox adapters for the two interfaces in `RiseUp.Entities.Abstractions`. The existing `Ai:SimulateModel1Outage` and `Ai:SimulateModel2Outage` settings exercise the failure paths locally.
+The MVC host calls `AddAi` to register implementations of the Entities ports. The Facade controls publication, pitch delivery, candidate permissions and guide destinations. The [optional local launcher](docs/local-ai.md) runs three loopback-only llama.cpp processes. There is no database schema change.
 
-When the models are hosted, add the gpt-oss-safeguard-20b screening adapter and the BGE-M3 matching adapter in `RiseUp.AI` and register them in `AddAi`. The Facade owns publication, pitch delivery, candidate permissions, and matching fallback.
+- `IContentSafetyModel` supports Qwen3Guard, the existing HTTPS provider, disabled mode and the non-production sandbox. Only a complete explicitly safe response permits publication or pitch delivery.
+- `IAiMatchingService` supports BGE-M3 profile similarity alongside structured industry and stage fit. `MatchRanker` retains the rule-based outage path. The simulation settings for both models remain available.
+- `IAssistantFacade` builds a role-filtered guide catalog from the current actor and workspace checks. `IGuideModel` can retrieve topics with BGE-M3 and explain a guide with Qwen3 Instruct. Navigation buttons come from server code. Assistant requests are read-only, rate-limited and protected by antiforgery checks.
+
 
 * **Model 1** (`IContentSafetyModel`): only posts and founder pitches; returns validated Approve/Reject; timeout or
   outage = fail closed (draft kept, no debit). Never called for comments, replies or chats (test T25).

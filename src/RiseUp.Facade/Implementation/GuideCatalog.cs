@@ -1,0 +1,122 @@
+using RiseUp.Entities.Common;
+using RiseUp.Facade.Common;
+using RiseUp.Facade.Profiles;
+
+namespace RiseUp.Facade.Assistance;
+
+// Build the permitted set before retrieval. Never accept a URL from the client or a model.
+internal sealed record GuideTopic(string Id, string Keywords, string English, string Bangla, string Banglish, params GuideLink[] Links);
+
+internal static class GuideCatalog
+{
+    internal static IEnumerable<GuideTopic> For(Actor a, WorkspaceChecks checks)
+    {
+        if (a.IsFounder)
+        {
+            yield return new("business", "business verification|business|company registration|trade licence|trade license|rjsc|tax|vat|tin|ব্যবসা|ট্রেড লাইসেন্স|কোম্পানি|ব্যবসার|ব্যবসায়িক|bebsha|byabsha",
+                "Save your legal structure in Startup profile. In Business verification, open each required form. Attach proof only if a reviewer asks.",
+                "Startup profile-এ ব্যবসার আইনি ধরন সংরক্ষণ করুন। Business verification-এ প্রয়োজনীয় ফর্মগুলো পূরণ করুন। পর্যালোচক চাইলে তবেই প্রমাণপত্র দিন।",
+                "Startup profile e legal structure save korun. Business verification e required form gulo puron korun. Reviewer chaile proof din.",
+                new("Business verification", "/profile-evidence"), new("Startup profile", "/settings#startup-editor"));
+            yield return new("pitch", "send a pitch|pitch studio|pitch|pitches|deck|পিচ|পিচ পাঠাতে|পিচিং|pich|pitch pathabo",
+                "Open Pitch Studio, check the package, then choose Send a pitch. Select an investor and write your own note. One credit is charged only on delivery.",
+                "Pitch Studio-তে প্যাকেজ দেখে Send a pitch খুলুন। বিনিয়োগকারী বেছে নিজের নোট লিখুন। পিচ পৌঁছালে এক ক্রেডিট কাটবে।",
+                "Pitch Studio te package check kore Send a pitch khulun. Investor beche nijer note likhun. Deliver hole ek credit katbe.",
+                new("Pitch Studio", "/pitches"), new("Pitch checklist", "/pitches?tab=guide"), new("Send a pitch", "/pitches?tab=send"));
+            yield return new("credits", "wallet|balance|payment|orders|credits|credit|tokens|টোকেন|ওয়ালেট|ক্রেডিট|পেমেন্ট|টাকা|taka",
+                "Check your balance in Wallet. Review payment orders for a pending purchase and Credit history for charges.",
+                "Wallet-এ ব্যালেন্স দেখুন। বাকি পেমেন্টের জন্য Payment orders আর খরচের জন্য Credit history খুলুন।",
+                "Wallet e balance dekhun. Pending payment er jonno Payment orders ar khoroch dekhte Credit history khulun.",
+                new("Wallet", "/wallet"), new("Payment orders", "/wallet#orders"), new("Credit history", "/wallet#history"));
+            yield return new("startup", "startup profile|publish|publication|traction|প্রকাশ|স্টার্টআপ প্রোফাইল|startup page",
+                checks.Published ? "Your startup page is published. Edit company details in Startup profile." : "Complete Startup profile, then review the publication requirements.",
+                checks.Published ? "আপনার স্টার্টআপ প্রকাশিত হয়েছে। Startup profile-এ তথ্য বদলান।" : "Startup profile পূরণ করে প্রকাশের শর্তগুলো দেখুন।",
+                checks.Published ? "Apnar startup published. Startup profile e information edit korun." : "Startup profile puron kore publish korar requirements dekhun.",
+                new("Startup profile", "/settings#startup-editor"), new("Publication", "/settings#publication"));
+            yield return new("team", "team|teammate|employee|টিম|সদস্য",
+                "Open Team to add a team member and manage their access.", "Team থেকে সদস্য যোগ করুন ও অনুমতি দেখুন।",
+                "Team theke member add korun ar access dekhun.", new GuideLink("Team", "/team"));
+            yield return new("phone", "phone|mobile|ফোন|মোবাইল",
+                "Open phone verification to review or change your number.", "ফোন নম্বর যাচাই বা বদলাতে Phone verification খুলুন।",
+                "Number verify ba change korte Phone verification khulun.", new GuideLink("Phone verification", "/me/phone"));
+        }
+        if (a.IsInvestor)
+        {
+            yield return new("affiliation", "affiliation|organization|organisation|firm|প্রতিষ্ঠান|প্রতিষ্ঠানের",
+                "Open Affiliation to submit your organization and role for review.", "প্রতিষ্ঠান ও পদবির তথ্য জমা দিতে Affiliation খুলুন।",
+                "Organization ar role review korte Affiliation e information din.", new GuideLink("Affiliation", "/profile-evidence"));
+            yield return new("intake", "pitch preferences|intake|receive pitches|receiving|preferences|পিচ গ্রহণ|পছন্দ",
+                "Check your identity and affiliation, then review which pitches you receive in Pitch preferences.",
+                "পরিচয় ও প্রতিষ্ঠানের যাচাই দেখে Pitch preferences-এ পিচ গ্রহণের সেটিংস দেখুন।",
+                "Identity ar affiliation check kore Pitch preferences e receiving settings dekhun.",
+                new("Pitch preferences", "/settings#investment-preferences"), new("Verification", "/verification"));
+            yield return new("shortlist", "shortlist|shortlisted|শর্টলিস্ট",
+                "Use Shortlist to revisit startups you marked for later.", "পছন্দের স্টার্টআপগুলো Shortlist-এ দেখুন।",
+                "Pochonder startup gulo Shortlist e dekhun.", new GuideLink("Shortlist", "/shortlist"));
+        }
+        if (a.IsFounder || a.IsInvestor)
+        {
+            yield return new("identity", "verification|verify|verified|identity|nid|rejected|যাচাই|ভেরিফাই|ভেরিফিকেশন|পরিচয়|ভেরিফিকেশন স্ট্যাটাস",
+                "Open Verification for your identity status and any review feedback. Use the indicated next step.",
+                "পরিচয় যাচাইয়ের অবস্থা ও পর্যালোচকের মতামত দেখতে Verification খুলুন। সেখানকার নির্দেশনা অনুসরণ করুন।",
+                "Identity status ar feedback dekhte Verification khulun. Sekhane deya step follow korun.",
+                new("Verification", "/verification"), new(a.IsFounder ? "Business verification" : "Affiliation", "/profile-evidence"));
+            yield return new("requests", a.IsFounder ? "requests|request|invitations|invitation|আমন্ত্রণ" : "requests|pitches|pitch|invitation|invitations|পিচ|আমন্ত্রণ",
+                "Open your requests to review incoming items and check their status before responding.",
+                "উত্তর দেওয়ার আগে অনুরোধের তালিকা খুলে অবস্থা দেখুন।", "Reply deyar age request list e status dekhun.",
+                new GuideLink(a.IsFounder ? "Requests" : "Pitches", "/requests"));
+            yield return new("matches", "recommendations|recommended|discover|match|matches|matching|connected|connections|কানেকশন|সুপারিশ|ম্যাচ",
+                "Use Recommended to find profile matches and Connected to revisit existing connections.",
+                "প্রস্তাবিত প্রোফাইলের জন্য Recommended ও আগের সংযোগের জন্য Connected খুলুন।",
+                "Profile match pete Recommended ar ager connection dekhte Connected khulun.",
+                new("Recommended", "/discover"), new("Connected", "/discover/connected"));
+            yield return new("posts", "new post|post|posts|reel|reels|পোস্ট|রিল",
+                "Use My posts to create an update or review a draft.", "নতুন পোস্ট বা খসড়ার জন্য My posts খুলুন।",
+                "Notun post ba draft dekhte My posts khulun.", new("New post", "/my-posts#compose-heading"), new("My posts", "/my-posts"));
+            yield return new("library", "library|files|file|documents|ফাইল|ডকুমেন্ট|লাইব্রেরি",
+                "Open your file library to see documents available to you.", "আপনার জন্য উপলব্ধ ফাইলগুলো লাইব্রেরিতে দেখুন।",
+                "Apnar available file gulo library te dekhun.", new GuideLink(a.IsFounder ? "Library" : "Shared files", "/library"));
+            yield return new("dashboard", "dashboard|analytics|ড্যাশবোর্ড",
+                "Open Dashboard for your activity overview.", "কাজের সারাংশ দেখতে Dashboard খুলুন।",
+                "Activity dekhte Dashboard khulun.", new GuideLink("Dashboard", "/dashboard"));
+        }
+        if (a.IsFounder || a.IsInvestor || a.IsTeamMember)
+            yield return new("messages", "messages|message|inbox|conversation|chat|meeting|মেসেজ|বার্তা|মিটিং",
+                "Open Messages and select a conversation. Meeting controls are inside the conversation.",
+                "Messages-এ একটি কথোপকথন খুলুন। সেখানেই মিটিংয়ের অপশন পাবেন।",
+                "Messages e conversation khulun. Sekhane meeting option paben.", new GuideLink("Messages", "/conversations"));
+        if (a.IsTeamMember)
+            yield return new("team-check", "verify|verification|identity|পরিচয়|যাচাই",
+                "Open Verification to review your team identity checks.", "দলের পরিচয় যাচাই করতে Verification খুলুন।",
+                "Team identity verify korte Verification khulun.", new GuideLink("Verification", "/profile-evidence"));
+        if (a.IsAdmin(AdminRole.VerificationAdmin) || a.IsAdmin(AdminRole.SuperAdmin))
+            yield return new("review", "review|verify|verification|business|যাচাই|ব্যবসা",
+                "Use the business queue for company checks and the identity queue for personal verification.",
+                "ব্যবসার জন্য Business checks আর পরিচয়ের জন্য Identity queue খুলুন।",
+                "Business er jonno Business checks ar identity er jonno Identity queue khulun.",
+                new("Business checks", "/profile-evidence#companies"), new("Identity queue", "/admin/verification"));
+        if (a.IsAuthenticated)
+        {
+            yield return new("profile", "profile|photo|picture|প্রোফাইল|ছবি",
+                "Open Edit profile to update your details or photo.", "তথ্য বা ছবি বদলাতে Edit profile খুলুন।",
+                "Details ba photo change korte Edit profile khulun.", new("Edit profile", "/me/edit"), new("View profile", "/me"));
+            yield return new("alerts", "notifications|notification|alerts|নোটিফিকেশন",
+                "Open Alerts to review notifications.", "নোটিফিকেশন দেখতে Alerts খুলুন।",
+                "Notification dekhte Alerts khulun.", new GuideLink("Alerts", "/notifications"));
+        }
+        else
+            yield return new("join", "login|sign in|join|register|account|নিবন্ধন|অ্যাকাউন্ট|লগইন",
+                "Sign in or create an account to access your workspace.", "নিজের কাজের পাতা খুলতে লগইন করুন বা অ্যাকাউন্ট খুলুন।",
+                "Workspace e jete sign in korun ba account khulun.", new("Sign in", "/login"), new("Create account", "/register"));
+
+        yield return new("investors", "investors|investor|বিনিয়োগকারী|ইনভেস্টর|বিনিয়োগকারী",
+            "Browse Investors and filter by your needs.", "Investors খুলে ফিল্টার দিয়ে বিনিয়োগকারী খুঁজুন।",
+            "Investors e filter diye investor khujun.", new GuideLink("Browse investors", "/investors"));
+        yield return new("startups", "startup|startups|স্টার্টআপ",
+            "Open Startups and filter the directory.", "Startups খুলে ফিল্টার দিয়ে খুঁজুন।",
+            "Startups e filter diye khujun.", new GuideLink("Browse startups", "/startups"));
+        yield return new("tools", "tools|help|support|guide|সাহায্য|সহায়তা",
+            "Choose a task in All tools or ask about a specific RiseUp feature.", "All tools থেকে কাজ বেছে নিন বা নির্দিষ্ট ফিচার সম্পর্কে জিজ্ঞেস করুন।",
+            "All tools e task bachun ba kono feature niye proshno korun.", new("All tools", "/tools"), new("Help", "/faq"));
+    }
+}

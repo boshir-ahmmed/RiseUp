@@ -12,6 +12,10 @@ coverage*/
 App_Data/
 .env
 appsettings.*.local.json
+# Local AI downloads, temporary runtime keys and model weights
+.riseup-ai/
+*.gguf
+RiseUp-AI.bundle
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
 /tools/browser/node_modules/
