@@ -17,8 +17,8 @@
     var balance = Model.Wallet?.PurchasedBalance ?? 0;
     var campaigns = Model.Promotions.Where(c => items.Any(p => p.Id == c.PostId)).ToList();
 }
-@if (!verified) { <div class="notice n-info mb16"><a href="/verification">Verify your identity</a> to save drafts and publish.</div> }
-@if (!investor && !Model.StartupPublished) { <div class="notice n-info">Your approved posts stay private until you <a href="/settings#publication">publish your startup page</a>.</div> }
+@if (!verified) { <div class="note nil mb4"><partial name="_Icon" model='"shield"' /><span><a class="link" href="/verification">Verify your identity</a> to save drafts and publish.</span></div> }
+@if (!investor && !Model.StartupPublished) { <div class="note nil mb4"><partial name="_Icon" model='"info"' /><span>Your approved posts stay private until you <a class="link" href="/settings#publication">publish your startup page</a>.</span></div> }
 @functions {
     static string InvestorPrompt(PostCategory category) => category switch
     {
@@ -31,23 +31,23 @@
     };
 }
 <div class="post-studio">
-    <header class="page-h"><div><h1>Post &amp; Reels</h1><p>@(investor ? "Share what you invest in, how you evaluate pitches, or when founders can meet you." : $"Share what’s happening at {Model.PublisherName}.")</p></div>
-        @if (investor) { <a class="btn btn-outline" href="/me#publications">View my publications</a> }
-        else { <a class="studio-wallet" href="/wallet"><strong>@balance.ToString("N0")</strong> purchased credits</a> }
+    <header class="head"><div><h1>Post &amp; Reels</h1><p>@(investor ? "Share what you invest in, how you evaluate pitches, or when founders can meet you." : $"Share what’s happening at {Model.PublisherName}.")</p></div>
+        @if (investor) { <a class="btn" href="/me#publications">View my publications</a> }
+        else { <a class="btn studio-wallet" href="/wallet"><b class="credit">@balance.ToString("N0")</b> purchased credits</a> }
     </header>
-    <nav class="studio-tabs content-tabs" aria-label="Publication format">
-        <a href="/my-posts?tab=posts" class="@(!reels ? "on" : null)" aria-current="@(!reels ? "page" : null)"><partial name="_Icon" model='"edit"' /> Posts</a>
-        <a href="/my-posts?tab=reels" class="@(reels ? "on" : null)" aria-current="@(reels ? "page" : null)"><partial name="_Icon" model='"vid"' /> Reels</a>
+    <nav class="tabs studio-tabs content-tabs" aria-label="Publication format">
+        <a href="/my-posts?tab=posts" aria-current="@(!reels ? "page" : null)"><partial name="_Icon" model='"edit"' /> Posts</a>
+        <a href="/my-posts?tab=reels" aria-current="@(reels ? "page" : null)"><partial name="_Icon" model='"vid"' /> Reels</a>
     </nav>
-    <nav class="task-links" aria-label="Publishing sections">
+    <nav class="row wrap g2 mt4 jump" aria-label="Publishing sections">
         <a href="#compose-heading">Create or edit</a>
         <a href="#preview-heading">Preview</a>
         <a href="#publications">Your @Model.Tab (@items.Count)</a>
         @if (!investor) { <a href="#campaigns">Promotions (@campaigns.Count)</a> }
     </nav>
     <div class="compose-grid">
-        <section class="studio-panel preview-panel" aria-labelledby="preview-heading">
-            <header class="studio-panel-head"><h2 id="preview-heading">@(reels ? "Reel preview" : "Feed preview")</h2>
+        <section class="sect preview-panel" aria-labelledby="preview-heading">
+            <header><h2 id="preview-heading">@(reels ? "Reel preview" : "Feed preview")</h2>
                 <span class="preview-state" data-preview-state>@(teaserPreview is not null ? "Existing teaser" : editing is null && preview is not null ? "Latest publication" : "Draft preview")</span></header>
             <div class="preview-canvas">
                 <article class="preview-card @(reels ? "preview-reel" : "")">
@@ -64,9 +64,9 @@
                 </article>
             </div>
         </section>
-        <section class="studio-panel studio-composer" aria-labelledby="compose-heading">
-            <header class="studio-panel-head"><h2 id="compose-heading">@(editing is null ? "Create a" : "Edit") @noun</h2>
-                <div class="row">
+        <section class="sect studio-composer" aria-labelledby="compose-heading">
+            <header><h2 id="compose-heading">@(editing is null ? "Create a" : "Edit") @noun</h2>
+                <div class="row wrap">
                     <a class="mobile-preview-jump" href="#preview-heading">Preview</a>
                     @if (editing is not null) { <a href="/my-posts?tab=@Model.Tab">New @noun</a> }
                 </div>
@@ -88,14 +88,14 @@
                         <input name="attachment" type="file" accept="@(reels ? ".mp4,.mov,.webm" : ".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm")" required="@(reels && editing?.VideoUrl is null)" /></label>
                     <input type="hidden" name="clientDuration" />
                 }
-                <small class="muted">Your title and @(reels ? "caption" : "content") go through a safety check before publication.</small>
-                <div class="compose-actions"><button disabled="@(!verified)" class="btn btn-primary" name="intent" value="publish">Publish @noun</button>
-                    @if (!liveEdit) { <button class="btn btn-outline" disabled="@(!verified)" name="intent" value="draft" formnovalidate>Save draft</button> }</div>
+                <small class="mut">Your title and @(reels ? "caption" : "content") go through a safety check before publication.</small>
+                <div class="compose-actions"><button disabled="@(!verified)" class="btn pri" name="intent" value="publish">Publish @noun</button>
+                    @if (!liveEdit) { <button class="btn" disabled="@(!verified)" name="intent" value="draft" formnovalidate>Save draft</button> }</div>
             </form>
         </section>
     </div>
-    <section class="studio-panel library-panel" id="publications">
-        <header class="studio-panel-head"><h2>Your @Model.Tab</h2><span class="muted small">@items.Count total</span></header>
+    <section class="sect mt8 library-panel" id="publications">
+        <header><h2>Your @Model.Tab</h2><span class="mut sm">@items.Count total</span></header>
         @if (items.Count == 0) { <p class="empty">Your @Model.Tab and saved drafts will appear here.</p> }
         @foreach (var p in items)
         {
@@ -108,9 +108,9 @@
                 </div><div><h3>@(string.IsNullOrWhiteSpace(name) ? "Untitled " + noun : name)</h3>
                     <small>@p.Category.Label() @if (p.PublishedAtUtc is DateTime date) {<text> · @Ui.Dhaka(date)</text>}</small></div></div>
                 <div class="entry-actions">
-                    <span class="badge @(live ? "b-ver" : "b-gray")">@(p.IsHidden ? "Hidden" : live ? Model.StartupPublished ? "Published" : "Approved — startup private" : "Draft")</span>
-                    @if (p.PendingState is ModerationState.Rejected or ModerationState.AiUnavailable) { <span class="small">@(p.PendingState == ModerationState.Rejected ? "Needs revision" : "Awaiting safety check") @(p.PendingState == ModerationState.Rejected ? SafetyFeedback.For(p.ReasonCode) : "")</span> }
-                    @if (live) { <a href="/posts/@p.Id">View</a> } <a href="/my-posts?edit=@p.Id">Edit</a>
+                    <span class="tag badge @(live ? "leaf" : "")">@(p.IsHidden ? "Hidden" : live ? Model.StartupPublished ? "Published" : "Approved — startup private" : "Draft")</span>
+                    @if (p.PendingState is ModerationState.Rejected or ModerationState.AiUnavailable) { <span class="sm">@(p.PendingState == ModerationState.Rejected ? "Needs revision" : "Awaiting safety check") @(p.PendingState == ModerationState.Rejected ? SafetyFeedback.For(p.ReasonCode) : "")</span> }
+                    @if (live) { <a class="link" href="/posts/@p.Id">View</a> } <a class="link" href="/my-posts?edit=@p.Id">Edit</a>
                     @if (verified && live && Model.StartupPublished && !p.HasOpenPromotion && Model.Packages.Count > 0)
                     {
                         <details class="promote-picker"><summary>Promote</summary><form method="post" action="/my-posts/@p.Id/promote" asp-antiforgery="true">
@@ -120,7 +120,7 @@
                                 @foreach (var package in Model.Packages) { <option value="@($"{package.Days}:{package.Cost}")" disabled="@(package.Cost > balance)">@package.Days @(package.Days == 1 ? "day" : "days") · @package.Cost credits</option> }
                             </select></label>
                             @if (Model.Packages.All(x => x.Cost > balance)) { <a href="/wallet">Buy purchased credits</a> }
-                            else { <button class="btn btn-primary btn-sm">Confirm promotion</button> }
+                            else { <button class="btn pri tiny">Confirm promotion</button> }
                         </form></details>
                     }
                     @if (p.HasOpenPromotion) { <a href="#campaigns">See campaign</a> }
@@ -130,8 +130,8 @@
                             <form method="post" action="/my-posts/@p.Id/remove" asp-antiforgery="true">
                                 <input type="hidden" name="tab" value="@Model.Tab" />
                                 @if (p.HasOpenPromotion) { <p>This ends the promotion without a refund.</p> }
-                                <label><input type="checkbox" required name="confirmed" value="true" /> Remove this @noun</label>
-                                <button class="btn btn-outline btn-sm">Confirm removal</button>
+                                <label class="check"><input type="checkbox" required name="confirmed" value="true" /> Remove this @noun</label>
+                                <button class="btn tiny">Confirm removal</button>
                             </form>
                         </details>
                     }
@@ -149,25 +149,25 @@
     </section>
     @if (reels && Model.Teaser is { } teaser)
     {
-        <section class="studio-panel legacy-teaser" id="teaser"><h2>Pitch Studio teaser</h2>
-            <div class="row"><video src="@teaser.Url" poster="@teaser.PosterUrl" controls muted playsinline data-feedvideo preload="none" aria-label="Your existing teaser"></video>
+        <section class="sect mt8 legacy-teaser" id="teaser"><h2>Pitch Studio teaser</h2>
+            <div class="row wrap"><video src="@teaser.Url" poster="@teaser.PosterUrl" controls muted playsinline data-feedvideo preload="none" aria-label="Your existing teaser"></video>
                 <div><p>Currently @(Model.PublicTeaser ? "public in Reels" : "private"). Move this video into a private reel draft to edit its caption and publish it for promotion.</p>
-                    <form method="post" action="/my-posts/teaser/draft" asp-antiforgery="true"><button class="btn btn-outline">Move teaser to drafts</button></form>
+                    <form method="post" action="/my-posts/teaser/draft" asp-antiforgery="true"><button class="btn">Move teaser to drafts</button></form>
                     <form method="post" action="/my-posts/teaser/visibility" asp-antiforgery="true"><input type="hidden" name="visible" value="@((!Model.PublicTeaser).ToString().ToLowerInvariant())" /><button class="linkbtn">@(Model.PublicTeaser ? "Make teaser private" : "Show teaser publicly")</button></form>
                 </div></div>
         </section>
     }
     @if (!investor)
     {
-    <section class="studio-panel" id="campaigns">
-        <header class="studio-panel-head"><h2>Promotions</h2><span class="small muted">@campaigns.Count campaigns</span></header>
+    <section class="sect mt8" id="campaigns">
+        <header><h2>Promotions</h2><span class="sm mut">@campaigns.Count campaigns</span></header>
         @if (campaigns.Count == 0) { <p class="empty">Choose Promote on a published @noun to start a campaign.</p> }
         @foreach (var p in campaigns)
         {
-            <details class="studio-campaign"><summary><strong>@p.PostTitle</strong><span class="badge @Ui.StatusClass(p.Status.ToString())">@p.Status</span></summary>
-                <p class="small">@p.Days days · @p.Cost purchased credits · @Ui.Left(p.Remaining) remaining @p.PauseReason</p>
+            <details class="studio-campaign"><summary><strong>@p.PostTitle</strong><span class="tag badge @Ui.StatusClass(p.Status.ToString())">@p.Status</span></summary>
+                <p class="sm">@p.Days days · @p.Cost purchased credits · @Ui.Left(p.Remaining) remaining @p.PauseReason</p>
                 <dl class="kv"><dt>Impressions</dt><dd>@p.Impressions</dd><dt>Clicks</dt><dd>@p.Clicks</dd><dt>Engagements</dt><dd>@p.Engagements</dd><dt>Fallback impressions</dt><dd>@p.FallbackImpressions</dd></dl>
-                <small class="muted">Refunds apply if RiseUp fails to activate the campaign.</small>
+                <small class="mut">Refunds apply if RiseUp fails to activate the campaign.</small>
             </details>
         }
     </section>

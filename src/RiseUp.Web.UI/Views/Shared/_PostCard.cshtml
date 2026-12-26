@@ -6,101 +6,97 @@
     var signedIn = User.Identity?.IsAuthenticated == true;
     var signInForPost = Url.Action("Login", "Account", new { returnUrl = $"/posts/{Model.Id}" });
     var hasMedia = Model.VideoUrl is not null || Model.PosterUrl is not null;
-    var categoryClass = Model.Category switch
+    var tone = Model.Category switch
     {
-        PostCategory.Announcements => "cat-announcements",
-        PostCategory.Milestones => "cat-milestones",
-        PostCategory.Products => "cat-products",
-        PostCategory.Achievements => "cat-achievements",
-        PostCategory.Funding => "cat-funding",
-        _ => "cat-other"
+        PostCategory.Milestones or PostCategory.Achievements => "leaf",
+        PostCategory.Funding => "holud",
+        PostCategory.Announcements => "nil",
+        _ => ""
     };
 }
-<article class="ig card pc" aria-labelledby="pt-@Model.Id">
-    <header class="pc-h">
+<article class="post pc" aria-labelledby="pt-@Model.Id">
+    <header class="row">
         <a href="@(Model.AuthorUrl)" aria-label="@Model.AuthorName profile"><partial name="_PostAuthorAvatar" model="Model" /></a>
-        <div class="pc-author">
-            <div class="row pc-byline"><a href="@(Model.AuthorUrl)" class="ig-name">@Model.AuthorName</a>@if (Model.AuthorVerified) { <span class="vtick" title="@(Model.InvestorId.HasValue ? "Verified investor" : "Verified startup")">✓</span> }</div>
-            <div class="tiny muted">@Model.AuthorIndustry · @(Model.StartupStage is FundingStage stage ? Ui.Stage(stage) : "Investor") · @Model.AuthorLocation · @Ui.Ago(Model.PublishedAtUtc)</div>
+        <div class="grow">
+            <a href="@(Model.AuthorUrl)" class="b">@Model.AuthorName</a>@if (Model.AuthorVerified) {<span class="vtick" title="@(Model.InvestorId.HasValue ? "Verified investor" : "Verified startup")">✓</span>}
+            <p class="sm dim clip">@Model.AuthorIndustry · @(Model.StartupStage is FundingStage stage ? Ui.Stage(stage) : "Investor") · @Model.AuthorLocation · @Ui.Ago(Model.PublishedAtUtc)</p>
         </div>
-        <span class="catc desktop-only post-topic">@Model.Category.Label()</span>
-        @if (Model.IsPromoted) { <span class="promo-l">Promoted</span> }
-        @if (canSave)
-        {
-            <button type="button" data-save="@Model.Id" class="desktop-only post-bookmark @(Model.SavedByMe ? "on" : "")" aria-pressed="@(Model.SavedByMe ? "true" : "false")" aria-label="Save post" title="Save post"><partial name="_Icon" model='"save"' /></button>
-        }
+        @if (Model.IsPromoted) { <span class="tag line">Promoted</span> }
+        <span class="tag @tone">@Model.Category.Label()</span>
     </header>
-    @if (!hasMedia && Model.StartupCoverUrl is not null)
-    {
-        <a class="post-cover" href="@Model.AuthorUrl" aria-label="View @Model.AuthorName profile">
-            <img src="@Model.StartupCoverUrl" alt="" loading="lazy" />
-            <span>@Model.AuthorName · Profile cover</span>
-        </a>
-    }
-    <div class="pc-text" data-dbl="@(hasMedia ? null : Model.Id)">
-        <span class="catc @categoryClass">@Model.Category.Label()</span>
-        <h2 class="pc-title" id="pt-@Model.Id"><a href="/posts/@Model.Id">@Model.Title</a></h2>
-        <div class="small pc-body"><partial name="_ReadMore" model="(Model.Body, 190)" /></div>
+    <div class="pc-text mt3" data-dbl="@(hasMedia ? null : Model.Id)">
+        <h2 id="pt-@Model.Id"><a href="/posts/@Model.Id">@Model.Title</a></h2>
+        <div class="mt1 pc-body"><partial name="_ReadMore" model="(Model.Body, 190)" /></div>
         @if (!hasMedia) { <div class="ig-burst" data-burst="@Model.Id" aria-hidden="true">♥</div> }
     </div>
     @if (hasMedia)
     {
-        <div class="ig-media @(Model.Category == PostCategory.Reel ? "portrait-frame" : "")" data-dbl="@Model.Id">
+        <div class="media @(Model.Category == PostCategory.Reel ? "portrait-frame" : "")" data-dbl="@Model.Id">
             @if (Model.VideoUrl is not null)
             {
-                <video src="@Model.VideoUrl" poster="@Model.PosterUrl" class="ig-img" controls muted playsinline preload="none" data-feedvideo aria-label="@Model.Title"></video>
+                <video src="@Model.VideoUrl" poster="@Model.PosterUrl" controls muted playsinline preload="none" data-feedvideo aria-label="@Model.Title"></video>
                 @if (Model.VideoSeconds is int secs) {<span class="vd" aria-hidden="true">@(secs / 60):@((secs % 60).ToString("00"))</span>}
             }
             else if (Model.PosterUrl is not null)
             {
-                <img class="ig-img" src="@Model.PosterUrl" alt="@Model.Title" loading="lazy" />
+                <img src="@Model.PosterUrl" alt="@Model.Title" loading="lazy" />
             }
             <div class="ig-burst" data-burst="@Model.Id" aria-hidden="true">♥</div>
         </div>
     }
-    <div class="pc-stats"><span><span class="hb" aria-hidden="true">♥</span> Likes <span data-likes="@Model.Id">@Model.Likes</span></span><span><a href="/posts/@Model.Id#comments">@Model.Comments comment@(Model.Comments == 1 ? "" : "s")</a> · @Model.Shares shares · @Model.Views.ToString("N0") post views</span></div>
-    <div class="pc-acts">
-        <a class="desktop-only post-profile" href="@Model.AuthorUrl">Profile <partial name="_Icon" model='"outward"' /></a>
+    else if (Model.StartupCoverUrl is not null)
+    {
+        <a class="media post-cover" href="@Model.AuthorUrl" aria-label="View @Model.AuthorName profile">
+            <img src="@Model.StartupCoverUrl" alt="" loading="lazy" />
+            <span>@Model.AuthorName · Profile cover</span>
+        </a>
+    }
+    <div class="acts">
         @if (!signedIn)
         {
-            <a href="@signInForPost" class="pc-act" aria-label="Sign in to like"><partial name="_Icon" model='"heart"' /><span>Like</span></a>
+            <a href="@signInForPost" class="btn" aria-label="Sign in to like"><partial name="_Icon" model='"heart"' /><span data-likes="@Model.Id">@Model.Likes</span></a>
         }
         else if (canInteract)
         {
-            <button type="button" class="@(Model.LikedByMe ? "on" : "")" data-like="@Model.Id" data-can="1" aria-pressed="@(Model.LikedByMe ? "true" : "false")" aria-label="Like"><svg width="20" height="20" viewBox="0 0 24 24" fill="@(Model.LikedByMe ? "#E11D48" : "none")" stroke="@(Model.LikedByMe ? "#E11D48" : "currentColor")" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5S3.5 15.4 3.5 9.3A4.6 4.6 0 0 1 12 6.6a4.6 4.6 0 0 1 8.5 2.7c0 6.1-8.5 11.2-8.5 11.2z"/></svg><span>Like</span></button>
+            <button type="button" class="btn @(Model.LikedByMe ? "on" : "")" data-like="@Model.Id" data-can="1" aria-pressed="@(Model.LikedByMe ? "true" : "false")" aria-label="Like"><partial name="_Icon" model='"heart"' /><span data-likes="@Model.Id">@Model.Likes</span></button>
         }
-        <a href="/posts/@Model.Id#comments" class="pc-act" aria-label="Comment"><partial name="_Icon" model='"cmt"' /><span>@(canInteract ? "Comment" : "Comments")</span></a>
+        else
+        {
+            <span class="btn quiet"><partial name="_Icon" model='"heart"' /><span data-likes="@Model.Id">@Model.Likes</span><span class="sr"> likes</span></span>
+        }
+        <a href="/posts/@Model.Id#comments" class="btn" aria-label="@Model.Comments comment@(Model.Comments == 1 ? "" : "s")"><partial name="_Icon" model='"comment"' /><span>@Model.Comments</span></a>
         @if (canInteract)
         {
-            <button type="button" data-share="@Model.Id" data-can="1" aria-label="Share link"><partial name="_Icon" model='"share"' /><span>Share</span></button>
+            <button type="button" class="btn" data-share="@Model.Id" data-can="1" aria-label="Share link"><partial name="_Icon" model='"share"' /><span>Share</span></button>
         }
         else if (!signedIn)
         {
-            <a href="@signInForPost" class="pc-act" aria-label="Sign in to share"><partial name="_Icon" model='"share"' /><span>Share</span></a>
+            <a href="@signInForPost" class="btn" aria-label="Sign in to share"><partial name="_Icon" model='"share"' /><span>Share</span></a>
         }
-        @if (canSave) { <button type="button" class="@(Model.SavedByMe ? "on" : "")" data-save="@Model.Id" aria-pressed="@(Model.SavedByMe ? "true" : "false")" ><partial name="_Icon" model='"save"' /><span>@(Model.SavedByMe ? "Saved" : "Save")</span></button> }
-        else if (!signedIn) { <a href="@signInForPost" class="pc-act" aria-label="Sign in to save"><partial name="_Icon" model='"save"' /><span>Save</span></a> }
+        <span class="push sm dim nw not-m">@Model.Shares shares · @Model.Views.ToString("N0") views</span>
+        @if (canSave) { <button type="button" class="btn sv @(Model.SavedByMe ? "on" : "")" data-save="@Model.Id" aria-pressed="@(Model.SavedByMe ? "true" : "false")"><partial name="_Icon" model='"save"' /><span>@(Model.SavedByMe ? "Saved" : "Save")</span></button> }
+        else if (!signedIn) { <a href="@signInForPost" class="btn sv" aria-label="Sign in to save"><partial name="_Icon" model='"save"' /><span>Save</span></a> }
     </div>
     @if (Model.LatestComments is { Count: > 0 } latest)
     {
-        <div class="pc-cmts">
-            @if (Model.Comments > latest.Count) { <a href="/posts/@Model.Id#comments" class="small muted">View all @Model.Comments comments</a> }
+        <div class="mt2">
+            @if (Model.Comments > latest.Count) { <a href="/posts/@Model.Id#comments" class="sm link">View all @Model.Comments comments</a> }
             @foreach (var c in latest)
             {
-                <div class="pc-c"><partial name="_Avatar" model="(c.AuthorName, c.AuthorPhotoUrl, c.AuthorName.Length, 32)" /><div class="pc-cb"><strong class="small">@c.AuthorName</strong><div class="small"><partial name="_ReadMore" model="(c.Body, 110)" /></div></div></div>
+                <div class="cm"><partial name="_Avatar" model="(c.AuthorName, c.AuthorPhotoUrl, c.AuthorName.Length, 28)" /><div><b>@c.AuthorName</b> <partial name="_ReadMore" model="(c.Body, 110)" /></div></div>
             }
         </div>
     }
     @if (canInteract)
     {
-        <form class="ig-cform" method="post" action="/posts/@Model.Id/comments" asp-antiforgery="true">
+        <form class="ig-cform row g2 mt3" method="post" action="/posts/@Model.Id/comments" asp-antiforgery="true">
             <label class="sr" for="c-@Model.Id">Add a comment</label>
-            <input id="c-@Model.Id" name="body" maxlength="1000" placeholder="Add a comment…" autocomplete="off" required />
-            <button>Post</button>
+            <input class="input" id="c-@Model.Id" name="body" maxlength="1000" placeholder="Add a comment" autocomplete="off" required />
+            <button class="btn">Post</button>
         </form>
     }
     else
     {
-        <div class="ig-cform tiny muted">@if (!signedIn) {<span><a href="@signInForPost">Sign in</a> as a verified founder or investor to like or comment.</span>} else if (canSave) {<span><a href="/verification">Verify your identity</a> to like, comment and share.</span>} else {<span>Only verified founders and investors can like or comment.</span>}</div>
+        <p class="sm dim mt3">@if (!signedIn) {<span><a class="link" href="@signInForPost">Sign in</a> as a verified founder or investor to like or comment.</span>} else if (canSave) {<span><a class="link" href="/verification">Verify your identity</a> to like, comment and share.</span>} else {<span>Only verified founders and investors can like or comment.</span>}</p>
     }
 </article>

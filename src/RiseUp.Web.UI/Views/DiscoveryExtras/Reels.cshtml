@@ -3,19 +3,20 @@
     ViewData["Title"] = "Reels";
     var actor = CurrentActor.From(User);
     Layout = "_AppLayout";
+    ViewData["Frame"] = "flush";
     var canInteract = actor.IsFounder || actor.IsInvestor;
     var reels = Model.Reels.Where(r => r.VideoUrl is not null).ToList();
     var total = reels.Count + Model.Teasers.Count;
 }
 <section class="reels-view" aria-labelledby="reels-title">
     <header class="reels-head">
-        <h1 id="reels-title">Reels</h1>
+        <div><h1 id="reels-title">Reels</h1><p class="mut mt2">Short videos from inside verified startups. No funding figures appear here.</p></div>
         @if (total > 0)
         {
             <nav class="reel-pager" aria-label="Reel navigation" hidden>
                 <output aria-label="Reel position">1 / @total</output>
-                <button type="button" data-step="-1" aria-label="Previous reel" aria-controls="reels-stream" disabled>↑</button>
-                <button type="button" data-step="1" aria-label="Next reel" aria-controls="reels-stream">↓</button>
+                <button class="btn sq" type="button" data-step="-1" aria-label="Previous reel" aria-controls="reels-stream" disabled><partial name="_Icon" model='"down s"' /></button>
+                <button class="btn sq" type="button" data-step="1" aria-label="Next reel" aria-controls="reels-stream"><partial name="_Icon" model='"down s"' /></button>
             </nav>
         }
     </header>
@@ -31,7 +32,7 @@
                             <video src="@reel.VideoUrl" poster="@reel.PosterUrl" aria-label="@reel.Title" controls muted loop playsinline preload="none" data-feedvideo></video>
                         </div>
                         <div class="reel-caption">
-                            @if (reel.IsPromoted) { <span class="badge b-promo">Promoted</span> }
+                            @if (reel.IsPromoted) { <span class="tag badge line">Promoted</span> }
                             <a class="reel-author" href="@(reel.AuthorUrl)?tab=reels"><partial name="_PostAuthorAvatar" model="reel" />@reel.AuthorName</a>
                             <h2><a href="/posts/@reel.Id">@reel.Title</a></h2>
                             @if (!string.IsNullOrWhiteSpace(reel.Body)) { <div class="reel-description"><partial name="_ReadMore" model="(reel.Body, 110)" /></div> }
@@ -54,16 +55,16 @@
                             <a class="reel-author" href="/startups/@s.StartupId"><partial name="_Brand" model="(s.Name, s.ColorIndex, string.Empty, s.LogoUrl)" />@s.Name</a>
                             <h2>@s.Tagline</h2>
                             <p class="reel-description">Pitch teaser · @s.Industry · @Ui.Stage(s.Stage) · @s.Location</p>
-                            <div class="row reel-links">
+                            <div class="row wrap reel-links">
                                 @if (s.ViewerIsVerifiedInvestor)
                                 {
-                                    if (s.PendingPitchRequestId is int rid) { <a class="btn btn-primary btn-sm" href="/pitch-room/@rid">Open pitch room</a> }
-                                    else if (s.Connected) { <span class="badge b-ver">Connected</span> <a class="btn btn-primary btn-sm" href="/conversations">Message</a> }
-                                    else if (s.InvitationPending) { <span class="badge b-pend">Invitation pending</span> }
-                                    else { <form method="post" action="/startups/@s.StartupId/invite" class="inline" asp-antiforgery="true"><input type="hidden" name="idempotencyKey" value="@Guid.NewGuid().ToString("N")" /><input type="hidden" name="note" value="I'd like to see your full pitch." /><button class="btn btn-primary btn-sm">Invite to connect</button></form> }
+                                    if (s.PendingPitchRequestId is int rid) { <a class="btn pri tiny" href="/pitch-room/@rid">Open pitch room</a> }
+                                    else if (s.Connected) { <span class="tag badge leaf">Connected</span> <a class="btn pri tiny" href="/conversations">Message</a> }
+                                    else if (s.InvitationPending) { <span class="tag badge holud">Invitation pending</span> }
+                                    else { <form method="post" action="/startups/@s.StartupId/invite" class="inline" asp-antiforgery="true"><input type="hidden" name="idempotencyKey" value="@Guid.NewGuid().ToString("N")" /><input type="hidden" name="note" value="I'd like to see your full pitch." /><button class="btn pri tiny">Invite to connect</button></form> }
                                 }
-                                else if (!actor.IsAuthenticated) { <a class="btn btn-primary btn-sm" href="/register">Join to watch the full pitch</a> }
-                                @if (s.Demo is not null) { <a class="btn btn-outline btn-sm" href="@s.Demo.Url" target="_blank" rel="noopener">Watch product demo</a> }
+                                else if (!actor.IsAuthenticated) { <a class="btn pri tiny" href="/register">Join to watch the full pitch</a> }
+                                @if (s.Demo is not null) { <a class="btn tiny" href="@s.Demo.Url" target="_blank" rel="noopener">Watch product demo</a> }
                             </div>
                         </div>
                     </div>

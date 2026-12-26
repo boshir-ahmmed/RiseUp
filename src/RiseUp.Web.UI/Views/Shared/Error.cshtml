@@ -1,6 +1,7 @@
 @model int
 @{
     ViewData["Title"] = Model == 404 ? "Not found" : Model == 403 ? "Access denied" : "Error";
+    ViewData["Frame"] = "flush";
     var (title, text) = Model switch
     {
         404 => ("Page not found", "The page you're looking for doesn't exist or isn't public."),
@@ -9,7 +10,7 @@
         _ => ("Something went wrong", "The error was logged with a correlation ID. Please try again."),
     };
 }
-<section class="section"><div class="container" style="max-width:560px;text-align:center">
-    <div class="stat" style="font-size:56px;color:var(--teal)">@Model</div><h1 style="font-size:28px">@title</h1><p class="muted">@text</p>
-    <p class="tiny muted">Reference: @Context.TraceIdentifier</p><a class="btn btn-outline" href="/">Go home</a>
-</div></section>
+<section class="lost">
+    <div class="stack g3"><h1 class="t-40">@title</h1><p class="lead">@text</p><div class="row g2 mt3"><a class="btn pri" href="/">Go home</a><a class="btn" href="/tools">All pages</a></div><p class="xs dim mt4">Reference: @Context.TraceIdentifier</p></div>
+    <div class="weave" aria-hidden="true"><span class="big-n">@Model</span></div>
+</section>

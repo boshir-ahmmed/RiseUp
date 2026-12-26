@@ -15,79 +15,88 @@
         _ => ("Review verification requirements", "/verification", "Complete verification to connect with other members.")
     };
 }
-<partial name="_WorkspaceTabs" model='"/dashboard"' />
-<header class="workspace-intro">
-    <div><p class="workspace-name">@(Model.Startup?.Name ?? Model.Investor?.Card.Affiliation)</p>
-    <h1>Good to see you, @Model.PrivateGreetingName.Split(' ')[0]</h1><p>@hint</p></div>
-    <a class="btn workspace-action" href="@destination">@action</a>
+<header class="head workspace-intro">
+    <div><h1>Good to see you, @Model.PrivateGreetingName.Split(' ')[0]</h1><p><b class="workspace-name">@(Model.Startup?.Name ?? Model.Investor?.Card.Affiliation)</b> · @hint</p></div>
+    <a class="btn pri workspace-action" href="@destination">@action</a>
 </header>
-@if (actor.IsFounder && status != VerificationStatus.Verified) { <div class="notice n-info">Sending pitches and connection requests unlocks after founder identity verification. You can prepare your profile and pitch package now. <a href="/verification">View verification</a></div> }
+<partial name="_WorkspaceTabs" model='"/dashboard"' />
+@if (actor.IsFounder && status != VerificationStatus.Verified) { <div class="note nil mt4"><partial name="_Icon" model='"shield"' /><span>Sending pitches and connection requests unlocks after founder identity verification. You can prepare your profile and pitch package now. <a class="link" href="/verification">View verification</a></span></div> }
 @if (actor.IsFounder && Model.Startup?.PublicationStatus != PublicationStatus.Published)
 {
-    <section class="card card-b mt16"><h2>Your startup is private</h2><ol><li><a href="/verification">Verify your founder identity</a> to send pitches.</li><li><a href="/settings">Review and publish your startup page</a> so investors can visit it.</li><li><a href="/pitches">Prepare a pitch</a>. Videos, business documents and traction figures are optional.</li></ol><p class="small muted">Approved posts become publicly visible after you publish your startup page.</p></section>
+    <section class="sect mt6"><header><h2>Your startup is private</h2></header><ol class="ladder"><li><span class="num">1</span><div><a class="link" href="/verification">Verify your founder identity</a> to send pitches.</div></li><li><span class="num">2</span><div><a class="link" href="/settings">Review and publish your startup page</a> so investors can visit it.</div></li><li><span class="num">3</span><div><a class="link" href="/pitches">Prepare a pitch</a>. Videos, business documents and traction figures are optional.</div></li></ol><p class="sm mut">Approved posts become publicly visible after you publish your startup page.</p></section>
 }
-<partial name="_AccountChecks" />
-<div class="grid g4">
+<div class="stats mt6">
     @if (actor.IsFounder)
     {
-        <div class="card kpi"><div class="l">Verification</div><div class="mt8"><span class="badge @Ui.StatusClass(Model.Startup!.Status.ToString())">@Model.Startup.Status</span></div><div class="tiny muted mt8">@(Model.Startup.VerifiedUntilUtc is DateTime u ? "Valid until " + Ui.Dhaka(u) : Model.Startup.Status == VerificationStatus.Pending ? "In review" : "View verification for details")</div><a class="desktop-only kpi-link" href="/verification">View checks →</a></div>
-        <div class="card kpi"><div class="l">Credits</div><div class="v">@((Model.Wallet?.WelcomeBalance ?? 0) + (Model.Wallet?.PurchasedBalance ?? 0))</div><div class="tiny muted">@(Model.Wallet?.WelcomeBalance ?? 0) Welcome · @(Model.Wallet?.PurchasedBalance ?? 0) Purchased</div><a class="desktop-only kpi-link" href="/wallet">Open wallet →</a></div>
-        <div class="card kpi"><div class="l">Profile views</div><div class="v">@Model.Startup.Views.ToString("N0")</div><a class="desktop-only kpi-link" href="/settings">Edit profile →</a></div>
-        <div class="card kpi"><div class="l">Team seats</div><div class="v">@Model.Team.Count of @BusinessRules.MaxTeamAccounts used</div><div class="tiny muted">Deactivated accounts count toward the limit.</div><a class="desktop-only kpi-link" href="/team">Manage team →</a></div>
+        <div class="stat"><span class="sm mut">Verification</span><b class="long"><span class="st @Ui.StatusClass(Model.Startup!.Status.ToString())">@Model.Startup.Status</span></b><small>@(Model.Startup.VerifiedUntilUtc is DateTime u ? "Valid until " + Ui.Dhaka(u) : Model.Startup.Status == VerificationStatus.Pending ? "In review" : "View verification for details")</small><a class="link sm kpi-link" href="/verification">View checks</a></div>
+        <div class="stat"><span class="sm mut">Credits</span><b>@((Model.Wallet?.WelcomeBalance ?? 0) + (Model.Wallet?.PurchasedBalance ?? 0))</b><small>@(Model.Wallet?.WelcomeBalance ?? 0) Welcome · @(Model.Wallet?.PurchasedBalance ?? 0) Purchased</small><a class="link sm kpi-link" href="/wallet">Open wallet</a></div>
+        <div class="stat"><span class="sm mut">Profile views</span><b>@Model.Startup.Views.ToString("N0")</b><small>All time</small><a class="link sm kpi-link" href="/settings">Edit profile</a></div>
+        <div class="stat"><span class="sm mut">Team seats</span><b>@Model.Team.Count of @BusinessRules.MaxTeamAccounts used</b><small>Deactivated accounts count toward the limit.</small><a class="link sm kpi-link" href="/team">Manage team</a></div>
     }
     else
     {
-        <div class="card kpi"><div class="l">Verification</div><div class="mt8"><span class="badge @Ui.StatusClass(status.ToString())">@status</span></div>
-            @if (status != VerificationStatus.Verified) { <a class="tiny" href="/verification">View verification</a> }
+        <div class="stat"><span class="sm mut">Verification</span><b class="long"><span class="st @Ui.StatusClass(status.ToString())">@status</span></b>
+            @if (status != VerificationStatus.Verified) { <a class="link sm" href="/verification">View verification</a> }
         </div>
-        <div class="card kpi"><div class="l">Pitches awaiting you</div><a class="v" href="/requests?show=pending" aria-label="View @pitchCount pending pitches">@pitchCount</a></div>
-        <div class="card kpi"><div class="l">Invitations today</div><div class="v">@Model.InvitationsUsedToday / 10</div><div class="tiny muted">Resets 00:00 Asia/Dhaka</div></div>
-        <div class="card kpi">
+        <div class="stat"><span class="sm mut">Pitches awaiting you</span><b><a href="/requests?show=pending" aria-label="View @pitchCount pending pitches">@pitchCount</a></b><a class="link sm kpi-link" href="/requests?show=pending">Review them</a></div>
+        <div class="stat"><span class="sm mut">Invitations today</span><b>@Model.InvitationsUsedToday / 10</b><small>Resets 00:00 Asia/Dhaka</small></div>
+        <div class="stat">
             <partial name="_ReceivePitchesSwitch" model="@(Model.Investor?.Card.ReceivePitches == true)" />
         </div>
     }
 </div>
-<div class="grid g2 mt24" style="align-items:start">
-    <div class="card"><div class="card-h"><h3>Pending requests</h3><a class="small" href="/requests">All requests</a></div>
-        @if (pending.Count == 0) { <div class="empty">No pending requests</div> }
-        else
-        {
-            <div class="req-list">
-                @foreach (var r in pending.Take(6))
-                {
-                    var incoming = (r.Type == RequestType.Pitch && actor.IsInvestor) || (r.Type == RequestType.Invitation && actor.IsFounder);
-                    <div class="req">
-                        <div style="min-width:0"><strong>@(actor.IsInvestor ? r.StartupName : r.InvestorName)</strong><div class="tiny muted">@(r.Type == RequestType.Pitch ? "Pitch" : "Invitation") · @(incoming ? "received" : "sent") · expires in @Ui.Left(r.ExpiresAtUtc - DateTime.UtcNow)</div></div>
-                        <div class="row" style="gap:6px">
-                            @if (incoming)
-                            {
-                                <form method="post" action="/requests/@r.Id/respond" class="inline" asp-antiforgery="true"><input type="hidden" name="accept" value="true" /><button class="btn btn-primary btn-sm">Accept</button></form>
-                                <form method="post" action="/requests/@r.Id/respond" class="inline" asp-antiforgery="true"><input type="hidden" name="accept" value="false" /><button class="btn btn-outline btn-sm" data-confirm="Decline? A new request is only possible 14 days after the original send time.">Decline</button></form>
-                            }
-                            <a class="btn btn-ghost btn-sm" href="/requests">View details</a>
+<div class="with-aside mt8">
+    <div class="stack g8">
+        <section class="sect"><header><h2>Pending requests</h2><a class="link sm" href="/requests">All requests</a></header>
+            @if (pending.Count == 0) { <p class="note">No pending requests</p> }
+            else
+            {
+                <div class="rows">
+                    @foreach (var r in pending.Take(6))
+                    {
+                        var incoming = (r.Type == RequestType.Pitch && actor.IsInvestor) || (r.Type == RequestType.Invitation && actor.IsFounder);
+                        <div class="row wrap">
+                            <div class="grow basis"><b>@(actor.IsInvestor ? r.StartupName : r.InvestorName)</b><p class="sm mut">@(r.Type == RequestType.Pitch ? "Pitch" : "Invitation") · @(incoming ? "received" : "sent") · expires in @Ui.Left(r.ExpiresAtUtc - DateTime.UtcNow)</p></div>
+                            <div class="row g2">
+                                @if (incoming)
+                                {
+                                    <form method="post" action="/requests/@r.Id/respond" class="inline" asp-antiforgery="true"><input type="hidden" name="accept" value="true" /><button class="btn pri tiny">Accept</button></form>
+                                    <form method="post" action="/requests/@r.Id/respond" class="inline" asp-antiforgery="true"><input type="hidden" name="accept" value="false" /><button class="btn tiny" data-confirm="Decline? A new request is only possible 14 days after the original send time.">Decline</button></form>
+                                }
+                                <a class="btn ghost tiny" href="/requests">View details</a>
+                            </div>
                         </div>
-                    </div>
-                }
+                    }
+                </div>
+            }
+        </section>
+        <section class="sect"><header><h2>Recommended</h2>@if (Model.Matches is not null) {<span class="tag @(Model.Matches.UsedFallback ? "holud" : "leaf")">@Model.Matches.Engine</span>}</header>
+            <div class="rows">
+            @foreach (var m in Model.Matches?.Items ?? [])
+            {
+                <div class="row">@if (actor.IsInvestor) { <partial name="_Brand" model="(m.Name, m.ColorIndex, string.Empty, m.PhotoUrl)" /> } else { <span class="investor-photo"><partial name="_Avatar" model="(m.Name, m.PhotoUrl, m.ColorIndex, 44)" /><partial name="_InvestorVerified" /></span> }<div class="grow"><a class="b" href="/@(actor.IsInvestor ? "startups" : "investors")/@m.Id">@m.Name</a><p class="sm mut">@string.Join(" · ", m.Reasons.Take(2))</p></div><a class="btn tiny" href="/@(actor.IsInvestor ? "startups" : "investors")/@m.Id">View details</a></div>
+            }
             </div>
-        }
+            @if (Model.Matches?.Items.Count == 0) { <p class="note"><span>No matches yet. <a class="link" href="@(actor.IsInvestor ? "/settings#investment-preferences" : "/settings")">Review your preferences and profile</a>, or <a class="link" href="@(actor.IsInvestor ? "/discover" : "/investors")">browse the directory</a>.</span></p> }
+            <p class="hint mt3">Explanations of overlap with stated preferences — not investment advice.</p>
+        </section>
     </div>
-    <div class="card"><div class="card-h"><h3>Recommended</h3>@if (Model.Matches is not null) {<span class="badge @(Model.Matches.UsedFallback ? "b-warn" : "b-ver")">@Model.Matches.Engine</span>}</div>
-        @foreach (var m in Model.Matches?.Items ?? [])
+    <aside>
+        <section class="sect"><header><h3>Checks and access</h3></header><partial name="_AccountChecks" /></section>
+        <section class="sect"><header><h3>Conversations</h3><a class="link sm" href="/conversations">Open</a></header>
+            @if (Model.Conversations.Count == 0) { <p class="sm mut">A private group chat opens when a request is accepted.</p> }
+            <div class="rows">
+            @foreach (var c in Model.Conversations) { <a class="row" href="/conversations/@c.Id"><span class="grow"><b class="sm">@c.Title</b><span class="sm dim blk clip">@(c.LastMessage?.Length > 40 ? c.LastMessage[..40] + "…" : c.LastMessage)</span></span><partial name="_Icon" model='"right s"' /></a> }
+            </div>
+        </section>
+        @if (actor.IsFounder)
         {
-            <div class="row" style="padding:12px 20px;border-bottom:1px solid #EEF2F6;flex-wrap:nowrap">@if (actor.IsInvestor) { <partial name="_Brand" model="(m.Name, m.ColorIndex, string.Empty, m.PhotoUrl)" /> } else { <span class="investor-photo"><partial name="_Avatar" model="(m.Name, m.PhotoUrl, m.ColorIndex, 44)" /><partial name="_InvestorVerified" /></span> }<div style="flex:1;min-width:0"><a href="/@(actor.IsInvestor ? "startups" : "investors")/@m.Id" style="font-weight:650;color:var(--ink)">@m.Name</a><div>@foreach (var reason in m.Reasons.Take(2)) {<span class="reason">@reason</span>}</div></div><a class="btn btn-ghost btn-sm" href="/@(actor.IsInvestor ? "startups" : "investors")/@m.Id">View details</a></div>
+            <section class="sect"><header><h3>Promotions</h3><a class="link sm" href="/my-posts">Manage</a></header>
+                @if (Model.Promotions.Count == 0) { <p class="sm mut">No promotions yet</p> }
+                <div class="rows">
+                @foreach (var p in Model.Promotions.Take(4)) { <div><div class="row sb"><b class="sm">@p.PostTitle</b><span class="tag @Ui.StatusClass(p.Status.ToString())">@p.Status</span></div><p class="sm mut mt1">@Ui.Left(p.Remaining) remaining · @p.Impressions.ToString("N0") impressions · @p.Clicks clicks</p></div> }
+                </div>
+            </section>
         }
-        @if (Model.Matches?.Items.Count == 0) { <div class="empty">No matches yet. <a href="@(actor.IsInvestor ? "/settings#investment-preferences" : "/settings")">Review your preferences and profile</a>, or <a href="@(actor.IsInvestor ? "/discover" : "/investors")">browse the directory</a>.</div> }
-        <div class="card-b tiny muted">Explanations of overlap with stated preferences — not investment advice.</div>
-    </div>
-    <div class="card"><div class="card-h"><h3>Conversations</h3><a class="small" href="/conversations">Open</a></div>
-        @if (Model.Conversations.Count == 0) { <div class="empty">A private group chat opens when a request is accepted.</div> }
-        @foreach (var c in Model.Conversations) { <a class="row" href="/conversations/@c.Id" style="padding:12px 20px;border-bottom:1px solid #EEF2F6;color:var(--ink)"><strong>@c.Title</strong><span class="tiny muted" style="margin-left:auto">@(c.LastMessage?.Length > 40 ? c.LastMessage[..40] + "…" : c.LastMessage)</span></a> }
-    </div>
-    @if (actor.IsFounder)
-    {
-        <div class="card"><div class="card-h"><h3>Promotions</h3><a class="small" href="/my-posts">Manage</a></div>
-            @if (Model.Promotions.Count == 0) { <div class="empty">No promotions yet</div> }
-            @foreach (var p in Model.Promotions.Take(4)) { <div style="padding:12px 20px;border-bottom:1px solid #EEF2F6"><div class="row between"><strong class="small">@p.PostTitle</strong><span class="badge @Ui.StatusClass(p.Status.ToString())">@p.Status</span></div><div class="tiny muted mt8">@Ui.Left(p.Remaining) remaining · @p.Impressions.ToString("N0") impressions · @p.Clicks clicks</div></div> }
-        </div>
-    }
+    </aside>
 </div>

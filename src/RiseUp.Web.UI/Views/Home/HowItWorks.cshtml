@@ -1,18 +1,26 @@
-@{ ViewData["Title"] = "How it works"; }
-<section class="section" style="padding-top:40px"><div class="container" style="max-width:860px">
-    <h1 style="font-size:34px">How RiseUp works</h1>
-    <div class="card card-b mt16"><h3>Requests and the 14-day window</h3><ul class="small">
-        <li>Only one pending request — pitch <em>or</em> invitation — can exist between a startup and an investor at a time.</li>
-        <li>Unanswered requests expire exactly 14 days after they were sent. After expiry you can send a new one immediately.</li>
-        <li>If a request is declined early, a new one can be sent only once 14 days have passed since the <em>original</em> send time.</li>
-        <li>Accepting creates exactly one connection and one private group chat. Connections cannot be closed, but chats can be muted.</li></ul></div>
-    <div class="card card-b mt16"><h3>Credits (founders)</h3><ul class="small">
+@{ ViewData["Title"] = "How it works"; ViewData["Frame"] = "flush"; }
+<div class="in" style="padding-block:var(--s16) var(--s12)"><h1 class="t-56" style="max-width:17ch">Two people, both checked, and fourteen days to decide</h1><p class="lead mt6" style="max-width:56ch">Founders and investors come in through different doors. They meet only when one of them says yes.</p></div>
+<section style="background:var(--muslin)"><div class="in band"><div class="grid cols-2" style="gap:var(--s16);align-items:center">
+    <div><h2 class="t-40">Requests and the 14-day window</h2><p class="mut mt3">Only one pending request — pitch <em>or</em> invitation — can exist between a startup and an investor at a time.</p></div>
+    <div><div class="days" role="img" aria-label="Fourteen days, the last one highlighted">@for (var d = 1; d <= 14; d++) { <i class="@(d == 14 ? "end" : "on")"></i> }</div><div class="row sb sm mut mt2"><span>Sent</span><span>Expires</span></div></div>
+</div>
+<div class="grid cols-3 mt8" style="gap:var(--s8)">
+    <div class="sect"><h3>Expired</h3><p class="mut mt1">Unanswered requests expire exactly 14 days after they were sent. After expiry you can send a new one immediately.</p></div>
+    <div class="sect"><h3>Declined early</h3><p class="mut mt1">A new one can be sent only once 14 days have passed since the <em>original</em> send time.</p></div>
+    <div class="sect"><h3>Accepted</h3><p class="mut mt1">Accepting creates exactly one connection and one private group chat. Connections cannot be closed, but chats can be muted.</p></div>
+</div></div></section>
+<section class="sides">
+    <div class="on-brand"><h2 class="t-40">Credits, for founders</h2><p class="mut mt2">Pay only to deliver a pitch.</p><ul class="mt6">
         <li>20 one-time welcome credits on first successful verification — pitch use only, never expire.</li>
         <li>Purchased credits never expire and can be used for pitches and post promotions.</li>
-        <li>A pitch costs 1 credit when delivered, using welcome credits first. If delivery fails or the safety check rejects it, you keep the credit.</li></ul></div>
-    <div class="card card-b mt16"><h3>Invitations (investors)</h3><ul class="small"><li>Free. Up to 10 successful invitations per calendar day, Asia/Dhaka time, reset at midnight with no carry-over.</li></ul></div>
-    <div class="card card-b mt16"><h3>Where AI is used — and where it is not</h3><ul class="small">
-        <li><strong>Model 1</strong> approves or rejects new or edited posts and founder pitches. It never writes or rewrites your text.</li>
-        <li><strong>Model 2</strong> ranks matches and targets promoted posts, with automatic rule-based fallback.</li>
-        <li>AI never verifies documents, reads private chats or comments, sends requests, or spends credits.</li></ul></div>
-</div></section>
+        <li>A pitch costs 1 credit when delivered, using welcome credits first. If delivery fails or the safety check rejects it, you keep the credit.</li></ul><a class="btn inv mt6" href="/pricing">See what credits cost</a></div>
+    <div style="background:var(--nil-tint)"><h2 class="t-40">Invitations, for investors</h2><p class="mut mt2">Free.</p><ul class="mt6">
+        <li>Up to 10 successful invitations per calendar day, Asia/Dhaka time, reset at midnight with no carry-over.</li></ul><a class="btn mt6" href="/startups">Browse startups</a></div>
+</section>
+<section class="band"><div class="in"><h2 class="t-40" style="max-width:22ch">Where AI is used — and where it is not</h2><div class="grid cols-2 mt8" style="gap:var(--s12)">
+    <div class="sect"><header><h3>What it does</h3></header><ul class="rows">
+        <li class="row top"><partial name="_Icon" model='"check"' /><span><strong>Model 1</strong> approves or rejects new or edited posts and founder pitches. It never writes or rewrites your text.</span></li>
+        <li class="row top"><partial name="_Icon" model='"check"' /><span><strong>Model 2</strong> ranks matches and targets promoted posts, with automatic rule-based fallback.</span></li></ul></div>
+    <div class="sect"><header><h3>What it never does</h3></header><ul class="rows">
+        @foreach (var never in new[] { "Verify documents", "Read private chats or comments", "Send requests", "Spend credits" }) { <li class="row top"><partial name="_Icon" model='"x"' /><span>@never</span></li> }</ul></div>
+</div></div></section>

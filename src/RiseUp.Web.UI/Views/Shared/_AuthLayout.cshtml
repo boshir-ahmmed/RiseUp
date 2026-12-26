@@ -1,0 +1,32 @@
+@{
+    // Sign-in and registration. Signed-in visitors keep their workspace frame.
+    var token = Antiforgery.GetAndStoreTokens(Context).RequestToken;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <partial name="_Head" model="token" />
+</head>
+<body class="public">
+    <a class="skip" href="#main">Skip to main content</a>
+    <partial name="_DevBar" />
+    <div class="auth">
+        <main id="main" class="auth-main" tabindex="-1">
+            <div class="row sb"><partial name="_Wordmark" /><nav class="row sm mut" aria-label="Explore"><a class="link" href="/startups">Startups</a><a class="link" href="/investors">Investors</a><a class="link" href="/how-it-works">How it works</a></nav></div>
+            <div class="auth-form @ViewData["Form"]">
+                <partial name="_Flash" />
+                @RenderBody()
+            </div>
+            <p class="dim sm">RiseUp never asks for your password by phone, SMS or chat.</p>
+        </main>
+        <aside class="auth-side weave" aria-label="How RiseUp checks members">
+            <figure><img src="~/images/scenes/field-freight.jpg" alt="A container lorry at a Chattogram river port at dusk" /></figure>
+            <div><p class="t-40 d">A person checks every member before they can pitch or invest.</p>
+                <ul class="stack g3 mt6"><li class="row top"><partial name="_Icon" model='"user"' /><span>Identity matched to a government ID</span></li><li class="row top"><partial name="_Icon" model='"building"' /><span>Trade licence and ownership reviewed</span></li><li class="row top"><partial name="_Icon" model='"lock"' /><span>Funding figures shown to verified investors only</span></li></ul></div>
+        </aside>
+    </div>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <script src="~/js/pages/feed.js" asp-append-version="true" type="module"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

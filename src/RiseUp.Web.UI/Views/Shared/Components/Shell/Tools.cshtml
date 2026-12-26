@@ -46,18 +46,14 @@
         new("Policies", "/legal/guidelines", "Community guidelines"), new("Policies", "/legal/terms", "Terms"),
         new("Policies", "/legal/privacy", "Privacy policy"), new("Policies", "/legal/retention", "Data retention")]);
 }
-<div class="tool-groups">
+<div class="tool-groups tools">
     @foreach (var group in items.DistinctBy(item => item.Href).GroupBy(item => item.Group))
     {
-        <section class="card">
+        <section>
             <h2>@group.Key</h2>
             @foreach (var item in group)
             {
-                <a href="@item.Href">
-                    @item.Label
-                    @if (item.Badge > 0) { <strong>@item.Badge new</strong> }
-                    <span aria-hidden="true">→</span>
-                </a>
+                <a href="@item.Href">@item.Label@if (item.Badge > 0) { <strong class="tag flame">@item.Badge new</strong> }<span class="push dim" aria-hidden="true"><partial name="_Icon" model='"right s"' /></span></a>
             }
         </section>
     }

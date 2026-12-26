@@ -3,8 +3,8 @@
 <form class="stack career-editor" action="/me/professional" method="post" asp-antiforgery="true">
     <input type="hidden" name="returnStep" value="about" />
     <div asp-validation-summary="All" class="err" role="alert"></div>
-    <section id="about" class="card card-b stack" data-profile-panel><h2 tabindex="-1">About you</h2><p class="small muted mb0">These details appear on your startup’s team card when your listing is public. Share the sections that suit you.</p>
-        <div class="grid g2"><label class="field"><span>Headline</span><input class="input" asp-for="Headline" maxlength="120" /></label>
+    <section id="about" class="sect stack" data-profile-panel><h2 tabindex="-1">About you</h2><p class="sm mut">These details appear on your startup’s team card when your listing is public. Share the sections that suit you.</p>
+        <div class="grid cols-2"><label class="field"><span>Headline</span><input class="input" asp-for="Headline" maxlength="120" /></label>
         <label class="field"><span>City</span><input class="input" asp-for="City" maxlength="80" autocomplete="address-level2" /></label></div>
         @if (founder) { <label class="field"><span>Founder role</span><select class="input" asp-for="FounderRole"><option value="">Choose a role</option>@foreach (var role in ProfessionalProfile.Roles) {<option>@role</option>}</select></label> }
         <label class="field"><span>Professional bio</span><textarea class="input" asp-for="Bio" rows="4" maxlength="600"></textarea></label>
@@ -14,14 +14,14 @@
     {
         var keys = Context.Request.HasFormContentType ? Context.Request.Form[$"{section}.Index"].ToArray() : [];
         var count = section == "Education" ? Model.Education.Count : section == "Experience" ? Model.Experience.Count : Model.Links.Count;
-        <section id="@(section.ToLowerInvariant())" class="card card-b stack" data-career-section data-profile-panel>
+        <section id="@(section.ToLowerInvariant())" class="sect stack" data-career-section data-profile-panel>
             <h2 tabindex="-1">@(section == "Experience" ? "Work and startup experience" : section == "Links" ? "Website and social links" : section)</h2>
             <div class="stack" data-rows>
             @for (int i = 0; i < Math.Max(1, count); i++) { <partial name="_CareerRow" model="(Model, section, (keys.ElementAtOrDefault(i) ?? i.ToString()), i)" /> }
             </div>
             <template><partial name="_CareerRow" model='(Model, section, "__key__", -1)' /></template>
-            <div><button class="btn btn-outline btn-sm" type="button" data-add>Add @(section == "Education" ? "education" : section == "Experience" ? "experience" : "link")</button></div>
+            <div><button class="btn tiny" type="button" data-add>Add @(section == "Education" ? "education" : section == "Experience" ? "experience" : "link")</button></div>
         </section>
     }
-    <div class="profile-career-save"><button class="btn btn-primary">Save professional details</button><p class="tiny muted mb0">Saves About you, Education, Experience and Links together.</p></div>
+    <div class="profile-career-save"><button class="btn pri">Save professional details</button><p class="sm dim">Saves About you, Education, Experience and Links together.</p></div>
 </form>

@@ -1,0 +1,5 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@if (HostEnv.IsDevelopment())
+{
+    <div class="devbar">DEVELOPMENT · @(Configuration["Database:Provider"] == "SqliteDemo" ? "SQLite" : "SQL Server") · demo password <code>Demo#2026pass</code></div>
+}

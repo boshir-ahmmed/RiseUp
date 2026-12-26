@@ -1,51 +1,6 @@
-@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
-    var token = Antiforgery.GetAndStoreTokens(Context).RequestToken;
+    // Signed-in members keep the workspace frame on every page. Visitors get the public frame.
+    Layout = User.Identity?.IsAuthenticated == true ? "_AppLayout" : "_PublicLayout";
 }
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light" />
-    <meta name="csrf-token" content="@token" />
-    <script src="~/js/core/theme.js" asp-append-version="true"></script>
-    <title>@(ViewData["Title"] is string t ? t + " · " : "")RiseUp</title>
-    <!-- Bootstrap 5 foundation layers (Reboot + Utilities). RiseUp components (.row/.btn/.card/.badge) come from site.css. -->
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap-reboot.min.css" />
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap-utilities.min.css" />
-    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/current.css" asp-append-version="true" />
-</head>
-<body>
-    <a class="skip-main" href="#main">Skip to main content</a>
-    @if (HostEnv.IsDevelopment())
-    {
-        <div class="devbar">DEVELOPMENT · @(Configuration["Database:Provider"] == "SqliteDemo" ? "SQLite" : "SQL Server") · demo password <code>Demo#2026pass</code></div>
-    }
-    <div class="workspace-frame">
-    @await Component.InvokeAsync("Shell", new { part = "TopBar" })
-    <main id="main" tabindex="-1">
-        <partial name="_Flash" />
-        @RenderBody()
-    </main>
-    </div>
-    @if (ViewData["HideFooter"] is not true)
-    {
-        <footer class="foot">
-            <div class="container">
-                <div class="grid g4">
-                    <div><div class="brand" style="color:#fff!important">RiseUp</div><p class="mt8 small">Verified startup–investor discovery and communication for Bangladesh. RiseUp is not a broker, adviser or escrow provider; investment agreements and transfers happen outside the platform.</p></div>
-                    <div><h4>Platform</h4><div class="small"><a href="/startups">Browse startups</a><br /><a href="/investors">Investors</a><br /><a href="/pricing">Pricing</a></div></div>
-                    <div><h4>Company</h4><div class="small"><a href="/how-it-works">How it works</a><br /><a href="/faq">FAQ</a><br /><a href="/legal/guidelines">Community guidelines</a></div></div>
-                    <div><h4>Legal (drafts for review)</h4><div class="small"><a href="/legal/terms">Terms of Use</a><br /><a href="/legal/privacy">Privacy Policy</a><br /><a href="/legal/retention">Data retention</a></div></div>
-                </div>
-                <div class="mt24 tiny" style="border-top:1px solid #24324A;padding-top:18px">© @DateTime.UtcNow.Year RiseUp · Demonstration content — all organisations and people shown are fictional.</div>
-            </div>
-        </footer>
-    }
-    <div class="toasts" id="toasts" aria-live="polite"></div>
-    <script src="~/js/pages/feed.js" asp-append-version="true" type="module"></script>
-    @await RenderSectionAsync("Scripts", required: false)
-</body>
-</html>
+@RenderBody()
+@section Scripts { @await RenderSectionAsync("Scripts", required: false) }

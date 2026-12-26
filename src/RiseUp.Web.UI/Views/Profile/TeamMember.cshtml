@@ -4,12 +4,12 @@
     Layout = "_AppLayout";
     var member = Model.Member;
 }
-<div class="page-h"><div><a href="/startups/@Model.StartupId">← @Model.StartupName</a></div><div class="row">
-    @if (Model.CanEdit) { <a class="btn btn-primary" href="/me/edit">Edit my profile</a> }
-    @if (Model.CanManage) { <a class="btn btn-outline" href="/team?edit=@member.TeamAccountId#member-form">Manage team account</a> }
+<div class="row sb mb4"><a class="link sm" href="/startups/@Model.StartupId">@Model.StartupName</a><div class="row wrap">
+    @if (Model.CanEdit) { <a class="btn pri" href="/me/edit">Edit my profile</a> }
+    @if (Model.CanManage) { <a class="btn" href="/team?edit=@member.TeamAccountId#member-form">Manage team account</a> }
 </div></div>
 @if (!Model.IsPublic)
 {
-    <div class="notice n-info mb16"><div><strong>Private preview</strong><p class="small mb0">Only this member and the startup’s Main Owner can view this profile. It becomes public when the startup is published, the account is active, the founder selects it for display and the member approves their listing. Co-founders also need verified identity.</p></div></div>
+    <div class="note nil mb4"><partial name="_Icon" model='"lock"' /><div><strong>Private preview</strong><p class="sm">Only this member and the startup’s Main Owner can view this profile. It becomes public when the startup is published, the account is active, the founder selects it for display and the member approves their listing. Co-founders also need verified identity.</p></div></div>
 }
 <partial name="_ProfessionalProfileDetails" model="@(new ProfessionalProfileDetails(Model.Member, Model.StartupId, Model.StartupName, Model.ColorIndex, Model.LogoUrl))" />

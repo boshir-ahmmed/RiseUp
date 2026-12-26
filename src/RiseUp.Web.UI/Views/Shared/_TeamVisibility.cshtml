@@ -1,10 +1,10 @@
 @model (int Id, bool Show, bool FromStartup)
 <form class="stack team-visibility-form" method="post" action="/team/@Model.Id/visibility" asp-antiforgery="true">
     <input type="hidden" name="fromStartup" value="@Model.FromStartup.ToString().ToLowerInvariant()" />
-    <div class="row between">
+    <div class="row wrap sb">
         <label class="check"><input type="checkbox" role="switch" name="show" value="true" checked="@Model.Show" /> Show on startup page</label>
         <input type="hidden" name="show" value="false" />
-        <button class="btn btn-outline btn-sm">Save visibility</button>
+        <button class="btn tiny">Save visibility</button>
     </div>
-    <p class="tiny muted mb0">Showing requires the member’s approval and, for co-founders, verified identity. Hiding also makes their detailed profile private.</p>
+    <p class="xs mut">Showing requires the member’s approval and, for co-founders, verified identity. Hiding also makes their detailed profile private.</p>
 </form>

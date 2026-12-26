@@ -2,16 +2,15 @@
 @if (Model.Recommended is { Items.Count: > 0 } matches)
 {
     var founder = CurrentActor.From(User).IsFounder;
-    <section class="card feed-feature">
-        <header><h2>@(founder ? "Investors who fit your startup" : "Startups that fit your preferences")</h2><a href="/discover">See all</a></header>
-        <div class="feed-matches">
+    <section class="post"><div class="row sb"><h2>@(founder ? "Investors who fit your startup" : "Startups that fit your preferences")</h2><a class="link sm" href="/discover">See all</a></div>
+        <div class="grid cols-2 mt3" style="gap:var(--s3)">
             @foreach (var m in matches.Items)
             {
-                <a class="feed-match" href="/@(founder ? "investors" : "startups")/@m.Id">
-                    @if (founder) { <partial name="_Avatar" model="(m.Name, m.PhotoUrl, m.ColorIndex, 40)" /> }
+                <a class="card pad row hov" href="/@(founder ? "investors" : "startups")/@m.Id">
+                    @if (founder) { <partial name="_Avatar" model="(m.Name, m.PhotoUrl, m.ColorIndex, 44)" /> }
                     else { <partial name="_Brand" model="(m.Name, m.ColorIndex, string.Empty, m.PhotoUrl)" /> }
-                    <strong>@m.Name</strong><small>@m.Subtitle</small>
-                    <span class="fit-score">@m.Score% match</span>
+                    <span class="grow"><b class="clip" style="display:block">@m.Name</b><span class="sm dim clip" style="display:block">@m.Subtitle</span></span>
+                    <span class="tag leaf">@m.Score% match</span>
                 </a>
             }
         </div>

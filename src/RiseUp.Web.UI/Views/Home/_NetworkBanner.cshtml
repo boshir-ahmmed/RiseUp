@@ -19,14 +19,7 @@
         _ => ("Verification complete", "You can receive and review startup pitches.", "/verification", "View checks")
     };
 }
-<section class="desktop-only network-banner network-welcome" aria-labelledby="welcome-heading">
-    <div>
-        <h2 id="welcome-heading">@heading</h2>
-        <p>@detail</p>
-        <div class="row">
-            <a class="btn btn-primary" href="@link">@label →</a>
-            @if (member && state.IsVerified) { <a class="identity-link" href="/verification"><partial name="_Icon" model='"shield"' /> Identity verified</a> }
-        </div>
-    </div>
-    <img src="~/images/verification.svg" alt="" />
+<section class="welcome weave" aria-labelledby="welcome-heading">
+    <div class="grow"><h2 id="welcome-heading">@heading</h2><p class="mut mt1">@detail</p></div>
+    <div class="row wrap g2">@if (member && state.IsVerified) { <a class="identity-link sm" href="/verification"><partial name="_Icon" model='"shield s"' /> Identity verified</a> }<a class="btn inv" href="@link">@label</a></div>
 </section>

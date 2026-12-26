@@ -11,138 +11,138 @@
     var ticket = i.TicketMinBdt is null ? "Verified founders only" : i.TicketMaxBdt > 0 ? $"{Ui.Bdt(i.TicketMinBdt)} – {Ui.Bdt(i.TicketMaxBdt)}" : "Not listed";
     var stages = i.Stages.Count > 0 ? string.Join(" · ", i.Stages.Select(Ui.Stage)) : "Not listed";
 }
-<div class="investor-dossier">
-    <a class="dossier-back" href="/investors"><span aria-hidden="true">←</span> Investor directory</a>
-    <header class="dossier-hero card">
-        <div class="dossier-mast">
-            <div class="dossier-art" aria-hidden="true" style="@Ui.CoverStyle(i.CoverUrl)"></div>
-            <div class="dossier-identity">
-                <div class="member-identity dossier-portrait">
-                    <partial name="_Avatar" model="(i.Name, i.PhotoUrl, i.ColorIndex, 84)" />
-                    @if (i.LogoUrl is not null) { <partial name="_PersonalLogo" model="(i.Name, i.LogoUrl, i.ColorIndex)" /> }
-                </div>
-                <div>
-                    <div class="dossier-type">@(string.IsNullOrWhiteSpace(i.Type) ? "Investor" : i.Type)</div>
-                    <h1>@i.Name @if (verified) { <partial name="_InvestorVerified" /> }</h1>
-                    <p>@(string.IsNullOrWhiteSpace(i.Headline) ? i.Affiliation : i.Headline)</p>
-                    @if (!string.IsNullOrWhiteSpace(i.Headline) && !string.IsNullOrWhiteSpace(i.Affiliation) && !i.Headline.Contains(i.Affiliation, StringComparison.OrdinalIgnoreCase))
-                    { <p>@i.Affiliation</p> }
-                </div>
-            </div>
-            <div class="dossier-tools">
-                <span class="dossier-availability"><span aria-hidden="true" class="@(verified && i.ReceivePitches ? "open" : "")"></span>@(verified ? (i.ReceivePitches ? "Accepting pitches" : "Pitches paused") : $"Verification · {detail.Status}")</span>
-                @if (detail.ConversationId is int cid) { <a class="btn btn-primary" href="/conversations/@cid">Message investor</a> <a class="btn btn-outline" href="/investments/@actor.StartupId/@i.Id">Investment record</a> }
-                else if (request is { Status: RequestStatus.Pending, Type: RequestType.Pitch }) { <a class="btn btn-primary" href="/pitch-room/@request.Id">Open pitch room</a> }
-                else if (request is { Status: RequestStatus.Pending, Type: RequestType.Invitation }) { <a class="btn btn-primary" href="/requests">Review invitation</a> }
-                else if (detail.ViewerCanPitch) { <a class="btn btn-primary" href="/pitches?to=@i.Id">Write a pitch</a> }
-                else if (detail.ViewerCanDraft) { <a class="btn btn-outline" href="/pitches?to=@i.Id">Draft pitch</a> <span>Publish your startup before sending.</span> }
-                @if (verified) { <button class="btn btn-outline" type="button" data-copy-profile>Copy profile link</button> }
-                @if (detail.ViewerIsSelf) { <a class="btn btn-outline" href="/settings#investment-preferences">Edit investment preferences</a><a class="btn btn-outline" href="/me/edit">Edit profile</a> }
-            </div>
+<div class="investor-profile">
+    <a class="link sm" href="/investors">Investor directory</a>
+    <div class="cover mt3" aria-hidden="true" style="@Ui.CoverStyle(i.CoverUrl)"></div>
+    <header class="pf">
+        <div class="member-identity">
+            <partial name="_Avatar" model="(i.Name, i.PhotoUrl, i.ColorIndex, 112)" />
+            @if (i.LogoUrl is not null) { <partial name="_PersonalLogo" model="(i.Name, i.LogoUrl, i.ColorIndex)" /> }
         </div>
-        <dl class="dossier-facts">
-            <div><dt>Ticket range</dt><dd>@ticket</dd></div>
-            <div><dt>Investment stages</dt><dd>@(i.AnyStage ? "Any stage" : stages)</dd></div>
-            <div><dt>Confirmed portfolio</dt><dd><a href="#confirmed-investments">@Model.Investments.Count @(Model.Investments.Count == 1 ? "startup" : "startups") <span aria-hidden="true">↓</span></a></dd></div>
-            <div><dt>Based in</dt><dd>@(string.IsNullOrWhiteSpace(i.Location) ? "Not listed" : i.Location)</dd></div>
-        </dl>
+        <div class="grow">
+            <h1>@i.Name @if (verified) { <partial name="_InvestorVerified" /> }</h1>
+            <p class="mut">@(string.IsNullOrWhiteSpace(i.Headline) ? i.Affiliation : i.Headline)</p>
+            @if (!string.IsNullOrWhiteSpace(i.Headline) && !string.IsNullOrWhiteSpace(i.Affiliation) && !i.Headline.Contains(i.Affiliation, StringComparison.OrdinalIgnoreCase))
+            { <p class="mut">@i.Affiliation</p> }
+            <div class="row wrap g2 mt2"><span class="tag nil">@(string.IsNullOrWhiteSpace(i.Type) ? "Investor" : i.Type)</span><span class="st @(verified ? (i.ReceivePitches ? "leaf" : "") : "holud")">@(verified ? (i.ReceivePitches ? "Accepting pitches" : "Pitches paused") : $"Verification · {detail.Status}")</span></div>
+        </div>
+        <div class="row g2 wrap">
+            @if (detail.ConversationId is int cid) { <a class="btn pri" href="/conversations/@cid">Message investor</a> <a class="btn" href="/investments/@actor.StartupId/@i.Id">Investment record</a> }
+            else if (request is { Status: RequestStatus.Pending, Type: RequestType.Pitch }) { <a class="btn pri" href="/pitch-room/@request.Id">Open pitch room</a> }
+            else if (request is { Status: RequestStatus.Pending, Type: RequestType.Invitation }) { <a class="btn pri" href="/requests">Review invitation</a> }
+            else if (detail.ViewerCanPitch) { <a class="btn pri" href="/pitches?to=@i.Id">Write a pitch</a> }
+            else if (detail.ViewerCanDraft) { <a class="btn" href="/pitches?to=@i.Id">Draft pitch</a> <span class="sm dim">Publish your startup before sending.</span> }
+            @if (verified) { <button class="btn" type="button" data-copy-profile>Copy profile link</button> }
+            @if (detail.ViewerIsSelf) { <a class="btn" href="/settings#investment-preferences">Edit investment preferences</a><a class="btn" href="/me/edit">Edit profile</a> }
+        </div>
     </header>
-    <partial name="_ProfilePublications" model="Model.Publications" />
-    <nav class="dossier-nav" aria-label="On this investor profile">
+    <dl class="stats">
+        <div class="stat"><dt class="sm mut">Ticket range</dt><dd><b class="long">@ticket</b></dd></div>
+        <div class="stat"><dt class="sm mut">Investment stages</dt><dd><b class="long">@(i.AnyStage ? "Any stage" : stages)</b></dd></div>
+        <div class="stat"><dt class="sm mut">Confirmed portfolio</dt><dd><b class="long"><a href="#confirmed-investments">@Model.Investments.Count @(Model.Investments.Count == 1 ? "startup" : "startups")</a></b></dd></div>
+        <div class="stat"><dt class="sm mut">Based in</dt><dd><b class="long">@(string.IsNullOrWhiteSpace(i.Location) ? "Not listed" : i.Location)</b></dd></div>
+    </dl>
+    <nav class="tabs mt6 page-tabs" aria-label="On this investor profile">
+        <a href="#publications">Posts</a>
         <a href="#investment-focus">Investment focus</a>
         <a href="#confirmed-investments">Invested in</a><a href="#investments">Investment history</a>
         @if (Model.Profile.Similar.Count > 0) { <a href="#similar-investors">Similar investors</a> }
         <a href="#investor-contact">Contact</a>
     </nav>
-    <div class="dossier-grid">
-        <div class="dossier-column">
-            <section id="investment-focus" class="card dossier-card">
-                <h2>Investment focus</h2>
-                @if (!string.IsNullOrWhiteSpace(i.Bio)) { <p class="dossier-thesis">@i.Bio</p> }
-                <div class="dossier-row"><h3>Sectors</h3><div class="chips">
-                    @if (i.AnyIndustry) { <span class="chip">Any industry</span> }
-                    else if (i.Industries.Count == 0) { <span class="muted">Not listed</span> }
+    <div class="with-aside mt8">
+        <div class="stack g8">
+            <section id="investment-focus" class="sect">
+                <header><h2>Investment focus</h2></header>
+                @if (!string.IsNullOrWhiteSpace(i.Bio)) { <p class="prose">@i.Bio</p> }
+                <h3 class="mt4">Sectors</h3><div class="row wrap g2 mt2">
+                    @if (i.AnyIndustry) { <span class="tag nil">Any industry</span> }
+                    else if (i.Industries.Count == 0) { <span class="mut">Not listed</span> }
                     @foreach (var sector in i.Industries) { <partial name="_InvestorSectorLink" model="sector" /> }
-                </div></div>
-                <div class="dossier-row"><h3>Stages</h3><div class="chips">
-                    @if (i.AnyStage) { <span class="chip">Any stage</span> }
-                    else if (i.Stages.Count == 0) { <span class="muted">Not listed</span> }
-                    @foreach (var stage in i.Stages) { <span class="chip">@Ui.Stage(stage)</span> }
-                </div></div>
+                </div>
+                <h3 class="mt4">Stages</h3><div class="row wrap g2 mt2">
+                    @if (i.AnyStage) { <span class="tag line">Any stage</span> }
+                    else if (i.Stages.Count == 0) { <span class="mut">Not listed</span> }
+                    @foreach (var stage in i.Stages) { <span class="tag line">@Ui.Stage(stage)</span> }
+                </div>
             </section>
             @if (Model.Profile.Fit is { } fit)
             {
-                <section class="card dossier-card dossier-fit">
-                    <h2>How @fit.Name fits</h2>
-                    <dl class="dossier-fit-list">
-                        <div><dt>Your sector</dt><dd><strong>@fit.Sector</strong><span>@(!i.AnyIndustry && i.Industries.Count == 0 ? "Investor has not listed sectors" : fit.SectorMatch ? "In this investor’s focus" : "Outside listed sectors")</span></dd></div>
-                        <div><dt>Your stage</dt><dd><strong>@Ui.Stage(fit.Stage)</strong><span>@(!i.AnyStage && i.Stages.Count == 0 ? "Investor has not listed stages" : fit.StageMatch ? "In this investor’s focus" : "Outside listed stages")</span></dd></div>
+                <section class="sect">
+                    <header><h2>How @fit.Name fits</h2></header>
+                    <dl class="ledger fit-list">
+                        <div><dt>Your sector</dt><dd>@fit.Sector<small>@(!i.AnyIndustry && i.Industries.Count == 0 ? "Investor has not listed sectors" : fit.SectorMatch ? "In this investor’s focus" : "Outside listed sectors")</small></dd></div>
+                        <div><dt>Your stage</dt><dd>@Ui.Stage(fit.Stage)<small>@(!i.AnyStage && i.Stages.Count == 0 ? "Investor has not listed stages" : fit.StageMatch ? "In this investor’s focus" : "Outside listed stages")</small></dd></div>
                         @if (fit.FundingGoalBdt is decimal goal)
-                        { <div><dt>Your funding goal</dt><dd><strong>@Ui.Bdt(goal)</strong><span>@(goal < i.TicketMinBdt ? "Below their minimum ticket" : goal > i.TicketMaxBdt ? "Above their maximum single ticket" : "Within their ticket range")</span></dd></div> }
+                        { <div><dt>Your funding goal</dt><dd>@Ui.Bdt(goal)<small>@(goal < i.TicketMinBdt ? "Below their minimum ticket" : goal > i.TicketMaxBdt ? "Above their maximum single ticket" : "Within their ticket range")</small></dd></div> }
                     </dl>
                 </section>
             }
             <partial name="_Investments" model="(Model.Investments, false)" />
-            <section id="investments" class="card dossier-card">
-                <div class="dossier-heading"><h2>Investments on record</h2><small>@confirmed confirmed</small></div>
-                @if (detail.Claims.Count == 0) { <p class="muted mb0">No additional investment claims listed.</p> }
+            <section id="investments" class="sect">
+                <header><h2>Investments on record</h2><span class="sm mut">@confirmed confirmed</span></header>
+                @if (detail.Claims.Count == 0) { <p class="mut">No additional investment claims listed.</p> }
+                <div class="rows">
                 @foreach (var claim in detail.Claims.OrderByDescending(c => c.Year).ThenBy(c => c.Startup))
                 {
-                    <div class="dossier-investment">
-                        <span class="dossier-monogram" aria-hidden="true">@Ui.Initials(claim.Startup)</span>
-                        <div><strong>@claim.Startup</strong><small>@claim.Round · @claim.Year</small></div>
-                        <span class="badge @(claim.Confirmed ? "b-ver" : "b-gray")">@(claim.Confirmed ? "Confirmed" : "Self-reported")</span>
+                    <div class="row">
+                        <span class="lg z44 mono-mark" aria-hidden="true">@Ui.Initials(claim.Startup)</span>
+                        <div class="grow"><b>@claim.Startup</b><p class="sm mut">@claim.Round · @claim.Year</p></div>
+                        <span class="tag @(claim.Confirmed ? "leaf" : "")">@(claim.Confirmed ? "Confirmed" : "Self-reported")</span>
                     </div>
                 }
+                </div>
             </section>
+            <partial name="_ProfilePublications" model="Model.Publications" />
         </div>
-        <aside class="dossier-column" aria-label="Investor connections">
+        <aside aria-label="Investor connections">
             @if (request is not null)
             {
                 var isPitch = request.Type == RequestType.Pitch;
-                <section class="card dossier-card dossier-request">
-                    <div class="dossier-heading"><h2>@(isPitch ? "Your pitch" : "Your invitation")</h2><span class="badge @Ui.StatusClass(request.Status.ToString())">@request.Status</span></div>
-                    <ul><li>@(isPitch ? "Pitch sent" : "Invitation received") · @Ui.Dhaka(request.SentAt)</li>
+                <section class="card pad stack g3">
+                    <div class="row sb"><h3>@(isPitch ? "Your pitch" : "Your invitation")</h3><span class="tag badge @Ui.StatusClass(request.Status.ToString())">@request.Status</span></div>
+                    <ul class="rows sm"><li>@(isPitch ? "Pitch sent" : "Invitation received") · @Ui.Dhaka(request.SentAt)</li>
                         @if (request.OpenedAt is DateTime opened) { <li>Pitch room opened · @Ui.Dhaka(opened)</li> }
                         @if (request.UnansweredQuestions > 0) { <li>@request.UnansweredQuestions pending @(request.UnansweredQuestions == 1 ? "question" : "questions")</li> }
                         @if (request.NeedsInformation) { <li>Information requested</li> }
                         @if (request.Status == RequestStatus.Pending) { <li>Expires · @Ui.Dhaka(request.ExpiresAt)</li> }
                     </ul>
-                    @if (isPitch) { <a href="/pitch-room/@request.Id">@(request.NeedsInformation || request.UnansweredQuestions > 0 ? "Reply in pitch room" : "View pitch room") →</a> }
-                    else { <a href="/requests">View requests →</a> }
+                    @if (isPitch) { <a class="btn full" href="/pitch-room/@request.Id">@(request.NeedsInformation || request.UnansweredQuestions > 0 ? "Reply in pitch room" : "View pitch room")</a> }
+                    else { <a class="btn full" href="/requests">View requests</a> }
                 </section>
             }
-            @if (Model.Profile.Similar.Count > 0)
-            {
-                <section id="similar-investors" class="card dossier-card">
-                    <h2>Similar investors</h2>
-                    @foreach (var other in Model.Profile.Similar)
-                    {
-                        <a class="dossier-person" href="/investors/@other.Id">
-                            <partial name="_Avatar" model="(other.Name, other.Photo, other.ColorIndex, 40)" />
-                            <span><strong>@other.Name</strong><small>@other.Firm</small><small>@string.Join(" · ", other.SharedSectors.Concat(other.SharedStages.Select(Ui.Stage)).Take(3))</small></span>
-                            <span aria-hidden="true">↗</span>
-                        </a>
-                    }
-                </section>
-            }
-            <section id="investor-contact" class="card dossier-card">
-                <h2>Contact</h2>
+            <section id="investor-contact" class="sect">
+                <header><h3>Contact</h3></header>
                 @if (detail.ContactEmail is not null)
                 {
-                    <a href="mailto:@detail.ContactEmail">@detail.ContactEmail</a>
-                    @if (!string.IsNullOrWhiteSpace(detail.ContactPhone)) { <p class="mb0"><a href="tel:@detail.ContactPhone">@detail.ContactPhone</a></p> }
+                    <a class="link" href="mailto:@detail.ContactEmail">@detail.ContactEmail</a>
+                    @if (!string.IsNullOrWhiteSpace(detail.ContactPhone)) { <p><a class="link" href="tel:@detail.ContactPhone">@detail.ContactPhone</a></p> }
                 }
-                else { <p class="small muted mb0">Email and phone are shared after a pitch or invitation is accepted.</p> }
+                else { <p class="note"><partial name="_Icon" model='"lock"' /><span>Email and phone are shared after a pitch or invitation is accepted.</span></p> }
             </section>
+            @if (Model.Profile.Similar.Count > 0)
+            {
+                <section id="similar-investors" class="sect">
+                    <header><h3>Similar investors</h3></header>
+                    <div class="rows">
+                    @foreach (var other in Model.Profile.Similar)
+                    {
+                        <a class="row" href="/investors/@other.Id">
+                            <partial name="_Avatar" model="(other.Name, other.Photo, other.ColorIndex, 40)" />
+                            <span class="grow"><b class="sm">@other.Name</b><span class="sm dim blk">@other.Firm</span><span class="xs dim blk">@string.Join(" · ", other.SharedSectors.Concat(other.SharedStages.Select(Ui.Stage)).Take(3))</span></span>
+                            <partial name="_Icon" model='"right s"' />
+                        </a>
+                    }
+                    </div>
+                </section>
+            }
             @if (actor.AccountId.HasValue && !detail.ViewerIsSelf)
             {
-                <details class="dossier-method"><summary>Report this profile</summary>
-                    <form class="stack mt8" method="post" action="/reports" asp-antiforgery="true">
+                <details class="report-content"><summary>Report this profile</summary>
+                    <form class="stack g3 mt3" method="post" action="/reports" asp-antiforgery="true">
                         <input type="hidden" name="kind" value="@ReportKind.Profile" />
                         <input type="hidden" name="target" value="investor:@i.Id" />
                         <label class="field"><span>Reason for reporting</span><textarea class="input" name="reason" rows="2" maxlength="500" required></textarea></label>
-                        <button class="btn btn-outline">Send report</button>
+                        <button class="btn">Send report</button>
                     </form>
                 </details>
             }

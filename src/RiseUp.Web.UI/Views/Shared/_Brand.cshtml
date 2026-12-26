@@ -1,2 +1,2 @@
 @model (string Name, int Color, string Css, string? LogoUrl)
-<img class="logo @Model.Css" src="@(Model.LogoUrl ?? Ui.DefaultStartupLogo)" data-image-fallback="@Ui.DefaultStartupLogo" alt="" loading="lazy" />
+<img class="lg logo @(Model.Css == "lg" ? "z112" : "z44") @(Model.Css == "lg" ? null : Model.Css)" src="@(Model.LogoUrl ?? Ui.DefaultStartupLogo)" data-image-fallback="@Ui.DefaultStartupLogo" alt="" loading="lazy" />

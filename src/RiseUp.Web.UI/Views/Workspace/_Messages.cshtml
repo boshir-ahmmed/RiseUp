@@ -11,19 +11,19 @@
             }
             <div class="acts">
                 @if (!m.IsMine && !m.Deleted) {
-                    <details><summary class="linkbtn tiny">Report</summary>
-                        <form method="post" action="/reports" class="stack mt8" asp-antiforgery="true">
+                    <details><summary class="linkbtn xs">Report</summary>
+                        <form method="post" action="/reports" class="stack mt2" asp-antiforgery="true">
                             <input type="hidden" name="kind" value="@ReportKind.GroupMessage" />
                             <input type="hidden" name="target" value="message:@m.Id" />
                             <input type="hidden" name="conversationId" value="@Model.Summary.Id" />
                             <input type="hidden" name="messageId" value="@m.Id" />
                             <label class="field"><span>Why are you reporting this message?</span><textarea class="input" name="reason" maxlength="500" required></textarea></label>
-                            <button class="btn btn-outline btn-sm">Send report</button>
+                            <button class="btn tiny">Send report</button>
                         </form>
                     </details>
                 }
-                @if (m.CanEdit) { <details><summary class="linkbtn tiny">Edit</summary><form method="post" action="/messages/@m.Id/edit" asp-antiforgery="true"><input type="hidden" name="conversationId" value="@Model.Summary.Id" /><textarea class="input" aria-label="Edit message" name="body" maxlength="2000">@m.Body</textarea><button class="btn btn-dark btn-sm mt8">Save</button></form></details> }
-                @if (m.CanDelete) { <form method="post" action="/messages/@m.Id/delete" class="inline" asp-antiforgery="true"><input type="hidden" name="conversationId" value="@Model.Summary.Id" /><button class="linkbtn tiny" data-confirm="Delete this message for everyone?">Delete for everyone</button></form> }
+                @if (m.CanEdit) { <details><summary class="linkbtn xs">Edit</summary><form method="post" action="/messages/@m.Id/edit" asp-antiforgery="true"><input type="hidden" name="conversationId" value="@Model.Summary.Id" /><textarea class="input" aria-label="Edit message" name="body" maxlength="2000">@m.Body</textarea><button class="btn pri tiny mt2">Save</button></form></details> }
+                @if (m.CanDelete) { <form method="post" action="/messages/@m.Id/delete" class="inline" asp-antiforgery="true"><input type="hidden" name="conversationId" value="@Model.Summary.Id" /><button class="linkbtn xs" data-confirm="Delete this message for everyone?">Delete for everyone</button></form> }
             </div>
         </div>
     }

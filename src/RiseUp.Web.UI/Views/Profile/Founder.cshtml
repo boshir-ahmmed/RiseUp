@@ -3,11 +3,11 @@
     ViewData["Title"] = Model.Founder.Name;
     Layout = "_AppLayout";
 }
-<div class="page-h"><div><a href="/startups/@Model.StartupId">← @Model.StartupName</a></div>
-    @if (Model.CanEdit) { <a class="btn btn-primary" href="/me/edit">Edit my profile</a> }
+<div class="row sb mb4"><a class="link sm" href="/startups/@Model.StartupId">@Model.StartupName</a>
+    @if (Model.CanEdit) { <a class="btn pri" href="/me/edit">Edit my profile</a> }
 </div>
 @if (!Model.IsPublic)
 {
-    <div class="notice n-info mb16"><div><strong>Private preview</strong><p class="small mb0">Only you can view this profile until your startup is published.</p></div></div>
+    <div class="note nil mb4"><partial name="_Icon" model='"lock"' /><div><strong>Private preview</strong><p class="sm">Only you can view this profile until your startup is published.</p></div></div>
 }
 <partial name="_ProfessionalProfileDetails" model="@(new ProfessionalProfileDetails(Model.Founder, Model.StartupId, Model.StartupName, Model.ColorIndex, Model.LogoUrl))" />

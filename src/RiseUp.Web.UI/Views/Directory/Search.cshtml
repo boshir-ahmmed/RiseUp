@@ -1,16 +1,14 @@
 @model ProfileSearchViewModel
 @{ ViewData["Title"] = "Search profiles"; }
-<section class="section"><div class="container">
-    <h1>Search profiles</h1>
-    <form method="get" action="/search" class="card card-b match-filter">
-        <div class="field profile-lookup" data-profiles="all"><label for="profile-query">Startup, investor or firm</label><input id="profile-query" class="input" type="search" name="q" value="@Model.Query" maxlength="100" autocomplete="off" /></div>
-        <button class="btn btn-primary">Search</button>
-    </form>
-    @if (Model.Query.Length > 0 && Model.Results.Count == 0) { <p class="empty">No matching profiles. Try another name.</p> }
-    <div class="grid g2 mt16">
-        @foreach (var r in Model.Results)
-        {
-            <a class="card card-b row" href="@r.Href"><span class="investor-photo"><partial name="_Avatar" model="(r.Name, r.Photo, r.Id % 8, 44)" />@if (r.Kind == "investors") { <partial name="_InvestorVerified" /> }</span><span><strong>@r.Name</strong><br /><span class="small muted">@(r.Kind == "investors" ? "Investor" : "Startup") · @r.Detail</span></span></a>
-        }
-    </div>
-</div></section>
+<div class="head"><h1>Search profiles</h1></div>
+<form method="get" action="/search" class="toolbar match-filter">
+    <div class="field profile-lookup grow2" data-profiles="all"><label for="profile-query">Startup, investor or firm</label><input id="profile-query" class="input" type="search" name="q" value="@Model.Query" maxlength="100" autocomplete="off" /></div>
+    <button class="btn pri">Search</button>
+</form>
+@if (Model.Query.Length > 0 && Model.Results.Count == 0) { <p class="empty">No matching profiles. Try another name.</p> }
+<div class="rows mt4">
+    @foreach (var r in Model.Results)
+    {
+        <a class="row" href="@r.Href"><span class="investor-photo"><partial name="_Avatar" model="(r.Name, r.Photo, r.Id % 8, 44)" />@if (r.Kind == "investors") { <partial name="_InvestorVerified" /> }</span><span class="grow"><b>@r.Name</b><br /><span class="sm dim">@r.Detail</span></span><span class="tag @(r.Kind == "investors" ? "nil" : "leaf")">@(r.Kind == "investors" ? "Investor" : "Startup")</span><partial name="_Icon" model='"right s"' /></a>
+    }
+</div>

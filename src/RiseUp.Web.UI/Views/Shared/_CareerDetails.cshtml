@@ -1,6 +1,6 @@
 @model ProfessionalProfile
 @{ var d = Model; }
-@if (d.Skills.Length > 0) {<div class="chips">@foreach(var s in d.Skills){<span class="chip">@s</span>}</div>}
+@if (d.Skills.Length > 0) {<div class="row wrap g2">@foreach(var s in d.Skills){<span class="tag line">@s</span>}</div>}
 @if (d.Education.Count + d.Experience.Count > 0)
 {
     <details><summary>Education and experience</summary>
@@ -8,4 +8,4 @@
     @if(d.Experience.Count > 0){<h4>Experience</h4><ul>@foreach(var j in d.Experience){<li>@j.Title · @j.Company · @j.Start–@(j.End?.ToString() ?? "present") @(j.Founded ? " · Founder" : "") @(j.Outcome)</li>}</ul>}
     </details>
 }
-@if (d.Links.Count > 0){<div class="row">@foreach(var l in d.Links){<a href="@l.Url" rel="noopener noreferrer nofollow" target="_blank">@l.Platform</a>}</div>}
+@if (d.Links.Count > 0){<div class="row wrap">@foreach(var l in d.Links){<a href="@l.Url" rel="noopener noreferrer nofollow" target="_blank">@l.Platform</a>}</div>}

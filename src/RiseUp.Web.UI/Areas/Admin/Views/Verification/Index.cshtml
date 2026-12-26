@@ -1,48 +1,48 @@
 @model VerificationQueueViewModel
 @{ ViewData["Title"] = "Verification queue"; }
-<div class="page-h"><div><h1>Verification queue</h1><p>Every decision is manual and recorded with reviewer, time and reason.</p></div></div>
-<nav class="task-links" aria-label="Verification review sections">
-    @if (Model.Portraits.Count > 0) { <a href="#portraits">Founder portraits (@Model.Portraits.Count)</a> }
-    <a href="#applications">Applications (@Model.Applications.Count)</a>
-    <a href="/profile-evidence">Business documents and affiliations</a>
-    <a href="#ownership-transfers">Ownership transfers (@Model.Transfers.Count)</a>
+<div class="head"><div><h1>Verification queue</h1><p>Every decision is manual and recorded with reviewer, time and reason.</p></div></div>
+<nav class="row wrap g2 mb4 jump" aria-label="Verification review sections">
+    @if (Model.Portraits.Count > 0) { <a class="chip" href="#portraits">Founder portraits (@Model.Portraits.Count)</a> }
+    <a class="chip" href="#applications">Applications (@Model.Applications.Count)</a>
+    <a class="chip" href="/profile-evidence">Business documents and affiliations</a>
+    <a class="chip" href="#ownership-transfers">Ownership transfers (@Model.Transfers.Count)</a>
 </nav>
 @if (Model.Portraits.Count > 0) {
-<section class="card card-b stack mb16" id="portraits"><h3>Founder portraits</h3>
+<section class="sect stack mb4" id="portraits"><header><h2>Founder portraits</h2></header>
     @foreach (var p in Model.Portraits) {
-        <div class="row between"><div class="row"><a href="/media/@p.PhotoId" target="_blank" rel="noopener"><img width="72" height="72" src="/media/@p.PhotoId" alt="Review face photo for @p.Name" /></a>
-            <div><strong>@p.Name</strong><div class="small muted">@p.Startup</div></div></div>
-            <form method="post" action="/admin/verification/portraits/@p.AccountId/@p.PhotoId" asp-antiforgery="true" class="row">
-                <button class="btn btn-primary btn-sm" name="approve" value="true">Approve face photo</button>
-                <button class="btn btn-outline btn-sm" name="approve" value="false">Request replacement</button>
+        <div class="row wrap sb"><div class="row wrap"><a href="/media/@p.PhotoId" target="_blank" rel="noopener"><img width="72" height="72" src="/media/@p.PhotoId" alt="Review face photo for @p.Name" /></a>
+            <div><strong>@p.Name</strong><div class="sm mut">@p.Startup</div></div></div>
+            <form method="post" action="/admin/verification/portraits/@p.AccountId/@p.PhotoId" asp-antiforgery="true" class="row wrap">
+                <button class="btn pri tiny" name="approve" value="true">Approve face photo</button>
+                <button class="btn tiny" name="approve" value="false">Request replacement</button>
             </form>
         </div>
     }
 </section>
 }
-<div class="card" id="applications"><div class="card-h"><h3>Applications</h3></div>
+<div class="sect" id="applications"><header><h2>Applications</h2></header>
     @if (Model.Applications.Count == 0) { <div class="empty">Queue is empty</div> }
     @foreach (var a in Model.Applications)
     {
-        <div style="padding:16px 20px;border-bottom:1px solid #EEF2F6">
-            <div class="row between"><div><strong>@a.SubjectName</strong> <span class="tiny muted">@a.Subject · #@a.Id · submitted @Ui.Ago(a.SubmittedAtUtc)</span></div><span class="badge @Ui.StatusClass(a.Status.ToString())">@a.Status</span></div>
-            <details class="small mt8" open="@(a.Status == VerificationStatus.Pending)"><summary class="linkbtn">Evidence and decision history</summary>
-                <dl class="kv mt8"><dt>Evidence</dt><dd>@foreach (var d in a.Documents)
+        <div class="list-row">
+            <div class="row wrap sb"><div><strong>@a.SubjectName</strong> <span class="sm dim">@a.Subject · #@a.Id · submitted @Ui.Ago(a.SubmittedAtUtc)</span></div><span class="tag badge @Ui.StatusClass(a.Status.ToString())">@a.Status</span></div>
+            <details class="sm mt2" open="@(a.Status == VerificationStatus.Pending)"><summary class="linkbtn">Evidence and decision history</summary>
+                <dl class="kv mt2"><dt>Evidence</dt><dd>@foreach (var d in a.Documents)
                 {
-                    <div class="mt8">@d.Kind · @(d.Erased ? "Erased" : d.Retention == RiseUp.Entities.Verification.EvidenceRetention.Available ? d.ScanStatus.ToString() : d.Retention.ToString())
+                    <div class="mt2">@d.Kind · @(d.Erased ? "Erased" : d.Retention == RiseUp.Entities.Verification.EvidenceRetention.Available ? d.ScanStatus.ToString() : d.Retention.ToString())
                     @if (!d.Erased && d.Retention != RiseUp.Entities.Verification.EvidenceRetention.Erasing)
                     {
                         @if (a.Status == VerificationStatus.Pending && d.ScanStatus != ScanStatus.Infected)
                         {
-                            <form class="inline" method="post" action="/admin/verification/@a.Id/evidence/@d.Id" asp-antiforgery="true"><button class="btn btn-outline btn-sm">Open @d.Kind</button></form>
+                            <form class="inline" method="post" action="/admin/verification/@a.Id/evidence/@d.Id" asp-antiforgery="true"><button class="btn tiny">Open @d.Kind</button></form>
                         }
                         @if (User.IsInRole(Roles.SuperAdmin))
                         {
                             var held = d.Retention == RiseUp.Entities.Verification.EvidenceRetention.Held;
-                            <form class="row" method="post" action="/admin/verification/@a.Id/evidence/@d.Id/hold" asp-antiforgery="true">
+                            <form class="row wrap" method="post" action="/admin/verification/@a.Id/evidence/@d.Id/hold" asp-antiforgery="true">
                                 <input type="hidden" name="hold" value="@((!held).ToString())" />
                                 <input class="input" name="reason" aria-label="Reason for hold or release" placeholder="Reason for hold or release" required minlength="5" maxlength="500" />
-                                <button class="btn btn-outline btn-sm">@(held ? "Release hold" : "Place hold")</button>
+                                <button class="btn tiny">@(held ? "Release hold" : "Place hold")</button>
                             </form>
                         }
                     }
@@ -50,39 +50,39 @@
                 }</dd>
                 <dt>Legal name for identity check</dt><dd>@a.OwnerName</dd><dt>Review</dt><dd>Match the government ID and selfie. Business documents are reviewed separately.</dd>
                 @if (a.DecisionReason is not null) {<dt>Decision note</dt><dd>@a.DecisionReason</dd>}</dl>
-                <p class="tiny muted mb0">Opening evidence files is recorded in the access audit.</p>
+                <p class="sm dim">Opening evidence files is recorded in the access audit.</p>
             </details>
             @if (a.CanExpire)
             {
-                <form method="post" action="/admin/verification/expire" class="account-review" asp-antiforgery="true">
+                <form method="post" action="/admin/verification/expire" class="card pad stack g3 mt4 account-review" asp-antiforgery="true">
                     <input type="hidden" name="applicationId" value="@a.Id" />
                     <h3>Expire verification for @a.SubjectName</h3>
                     <p>Pending requests will be cancelled without refunds. Startup promotions will pause.</p>
                     <label class="field"><span>Reason for expiry</span><input class="input" name="reason" required minlength="5" maxlength="500" /></label>
                     <label class="check"><input type="checkbox" name="confirmed" value="true" required /> I reviewed the evidence for @a.SubjectName and confirm expiry.</label>
-                    <button class="btn btn-danger btn-sm">Expire verification</button>
+                    <button class="btn danger tiny">Expire verification</button>
                 </form>
             }
             @if (a.Status == VerificationStatus.Pending)
             {
-                <form method="post" action="/admin/verification/@a.Id/decide" class="review-actions mt16" asp-antiforgery="true">
+                <form method="post" action="/admin/verification/@a.Id/decide" class="review-actions mt4" asp-antiforgery="true">
                     <label class="field"><span>Decision note</span><input class="input" id="note-@a.Id" name="note" required minlength="5" placeholder="Explain your decision" /></label>
                     <label class="field"><span>Earliest document expiry (if dated)</span><input class="input" type="date" name="earliestEvidenceExpiry" /></label>
-                    <button class="btn btn-primary btn-sm" name="approve" value="true">Approve</button><button class="btn btn-danger btn-sm" name="approve" value="false">Reject</button>
+                    <button class="btn pri tiny" name="approve" value="true">Approve</button><button class="btn danger tiny" name="approve" value="false">Reject</button>
                 </form>
             }
         </div>
     }
 </div>
-<div id="ownership-transfers" class="card mt24"><div class="card-h"><h3>Ownership transfer cases</h3><span class="tiny muted">Both owners must consent before approval</span></div>
+<div id="ownership-transfers" class="sect mt8"><header><h2>Ownership transfer cases</h2><span class="sm dim">Both owners must consent before approval</span></header>
     @if (Model.Transfers.Count == 0) { <div class="empty">No transfer cases</div> }
     @foreach (var t in Model.Transfers)
     {
-        <div style="padding:14px 20px;border-bottom:1px solid #EEF2F6"><div class="row between"><div><strong>@t.StartupName</strong> → @t.IncomingOwnerName</div><span class="badge @Ui.StatusClass(t.Status.ToString())">@t.Status</span></div>
-            <div class="tiny muted mt8">Current owner consent @(t.OwnerConsent ? "✓" : "✗") · Incoming owner consent @(t.IncomingConsent ? "✓" : "✗")</div>
+        <div class="list-row"><div class="row wrap sb"><div><strong>@t.StartupName</strong> to @t.IncomingOwnerName</div><span class="tag badge @Ui.StatusClass(t.Status.ToString())">@(t.Status switch { TransferStatus.AwaitingIncomingConsent => "Awaiting consent", TransferStatus.AwaitingReview => "Awaiting review", _ => t.Status.ToString() })</span></div>
+            <div class="sm dim mt2">Current owner consent @(t.OwnerConsent ? "✓" : "✗") · Incoming owner consent @(t.IncomingConsent ? "✓" : "✗")</div>
             @if (HostEnv.IsDevelopment() && t.Status is (TransferStatus.AwaitingIncomingConsent or TransferStatus.AwaitingReview))
             {
-                <form method="post" action="/admin/transfers/@t.Id/decide" class="review-actions mt8" asp-antiforgery="true"><input class="input" name="note" aria-label="Decision note" required minlength="5" placeholder="Decision note" /><button class="btn btn-primary btn-sm" name="approve" value="true" disabled="@(!t.IncomingConsent)">Approve</button><button class="btn btn-danger btn-sm" name="approve" value="false">Reject</button></form>
+                <form method="post" action="/admin/transfers/@t.Id/decide" class="review-actions mt2" asp-antiforgery="true"><input class="input" name="note" aria-label="Decision note" required minlength="5" placeholder="Decision note" /><button class="btn pri tiny" name="approve" value="true" disabled="@(!t.IncomingConsent)">Approve</button><button class="btn danger tiny" name="approve" value="false">Reject</button></form>
             }
         </div>
     }

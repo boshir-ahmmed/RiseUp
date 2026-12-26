@@ -15,7 +15,7 @@ async function checkRole(browser, role, login) {
         assert.match(await page.locator('.devbar').innerText(), /SQLite/);
         await page.fill('#Identifier', login);
         await page.fill('#Password', 'Demo#2026pass');
-        await page.click('form[action="/login"] button.btn-primary');
+        await page.click('form[action="/login"] button');
         await page.waitForURL(url => url.pathname !== '/login');
     }
     await page.goto('/startups');
@@ -24,11 +24,27 @@ async function checkRole(browser, role, login) {
     const founder = role === 'founder';
     const investor = role === 'investor';
     const link = (nav, path) => nav.locator('a[href="' + path + '"]');
+    if (role === 'guest') {
+        const nav = page.locator('.pub-top nav');
+        assert.equal(await sidebar.count(), 0);
+        assert.equal(await tabs.count(), 0);
+        assert.equal(await nav.locator('[aria-current=page]').getAttribute('href'), '/startups');
+        await page.locator('.tb-mebtn').click();
+        const menu = page.locator('#memenu');
+        for (const path of ['/about', '/tools', '/investors']) assert.ok(await link(menu, path).isVisible());
+        for (const path of ['/team', '/wallet', '/pitches', '/shortlist']) assert.equal(await link(menu, path).count(), 0);
+        await link(menu, '/investors').click();
+        await page.waitForURL('**/investors');
+        assert.equal(await tabs.count(), 0);
+        assert.deepEqual(errors, []);
+        await page.close();
+        console.log('Guest navigation passed');
+        return;
+    }
     const sections = {
         founder: ['Explore', 'Fundraising', 'My startup', 'My content'],
         investor: ['Explore', 'Investing', 'Account', 'My content'],
-        team: ['Explore', 'Workspace'],
-        guest: ['Explore', 'About RiseUp']
+        team: ['Explore', 'Workspace']
     };
     assert.deepEqual(await sidebar.getByRole('heading').allTextContents(), sections[role]);
     for (const title of sections[role]) {
@@ -52,6 +68,7 @@ async function checkRole(browser, role, login) {
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Overflow at ' + width);
             const obscured = await page.locator('.desktop-sidebar nav a,.directory-tabs a,.startup-filter :is(input,select,button)').evaluateAll(items =>
                 items.filter(el => {
+                    if (el.closest('.side-nav')) el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
                     const r = el.getBoundingClientRect();
                     return !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
                 }).map(el => el.name || el.textContent.trim()));
@@ -62,8 +79,7 @@ async function checkRole(browser, role, login) {
             await link(tabs, path).click();
             await page.waitForURL(url => url.pathname === path);
             assert.equal(await tabs.locator('[aria-current=page]').getAttribute('href'), path);
-            const directory = founder ? '/investors' : '/startups';
-            assert.equal(await sidebar.locator('[aria-current=page]').getAttribute('href'), path.startsWith('/discover') ? directory : path);
+            assert.equal(await sidebar.locator('[aria-current=page]').getAttribute('href'), path);
             if (path === '/discover/connected') {
                 assert.match(await page.locator('h1').innerText(), founder ? /Connected investors/ : /Connected startups/);
                 await page.locator('#main a[href="/conversations/1"]').first().click();
