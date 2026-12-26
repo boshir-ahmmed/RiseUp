@@ -1,62 +1,46 @@
-@model RiseUp.Web.UI.Components.ShellModel
-@{ var s = Model.Shell; }
-<partial name="_DesktopSidebar" model="Model" />
-<header class="tb" role="banner"><div class="tb-in">
-    <partial name="_Wordmark" />
-    @if (Model.Path == "/" && Context.Request.Query["tab"] == "saved")
+@using RiseUp.Web.UI.Components
+@model ShellModel
+@{
+    var a = Model.Actor;
+    var s = Model.Shell;
+    var member = a.IsFounder || a.IsInvestor;
+    // The same shell data feeds the phone tab bar.
+    TopItem[] tabs = a switch
     {
-        <h1 class="desktop-only saved-title">Saved</h1>
-    }
-    <form class="tb-search profile-lookup" data-profiles="all" method="get" action="/search" role="search"><partial name="_Icon" model='"search"' /><label class="sr" for="tbq">Search startups and investors</label><input id="tbq" name="q" maxlength="100" placeholder="Search startups and investors…" autocomplete="off" /></form>
-    @if (Model.Path == "/" && (Model.Actor.IsFounder || Model.Actor.IsInvestor))
+        { IsFounder: true } => [new("/", "Feed", "home"), new("/investors", "Investors", "building"), new("/pitches", "Studio", "pitch"), new("/conversations", "Messages", "msg", s.UnreadMessages), new("/dashboard", "Dashboard", "grid")],
+        { IsInvestor: true } => [new("/", "Feed", "home"), new("/startups", "Startups", "rocket"), new("/requests", "Pitches", "inbox", s.PendingBadge), new("/conversations", "Messages", "msg", s.UnreadMessages), new("/dashboard", "Dashboard", "grid")],
+        { IsTeamMember: true } => [new("/", "Feed", "home"), new("/conversations", "Messages", "msg", s.UnreadMessages), new("/notifications", "Alerts", "bell", s.UnreadNotifications), new("/profile-evidence", "Checks", "shield"), new("/me", "Profile", "user")],
+        { IsAnyAdmin: true } => [new("/", "Feed", "home"), new("/admin", "Admin", "shield"), new("/startups", "Startups", "rocket"), new("/me", "Profile", "user"), new("/tools", "Tools", "columns")],
+        _ => [new("/", "Feed", "home"), new("/startups", "Startups", "rocket"), new("/investors", "Investors", "building"), new("/reels", "Reels", "reel"), new("/login", "Sign in", "user")]
+    };
+}
+<header class="topbar tb" role="banner">
+    <button type="button" class="ibtn only-m" data-toggle="#side" aria-controls="side" aria-expanded="false" aria-label="Open menu"><partial name="_Icon" model='"menu"' /></button>
+    <form class="finder tb-search profile-lookup" data-profiles="all" method="get" action="/search" role="search"><partial name="_Icon" model='"search s"' /><label class="sr" for="tbq">Search startups and investors</label><input id="tbq" name="q" maxlength="100" placeholder="Search startups and investors" autocomplete="off" /></form>
+    <span class="push"></span>
+    <button type="button" id="ask-riseup" class="ibtn" aria-label="Ask RiseUp" title="Ask RiseUp" aria-controls="rise-guide" aria-expanded="false" hidden><partial name="_Icon" model='"ask"' /></button>
+    @if (a.IsAuthenticated)
     {
-        <a class="btn btn-primary desktop-only new-post" href="/my-posts#compose-heading"><partial name="_Icon" model='"edit"' /> New post</a>
-    }
-    <button type="button" id="ask-riseup" aria-label="Ask RiseUp" title="Ask RiseUp" aria-controls="rise-guide" aria-expanded="false" hidden>
-        <partial name="_Icon" model='"compass"' /> <span>Ask RiseUp</span>
-    </button>
-    <nav class="tb-nav" aria-label="Primary">
-        @foreach (var i in Model.Top)
-        {
-            var on = Model.IsOn(i.Href);
-            <a href="@i.Href" title="@i.Label" class="@(on ? "on" : "")" aria-label="@(i.Badge > 0 ? $"{i.Label}, {i.Badge} new" : i.Label)" aria-current="@(on ? "page" : null)"><partial name="_Icon" model="i.Icon" /><span class="lbl">@i.Label</span>@if (i.Badge > 0) {<span class="dot">@(i.Badge > 9 ? "9+" : i.Badge.ToString())</span>}</a>
-        }
-        <a href="/tools" class="@(Model.IsOn("/tools") ? "on" : "")" aria-current="@(Model.IsOn("/tools") ? "page" : null)"><partial name="_Icon" model='"list"' /><span class="lbl">All tools</span></a>
-    </nav>
-    @if (!Model.Actor.IsAuthenticated)
-    {
-        <div class="tb-me guest-actions">
-            <a class="sign-in" href="/login">Sign in</a>
-            <a class="btn btn-primary btn-sm" href="/register">Join RiseUp</a>
-            <button type="button" class="tb-mebtn" data-toggle="#memenu" aria-label="Options" aria-expanded="false" aria-controls="memenu"><partial name="_Icon" model='"profile"' /><span class="lbl">Options <partial name="_Icon" model='"chevron-down"' /></span></button>
-            <div class="menu" id="memenu">
-                <a class="btn btn-outline btn-sm account-profile" href="/register">Join RiseUp</a>
-                <a class="account-item" href="/about">About RiseUp</a>
-                <a class="account-item" href="/how-it-works">How it works</a>
-                <a class="account-item" href="/pricing">Pricing</a>
-                <a class="account-item" href="/faq">FAQ</a>
-            </div>
-        </div>
+        <nav class="tb-nav" aria-label="Primary">
+            @foreach (var i in Model.Top.Where(t => t.Href is "/conversations" or "/notifications" or "/admin"))
+            {
+                var on = Model.IsOn(i.Href);
+                <a href="@i.Href" title="@i.Label" class="ibtn @(on ? "on" : "")" aria-label="@(i.Badge > 0 ? $"{i.Label}, {i.Badge} new" : i.Label)" aria-current="@(on ? "page" : null)"><partial name="_Icon" model="i.Icon" /><span class="lbl sr">@i.Label</span>@if (i.Badge > 0) {<span class="dot">@(i.Badge > 9 ? "9+" : i.Badge.ToString())</span>}</a>
+            }
+        </nav>
+        @if (a.IsFounder) { <a class="btn pri tiny not-m new-post" href="/pitches?tab=send"><partial name="_Icon" model='"send s"' /> Send a pitch</a> }
+        else if (a.IsInvestor) { <a class="btn pri tiny not-m new-post" href="/requests"><partial name="_Icon" model='"inbox s"' /> Review pitches</a> }
     }
     else
     {
-        <div class="tb-me">
-            <button type="button" class="tb-mebtn" data-toggle="#memenu" aria-label="Account menu" aria-expanded="false" aria-controls="memenu"><partial name="_Avatar" model="(s.Name, s.PhotoUrl, s.ColorIndex, 26)" /><span class="lbl">Account <partial name="_Icon" model='"chevron-down"' /></span></button>
-            <div class="menu" id="memenu">
-                <div class="menu-h"><partial name="_Avatar" model="(s.Name, s.PhotoUrl, s.ColorIndex, 48)" /><div class="account-identity"><strong>@s.Name</strong><div class="tiny muted ell">@s.Headline</div></div></div>
-                <a class="btn btn-outline btn-sm account-profile" href="/me">View profile</a>
-                <a class="account-item" href="/me/edit"><partial name="_Icon" model='"edit"' /> Edit profile &amp; photo</a>
-                @if (Model.Actor.IsFounder || Model.Actor.IsInvestor) { <a class="account-item" href="/dashboard"><partial name="_Icon" model='"dashboard"' /> Dashboard</a> }
-                @if (Model.Actor.IsFounder) { <a class="account-item" href="/settings"><partial name="_Icon" model='"building"' /> Startup profile</a><a class="account-item" href="/wallet"><partial name="_Icon" model='"wallet"' /> Wallet</a> }
-                @if (Model.Actor.IsInvestor) { <a class="account-item" href="/shortlist"><partial name="_Icon" model='"star"' /> Shortlist</a><a class="account-item" href="/settings"><partial name="_Icon" model='"preferences"' /> Preferences</a> }
-                @if (Model.Actor.IsAnyAdmin) { <a class="account-item" href="/admin"><partial name="_Icon" model='"shield"' /> Admin console</a> }
-                <fieldset class="sound-settings" data-sound-account="@Model.Actor.ViewerKey" hidden>
-                    <legend>Sounds on this device</legend>
-                    <label><input type="checkbox" data-tone="alert" checked /> Notifications</label>
-                    <label><input type="checkbox" data-tone="message" checked /> Messages</label>
-                </fieldset>
-                <form method="post" action="/logout" asp-antiforgery="true"><button class="account-item" type="submit"><partial name="_Icon" model='"logout"' /> Sign out</button></form>
-            </div>
-        </div>
+        <nav class="tb-links not-m" aria-label="Primary"><a href="/how-it-works">How it works</a><a href="/pricing">Pricing</a></nav>
+        <a class="btn ghost tiny" href="/login">Sign in</a>
+        <a class="btn pri tiny" href="/register">Join RiseUp</a>
     }
-</div></header>
+</header>
+<nav class="tabbar" aria-label="Quick navigation">
+    @foreach (var t in tabs)
+    {
+        <a href="@t.Href" aria-current="@(Model.IsOn(t.Href) ? "page" : null)"><partial name="_Icon" model="t.Icon" />@t.Label@if (t.Badge > 0) {<i class="pip"></i>}</a>
+    }
+</nav>

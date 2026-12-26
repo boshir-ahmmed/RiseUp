@@ -3,54 +3,53 @@
 @if (actor.IsInvestor)
 {
     <partial name="_PageHeader" model='("Shared documents", (string?)"Files a startup owner has explicitly shared with you. Access can be revoked at any time.")' />
-    <div class="card">@if (Model.Documents.Count == 0) {<div class="empty">No documents shared with you. Being connected does not grant document access automatically.</div>}
-        @foreach (var d in Model.Documents) { <div id="document-@d.Id" class="row between" style="padding:14px 20px;border-bottom:1px solid #EEF2F6"><div><strong>@d.FileName</strong><div class="tiny muted">@d.Kind · @((d.SizeBytes / 1048576.0).ToString("0.0")) MB</div></div><a class="btn btn-outline btn-sm" href="/library/@d.Id/preview">Preview</a><a class="btn btn-outline btn-sm" href="/library/@d.Id/download">Download</a></div> }
+    <div class="rows">@if (Model.Documents.Count == 0) {<div class="empty"><p>No documents shared with you. Being connected does not grant document access automatically.</p></div>}
+        @foreach (var d in Model.Documents) { <div id="document-@d.Id" class="row wrap"><partial name="_Icon" model='"file l"' /><div class="grow basis"><b class="wrap-any">@d.FileName</b><p class="sm mut">@d.Kind · @((d.SizeBytes / 1048576.0).ToString("0.0")) MB</p></div><a class="btn tiny" href="/library/@d.Id/preview">Preview</a><a class="btn tiny" href="/library/@d.Id/download">Download</a></div> }
     </div>
 }
 else
 {
     <partial name="_PageHeader" model='("Confidential library", (string?)"Separate from chat. Investors see a file only when you grant it to them individually.")' />
-    <div class="notice n-info" style="margin-bottom:16px">One pitch deck (PDF/PPTX, max 20 MB) and up to 10 supporting PDFs (max 10 MB each). Files are checked, malware-scanned and quarantined until clean.</div>
-    <form class="card card-b row" method="post" action="/library/upload" enctype="multipart/form-data" style="margin-bottom:16px" asp-antiforgery="true">
+    <div class="note nil"><partial name="_Icon" model='"shield"' /><span>One pitch deck (PDF/PPTX, max 20 MB) and up to 10 supporting PDFs (max 10 MB each). Files are checked, malware-scanned and quarantined until clean.</span></div>
+    <form class="toolbar mt4" method="post" action="/library/upload" enctype="multipart/form-data" asp-antiforgery="true">
         <label class="field"><span>Type</span><select class="input" name="kind"><option value="@DocumentKind.PitchDeck">Pitch deck</option><option value="@DocumentKind.Supporting">Supporting PDF</option><option value="@DocumentKind.Financial">Financial PDF — NDA and watermark</option><option value="@DocumentKind.Legal">Legal PDF — NDA and watermark</option></select></label>
-        <label class="field" style="flex:1"><span>File</span><input class="input" type="file" name="file" accept=".pdf,.pptx" required /></label>
-        <button class="btn btn-primary" style="align-self:flex-end">Upload</button>
+        <label class="field grow2"><span>File</span><input class="input" type="file" name="file" accept=".pdf,.pptx" required /></label>
+        <button class="btn pri">Upload</button>
     </form>
-    <div class="card">
-        @if (Model.Documents.Count == 0) { <div class="empty">No documents yet</div> }
+    <div class="rows mt6">
+        @if (Model.Documents.Count == 0) { <div class="empty"><h3>No documents yet</h3></div> }
         @foreach (var d in Model.Documents)
         {
-            <div id="document-@d.Id" data-scan-row="@d.Id" data-scan="@d.Scan" style="padding:14px 20px;border-bottom:1px solid #EEF2F6"><div class="row between"><div><strong>@d.FileName</strong><div class="tiny muted">@d.Kind · @((d.SizeBytes / 1048576.0).ToString("0.0")) MB</div></div><span class="badge @Ui.StatusClass(d.Scan.ToString())" data-scan-status role="status">@(d.Scan == ScanStatus.Pending ? "Scanning — sharing unlocks after a clean result" : "Scan: " + d.Scan)</span></div>
+            <div id="document-@d.Id" data-scan-row="@d.Id" data-scan="@d.Scan" class="library-file"><div class="row wrap"><partial name="_Icon" model='"file l"' /><div class="grow basis"><b class="wrap-any">@d.FileName</b><p class="sm mut">@d.Kind · @((d.SizeBytes / 1048576.0).ToString("0.0")) MB</p></div><span class="tag badge @Ui.StatusClass(d.Scan.ToString())" data-scan-status role="status">@(d.Scan == ScanStatus.Pending ? "Scanning — sharing unlocks after a clean result" : "Scan: " + d.Scan)</span></div>
                 @if (d.Kind != DocumentKind.PitchDeck) {
-                    <form class="row mt8" method="post" action="/library/@d.Id/category" asp-antiforgery="true">
-                        <label class="field"><span>Document category</span><select class="input" name="kind">@foreach (var kind in new[] { DocumentKind.Supporting, DocumentKind.Financial, DocumentKind.Legal }) { <option value="@kind" selected="@(d.Kind == kind)">@kind</option> }</select></label><button class="btn btn-outline btn-sm">Save category</button>
+                    <form class="row wrap mt3 lib-cat" method="post" action="/library/@d.Id/category" asp-antiforgery="true">
+                        <label class="field"><span>Document category</span><select class="input" name="kind">@foreach (var kind in new[] { DocumentKind.Supporting, DocumentKind.Financial, DocumentKind.Legal }) { <option value="@kind" selected="@(d.Kind == kind)">@kind</option> }</select></label><button class="btn tiny">Save category</button>
                     </form>
                 }
-                <div class="row mt8">
+                <div class="row wrap g2 mt3">
                     @foreach (var inv in Model.ConnectedInvestors)
                     {
                         var granted = d.GrantedInvestorIds.Contains(inv.InvestorId);
-                        <form method="post" action="/library/@d.Id/grant" class="inline" asp-antiforgery="true"><input type="hidden" name="investorId" value="@inv.InvestorId" /><input type="hidden" name="grant" value="@((!granted).ToString().ToLowerInvariant())" /><button data-grant class="btn btn-sm @(granted ? "btn-primary" : "btn-outline")" disabled="@(d.Scan != ScanStatus.Clean)">@inv.Name: @(granted ? "Granted — revoke" : "Grant access")</button></form>
+                        <form method="post" action="/library/@d.Id/grant" class="inline" asp-antiforgery="true"><input type="hidden" name="investorId" value="@inv.InvestorId" /><input type="hidden" name="grant" value="@((!granted).ToString().ToLowerInvariant())" /><button data-grant class="btn tiny @(granted ? "pri" : "")" disabled="@(d.Scan != ScanStatus.Clean)">@inv.Name: @(granted ? "Granted — revoke" : "Grant access")</button></form>
                     }
                     @foreach (var id in d.GrantedInvestorIds.Except(Model.ConnectedInvestors.Select(i => i.InvestorId))) {
                         <form method="post" action="/library/@d.Id/grant" asp-antiforgery="true">
                             <input type="hidden" name="investorId" value="@id" /><input type="hidden" name="grant" value="false" />
-                            <button class="btn btn-outline btn-sm">Revoke access for investor #@id</button>
+                            <button class="btn tiny">Revoke access for investor #@id</button>
                         </form>
                     }
-                    @if (Model.ConnectedInvestors.Count == 0) {<span class="tiny muted">Grants can be given to investors you're connected with.</span>}
+                    @if (Model.ConnectedInvestors.Count == 0) {<span class="xs mut">Grants can be given to investors you're connected with.</span>}
                 </div>
-                <span data-owner-download hidden="@(d.Scan != ScanStatus.Clean)">
-                    <a class="btn btn-outline btn-sm" href="/library/@d.Id/download">Download</a>
+                <div class="row wrap g2 mt3"><span data-owner-download hidden="@(d.Scan != ScanStatus.Clean)">
+                    <a class="btn tiny" href="/library/@d.Id/download">Download</a>
                 </span>
-                <details class="mt8">
-                    <summary>Delete document</summary>
-                    <form method="post" action="/library/@d.Id/delete" asp-antiforgery="true">
+                <details class="lib-del"><summary class="linkbtn flame-ink">Delete document</summary>
+                    <form method="post" action="/library/@d.Id/delete" class="stack g3 mt3" asp-antiforgery="true">
                         <p>Deleting this file ends all investor access. Copies already downloaded cannot be recalled.</p>
-                        <label><input type="checkbox" name="confirmed" value="true" required /> Permanently delete @d.FileName</label>
-                        <button class="btn btn-outline btn-sm">Delete permanently</button>
+                        <label class="check"><input type="checkbox" name="confirmed" value="true" required /><span> Permanently delete @d.FileName</span></label>
+                        <button class="btn danger tiny">Delete permanently</button>
                     </form>
-                </details>
+                </details></div>
             </div>
         }
     </div>

@@ -1,40 +1,40 @@
 @model FinanceOrdersViewModel
 @{ ViewData["Title"] = "Payments & ledger"; }
-<header class="page-h"><div><h1>Payments &amp; ledger</h1><p>Find a credit purchase, check settlement or record an adjustment.</p></div></header>
-<form method="get" action="/admin/finance" class="card card-b match-filter">
+<header class="head"><div><h1>Payments &amp; ledger</h1><p>Find a credit purchase, check settlement or record an adjustment.</p></div></header>
+<form method="get" action="/admin/finance" class="toolbar">
     <label class="field"><span>Search all orders</span><input class="input" type="search" name="q" value="@Model.Query" placeholder="Order number or provider reference" /></label>
     <label class="field"><span>Payment status</span><select class="input" name="status"><option value="">All statuses</option>
         @foreach (var status in Enum.GetValues<PaymentStatus>()) { <option value="@status" selected="@(Model.Status == status)">@(status == PaymentStatus.RequiresReview ? "Requires review" : status.ToString())</option> }
-    </select></label><button class="btn btn-dark">Filter</button>
-    @if (Model.Query.Length > 0 || Model.Status.HasValue) { <a href="/admin/finance">Clear</a> }
+    </select></label><button class="btn pri">Filter</button>
+    @if (Model.Query.Length > 0 || Model.Status.HasValue) { <a class="link" href="/admin/finance">Clear</a> }
 </form>
-<section class="card mt16"><div class="card-h"><h2>Recent orders</h2><span class="small muted">@Model.Orders.Count shown · up to 100 matches</span></div>
+<section class="sect mt8"><header><h2>Recent orders</h2><span class="sm mut">@Model.Orders.Count shown · up to 100 matches</span></header>
 @if (Model.Orders.Count == 0) { <p class="empty">No orders match this view.</p> }
 @foreach (var o in Model.Orders)
 {
-    <article class="finance-order"><div><strong>@o.OrderNumber</strong><div class="tiny muted">@Ui.Dhaka(o.CreatedAtUtc) · Startup #@o.StartupId</div></div>
-        <div>@Ui.Bdt(o.PriceBdt)<div class="tiny muted">@o.Tokens credits · @(o.Credited ? "Added to wallet" : "Not credited")</div></div>
-        <div><span class="badge @Ui.StatusClass(o.Status.ToString())">@(o.Status == PaymentStatus.RequiresReview ? "Requires review" : o.Status.ToString())</span></div>
+    <article class="finance-order"><div><strong>@o.OrderNumber</strong><div class="sm dim">@Ui.Dhaka(o.CreatedAtUtc) · Startup #@o.StartupId</div></div>
+        <div>@Ui.Bdt(o.PriceBdt)<div class="sm dim">@o.Tokens credits · @(o.Credited ? "Added to wallet" : "Not credited")</div></div>
+        <div><span class="tag badge @Ui.StatusClass(o.Status.ToString())">@(o.Status == PaymentStatus.RequiresReview ? "Requires review" : o.Status.ToString())</span></div>
         @if (o.Status is PaymentStatus.Pending or PaymentStatus.RequiresReview or PaymentStatus.Failed)
         {
             <details><summary class="linkbtn">Review payment</summary>
-                <form method="post" action="/admin/finance/reconcile" class="stack mt8" asp-antiforgery="true">
+                <form method="post" action="/admin/finance/reconcile" class="stack mt2" asp-antiforgery="true">
                     <input type="hidden" name="orderNumber" value="@o.OrderNumber" />
                     @if (Model.IsSimulator) { <label class="field"><span>Simulator reference</span><input class="input" name="providerTransactionId" /></label> }
                     <label class="field"><span>Settlement evidence</span><input class="input" name="reason" required minlength="5" maxlength="500" /></label>
-                    <button class="btn btn-primary btn-sm">Check payment</button>
+                    <button class="btn pri tiny">Check payment</button>
                 </form>
             </details>
         }
     </article>
 }
 </section>
-<form class="card card-b mt24 grid g4" method="post" action="/admin/finance/adjust" style="align-items:end" asp-antiforgery="true">
+<form class="card pad mt8 grid cols-4" method="post" action="/admin/finance/adjust" style="align-items:end;gap:var(--s4)" asp-antiforgery="true">
     <input type="hidden" name="adjustmentId" value="@Guid.NewGuid()" />
-    <h3 style="grid-column:1/-1">Manual ledger adjustment</h3>
+    <h2 style="grid-column:1/-1">Manual ledger adjustment</h2>
     <label class="field"><span>Startup id</span><input class="input" type="number" name="startupId" required /></label>
     <label class="field"><span>Bucket</span><select class="input" name="bucket"><option value="@TokenBucket.Purchased">Purchased</option><option value="@TokenBucket.Welcome">Welcome</option></select></label>
     <label class="field"><span>Amount (±)</span><input class="input" type="number" name="amount" required /></label>
     <label class="field"><span>Reason (5–180 characters)</span><input class="input" name="reason" required minlength="5" maxlength="180" /></label>
-    <button class="btn btn-dark" style="grid-column:1/-1;justify-self:start">Post compensating entry</button>
+    <button class="btn pri" style="grid-column:1/-1;justify-self:start">Post compensating entry</button>
 </form>

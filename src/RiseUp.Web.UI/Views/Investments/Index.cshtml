@@ -5,59 +5,59 @@
     var url = $"/investments/{Model.StartupId}/{Model.InvestorId}";
     var today = RiseUp.Framework.Time.DhakaTime.ToDhakaDate(DateTime.UtcNow).ToString("yyyy-MM-dd");
 }
-<div class="stack" style="max-width:48rem">
-    <a href="/discover/connected">← Connected</a>
+<div class="stack g8 narrow w">
     <header>
-        <h1>Investment record</h1>
-        <p><a href="/investors/@Model.InvestorId">@Model.Investor</a> in <a href="/startups/@Model.StartupId">@Model.Startup</a></p>
+        <a class="link sm" href="/discover/connected">Connected</a>
+        <h1 class="mt3">Investment record</h1>
+        <p class="mut mt1"><a href="/investors/@Model.InvestorId">@Model.Investor</a> in <a href="/startups/@Model.StartupId">@Model.Startup</a></p>
     </header>
     @if (Model.Published is { } published)
     {
-        <section class="card card-b">
+        <section class="card pad">
             <h2>Confirmed investment</h2>
-            <strong>@Ui.Bdt(published.AmountBdt)</strong> as of @published.AsOf.ToString("dd MMM yyyy")
-            <p class="badge b-ver">@(published.HasEvidence ? "Document verified by counterparty" : "Confirmed by both parties")</p>
-            <form class="stack" method="post" action="@url/@published.Id/publication" asp-antiforgery="true">
-                <label><input type="checkbox" name="publish" value="true" checked="@published.MyPublicationConsent" /> I approve listing this investment publicly.</label>
-                <label><input type="checkbox" name="showAmount" value="true" checked="@published.MyAmountConsent" /> I also approve publishing the amount.</label>
-                <button class="btn btn-primary">Save my approval</button>
+            <p class="money mt3"><b>@Ui.Bdt(published.AmountBdt)</b><span class="mut">as of @published.AsOf.ToString("dd MMM yyyy")</span></p>
+            <p class="mt3"><span class="tag leaf">@(published.HasEvidence ? "Document verified by counterparty" : "Confirmed by both parties")</span></p>
+            <form class="stack g3 mt4" method="post" action="@url/@published.Id/publication" asp-antiforgery="true">
+                <label class="check"><input type="checkbox" name="publish" value="true" checked="@published.MyPublicationConsent" /> I approve listing this investment publicly.</label>
+                <label class="check"><input type="checkbox" name="showAmount" value="true" checked="@published.MyAmountConsent" /> I also approve publishing the amount.</label>
+                <button class="btn pri" style="justify-self:start">Save my approval</button>
             </form>
-            @if (published.HasEvidence) { <div><a href="@url/@published.Id/evidence">Download supporting PDF</a></div> }
+            @if (published.HasEvidence) { <div><a class="link" href="@url/@published.Id/evidence">Download supporting PDF</a></div> }
         </section>
     }
     @if (Model.Latest is { Decision: InvestmentDecision.Pending } pending)
     {
-        <section class="card card-b stack">
+        <section class="card pad stack">
             <h2>@(pending.ProposedByMe ? "Awaiting confirmation" : "Review proposed investment")</h2>
             <p><strong>@Ui.Bdt(pending.AmountBdt)</strong> total received as of @pending.AsOf.ToString("dd MMM yyyy").</p>
-            @if (pending.HasEvidence) { <a href="@url/@pending.Id/evidence">Download supporting PDF</a> }
+            @if (pending.HasEvidence) { <a class="link" href="@url/@pending.Id/evidence">Download supporting PDF</a> }
             @if (!pending.ProposedByMe)
             {
                 <form method="post" action="@url/@pending.Id/decide" asp-antiforgery="true" class="stack">
                     <input type="hidden" name="publish" value="true" />
-                    @if (pending.HasEvidence) { <label><input type="checkbox" name="reviewed" value="true" required /> I reviewed the PDF and it supports this amount and date.</label> }
-                    <span class="small muted">Confirmation records the investment. Public listing and amount sharing each require separate approval from both parties.</span>
-                    <div><button class="btn btn-primary">Confirm investment</button></div>
+                    @if (pending.HasEvidence) { <label class="check"><input type="checkbox" name="reviewed" value="true" required /> I reviewed the PDF and it supports this amount and date.</label> }
+                    <span class="sm mut">Confirmation records the investment. Public listing and amount sharing each require separate approval from both parties.</span>
+                    <div><button class="btn pri">Confirm investment</button></div>
                 </form>
             }
             <form method="post" action="@url/@pending.Id/decide" asp-antiforgery="true">
-                <input type="hidden" name="publish" value="false" /><button class="btn btn-outline">@(pending.ProposedByMe ? "Withdraw proposal" : "Decline proposal")</button>
+                <input type="hidden" name="publish" value="false" /><button class="btn">@(pending.ProposedByMe ? "Withdraw proposal" : "Decline proposal")</button>
             </form>
         </section>
     }
     else
     {
-        <section class="card card-b">
+        <section class="sect">
             <h2>@(Model.Published is null ? "Record an investment" : "Update investment")</h2>
             @if (Model.Latest?.Decision is InvestmentDecision.Declined or InvestmentDecision.Withdrawn)
-            { <p class="small muted">The last proposal was @Model.Latest.Decision.ToString().ToLowerInvariant().</p> }
-            <form method="post" action="@url/propose" enctype="multipart/form-data" asp-antiforgery="true" class="stack">
+            { <p class="sm mut">The last proposal was @Model.Latest.Decision.ToString().ToLowerInvariant().</p> }
+            <form method="post" action="@url/propose" enctype="multipart/form-data" asp-antiforgery="true" class="stack mt4">
                 <input type="hidden" name="previousId" value="@(Model.Latest?.Id ?? 0)" />
-                <label>Total received from this investor (BDT)<input class="input" name="amount" type="number" min="0.01" step="0.01" required /></label>
-                <label>Amount as of<input class="input" name="asOf" type="date" value="@today" max="@today" required /></label>
-                <label>Supporting document (optional PDF, up to 5 MB)<input class="input" name="evidence" type="file" accept=".pdf,application/pdf" /></label>
-                <p class="small muted">Include all payments received to date. Both parties must agree before the amount appears on either profile. Only the founder and investor can open the PDF.</p>
-                <div><button class="btn btn-primary">Send for confirmation</button></div>
+                <label class="field"><span>Total received from this investor (BDT)</span><input class="input" name="amount" type="number" min="0.01" step="0.01" required /></label>
+                <label class="field"><span>Amount as of</span><input class="input" name="asOf" type="date" value="@today" max="@today" required /></label>
+                <label class="field"><span>Supporting document (optional PDF, up to 5 MB)</span><input class="input" name="evidence" type="file" accept=".pdf,application/pdf" /></label>
+                <p class="sm mut">Include all payments received to date. Both parties must agree before the amount appears on either profile. Only the founder and investor can open the PDF.</p>
+                <div><button class="btn pri">Send for confirmation</button></div>
             </form>
         </section>
     }

@@ -1,0 +1,52 @@
+/* RiseUp design tokens. Every colour, size and duration in the product comes from here. */
+@font-face{font-family:"Anek Latin";src:url(../fonts/anek-latin.woff2) format("woff2");font-weight:300 800;font-stretch:75% 125%;font-display:swap}
+@font-face{font-family:"Anek Bangla";src:url(../fonts/anek-bangla.woff2) format("woff2");font-weight:300 800;font-display:swap;unicode-range:U+0951-0952,U+0964-0965,U+0980-09FE,U+200C-200D,U+20B9,U+25CC}
+@font-face{font-family:"Instrument Sans";src:url(../fonts/instrument-sans.woff2) format("woff2");font-weight:400 700;font-display:swap}
+
+:root,[data-theme=light]{
+  color-scheme:light;
+  /* type */
+  --display:"Anek Latin","Anek Bangla",system-ui,sans-serif;
+  --text:"Instrument Sans","Anek Bangla",system-ui,sans-serif;
+  --fs-12:.75rem;--fs-13:.8125rem;--fs-14:.875rem;--fs-15:.9375rem;--fs-16:1rem;--fs-18:1.125rem;
+  --fs-20:1.25rem;--fs-24:1.5rem;--fs-30:1.875rem;--fs-40:2.5rem;--fs-56:clamp(2.5rem,5.4vw,3.75rem);--fs-76:clamp(2.75rem,6.6vw,5rem);
+  /* space: 4px base */
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;--s10:40px;--s12:48px;--s16:64px;--s24:96px;
+  /* shape */
+  --r-s:4px;--r-m:6px;--r-l:10px;
+  /* neutral */
+  --ink:#12201B;--ink-2:#46544E;--ink-3:#66736E;
+  --paper:#FFFFFF;--muslin:#F5F6F2;--sunken:#ECEEE8;--line:#E2E5DE;--line-2:#C9CFC7;
+  /* brand + action */
+  --brand:#0B4A3A;--brand-deep:#073429;--on-brand:#FFFFFF;--on-brand-2:#B9D3C8;
+  --action:#0B4A3A;--action-hover:#073429;--on-action:#FFFFFF;
+  --link:#0B6B50;
+  /* meaning: each hue has one job */
+  --leaf:#12805C;--leaf-ink:#0B6B50;--leaf-tint:#E5F1EB;      /* verified, success */
+  --holud:#D99A1C;--holud-ink:#855700;--holud-tint:#FBF1D9;   /* credits, pending */
+  --nil:#3A5FB0;--nil-ink:#2D4A8A;--nil-tint:#E9EDF6;         /* investors, information */
+  --flame:#D63A20;--flame-ink:#B02C15;--flame-tint:#FCEAE5;   /* needs attention, destructive */
+  /* charts: fixed order, checked for colour-vision deficiency */
+  --c1:#12805C;--c2:#D99A1C;--c3:#3A5FB0;--c4:#E4452B;--c-rest:#C9CFC7;
+  /* depth is reserved for things that float */
+  --float:0 0 0 1px rgba(18,32,27,.07),0 12px 32px -8px rgba(18,32,27,.22);
+  --focus:0 0 0 2px var(--paper),0 0 0 4px var(--leaf);
+  /* motion */
+  --fast:120ms;--base:200ms;--slow:360ms;--ease:cubic-bezier(.2,.7,.2,1);
+  /* frame */
+  --side:236px;--bar:56px;
+}
+[data-theme=dark]{
+  color-scheme:dark;
+  --ink:#EDF2EE;--ink-2:#B9C5BE;--ink-3:#93A29B;
+  --paper:#121A16;--muslin:#0C120F;--sunken:#1B2520;--line:#26322C;--line-2:#3A4942;
+  --brand:#0D4135;--brand-deep:#092E26;
+  --action:#3BAF89;--action-hover:#56C29E;--on-action:#04130D;
+  --link:#62C7A5;
+  --leaf:#2FA37C;--leaf-ink:#6CCFAE;--leaf-tint:#153026;
+  --holud:#C98A12;--holud-ink:#EDBE62;--holud-tint:#33270E;
+  --nil:#5B80DB;--nil-ink:#A3B9EE;--nil-tint:#1B2540;
+  --flame:#D8482F;--flame-ink:#F58E79;--flame-tint:#3A1A13;
+  --c1:#2FA37C;--c2:#C98A12;--c3:#5B80DB;--c4:#E8573F;--c-rest:#3A4942;
+  --float:0 0 0 1px rgba(255,255,255,.09),0 16px 40px -8px rgba(0,0,0,.6);
+}

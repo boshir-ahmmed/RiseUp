@@ -3,21 +3,21 @@
     var filter = Context.Request.Query["show"].ToString();
     var incoming = actor.IsInvestor ? RequestType.Pitch : RequestType.Invitation;
     var items = Model.Items.Where(r => filter switch { "received" => r.Type == incoming, "sent" => r.Type != incoming, "pending" => (r.Status == RequestStatus.Pending && r.Type == incoming) || r.NeedsFounderReply, _ => true }).ToList(); }
-<partial name="_WorkspaceTabs" model='"/requests"' />
-<div class="page-h"><div><h1>@(actor.IsInvestor ? "Pitches & invitations" : "Requests")</h1><p>Unanswered requests expire automatically 14 days after sending.</p></div>
+<div class="head"><div><h1>@(actor.IsInvestor ? "Pitches & invitations" : "Requests")</h1><p>Unanswered requests expire automatically 14 days after sending.</p></div>
     @if (actor.IsInvestor)
     {
         <partial name="_ReceivePitchesSwitch" model="Model.ReceivePitches" />
     }
 </div>
-@if (actor.IsInvestor) { <div class="notice n-info" style="margin-bottom:14px">You have @(10 - Model.InvitationsUsedToday) of 10 invitations left today (Asia/Dhaka). Unused allowance does not carry over.</div> }
-<nav class="row request-filters" aria-label="Filter requests">
+<partial name="_WorkspaceTabs" model='"/requests"' />
+@if (actor.IsInvestor) { <div class="note nil mt4"><partial name="_Icon" model='"info"' /><span>You have @(10 - Model.InvitationsUsedToday) of 10 invitations left today (Asia/Dhaka). Unused allowance does not carry over.</span></div> }
+<nav class="row wrap g2 mt4 request-filters" aria-label="Filter requests">
 @foreach (var (key, label) in new[] { ("", "All"), ("pending", "Needs a reply"), ("received", "Received"), ("sent", "Sent") })
 {
-    <a class="pill @(key == filter ? "on" : "")" aria-current="@(key == filter ? "page" : null)" href="/requests?show=@key">@label</a>
+    <a class="chip" aria-current="@(key == filter ? "page" : null)" href="/requests?show=@key">@label</a>
 }
 </nav>
-<section class="card">
-    @if (items.Count == 0) { <div class="empty">@(filter == "pending" ? "You have no requests awaiting a reply." : "No requests in this view.")</div> }
+@if (items.Count == 0) { <div class="empty">@(filter == "pending" ? "You have no requests awaiting a reply." : "No requests in this view.")</div> }
+<section class="rows mt4">
     @foreach (var r in items) { <partial name="_RequestRow" model="r" /> }
 </section>

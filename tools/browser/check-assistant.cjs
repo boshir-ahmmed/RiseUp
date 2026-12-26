@@ -16,7 +16,7 @@ assert.ok(['127.0.0.1', 'localhost'].includes(base.hostname));
     assert.match(await page.locator('.devbar').innerText(), /SQLite/);
     await page.fill('#Identifier', 'farhan@nodifreight.example');
     await page.fill('#Password', 'Demo#2026pass');
-    await page.click('form[action="/login"] button.btn-primary');
+    await page.click('form[action="/login"] button');
     await page.waitForURL(url => url.pathname !== '/login');
     await page.goto('/verification');
     await page.evaluate(() => document.fonts.ready);

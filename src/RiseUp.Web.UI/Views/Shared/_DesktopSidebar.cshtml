@@ -5,32 +5,44 @@
     var s = Model.Shell;
     var member = a.IsFounder || a.IsInvestor;
     var saved = member && Model.Path == "/" && Context.Request.Query["tab"] == "saved";
-    var discovery = member && Model.IsOn("/discover");
     var groups = new List<(string Title, TopItem[] Links)>();
     var explore = new List<TopItem> { new("/", "Feed", "home") };
     if (!a.IsAnyAdmin)
     {
         explore.AddRange([new("/startups", "Startups", "rocket"), new("/investors", "Investors", "building")]);
-        if (!a.IsTeamMember) explore.Add(new("/reels", "Reels", "play"));
+        if (member) explore.Add(new("/discover", a.IsFounder ? "Investor matches" : "Startup matches", "compass"));
+        if (!a.IsTeamMember) explore.Add(new("/reels", "Reels", "reel"));
     }
+    else explore.AddRange([new("/startups", "Startups", "rocket"), new("/reels", "Reels", "reel")]);
     groups.Add(("Explore", explore.ToArray()));
 
     if (a.IsAnyAdmin)
     {
         groups.Add(("Administration", Model.Nav.Where(n => n.Group == "Administration")
-            .Select(n => new TopItem(n.Href, n.Label, n.Href == "/admin" ? "dashboard" : "shield", n.Badge)).ToArray()));
+            .Select(n => new TopItem(n.Href, n.Label, n.Href switch
+            {
+                "/admin" => "grid",
+                "/admin/finance" => "wallet",
+                "/admin/reports" => "flag",
+                "/admin/audit" => "history",
+                "/admin/profile-changes" => "id",
+                "/profile-evidence" => "file",
+                _ => "shield"
+            }, n.Badge)).ToArray()));
     }
     else if (member)
     {
         if (a.IsFounder)
         {
             groups.Add(("Fundraising", [
+                new("/dashboard", "Dashboard", "grid"),
+                new("/pitches", "Pitch Studio", "pitch"),
                 new("/requests", "Requests", "inbox", s.PendingBadge),
-                new("/pitches", "Pitch Studio", "pitch")
+                new("/discover/connected", "Connections", "hand"),
+                new("/conversations", "Messages", "msg", s.UnreadMessages)
             ]));
             groups.Add(("My startup", [
-                new("/dashboard", "Dashboard", "dashboard"),
-                new("/settings", "Startup profile", "preferences"),
+                new("/settings", "Startup profile", "sliders"),
                 new("/verification", "Verification", "shield"),
                 new("/team", "Team", "team"),
                 new("/wallet", "Wallet", "wallet")
@@ -39,17 +51,19 @@
         else
         {
             groups.Add(("Investing", [
-                new("/dashboard", "Dashboard", "dashboard"),
-                new("/requests", "Pitches", "layers", s.PendingBadge),
-                new("/shortlist", "Shortlist", "star")
+                new("/dashboard", "Dashboard", "grid"),
+                new("/requests", "Pitches", "inbox", s.PendingBadge),
+                new("/shortlist", "Shortlist", "star"),
+                new("/discover/connected", "Connections", "hand"),
+                new("/conversations", "Messages", "msg", s.UnreadMessages)
             ]));
             groups.Add(("Account", [
                 new("/verification", "Verification", "shield"),
-                new("/settings", "Preferences", "preferences")
+                new("/settings", "Preferences", "sliders")
             ]));
         }
         groups.Add(("My content", [
-            new("/my-posts", "My posts", "edit"),
+            new("/my-posts", "Posts and reels", "edit"),
             new("/?tab=saved", "Saved", "save"),
             new("/library", a.IsFounder ? "Library" : "Shared files", "folder")
         ]));
@@ -58,46 +72,62 @@
     {
         groups.Add(("Workspace", [
             new("/conversations", "Messages", "msg", s.UnreadMessages),
-            new("/profile-evidence", "Verification", "shield")
+            new("/profile-evidence", "Verification", "shield"),
+            new("/me", "My profile", "user")
         ]));
     }
     else
     {
-        groups.Add(("About RiseUp", [new("/pricing", "Pricing", "wallet"), new("/faq", "Help", "cmt")]));
+        groups.Add(("About RiseUp", [new("/pricing", "Pricing", "wallet"), new("/faq", "Questions", "comment")]));
     }
 }
-<aside class="desktop-only desktop-sidebar @(member ? "member-sidebar" : null)" aria-label="RiseUp">
-    <partial name="_Wordmark" />
-    <nav aria-label="Workspace shortcuts">
-        @for (var i = 0; i < groups.Count; i++)
-        {
-            var group = groups[i];
-            <div class="sidebar-group" role="group" aria-labelledby="sidebar-group-@i">
-                <h2 id="sidebar-group-@i">@group.Title</h2>
-                @foreach (var item in group.Links)
-                {
-                    var active = a.IsFounder && Model.IsOn("/profile-evidence") ? item.Href == "/verification"
-                        : discovery ? item.Href == (a.IsFounder ? "/investors" : "/startups")
-                        : saved ? item.Href == "/?tab=saved" : Model.IsOn(item.Href);
-                    var attention = item.Href == "/verification" && (!s.IsVerified || (a.IsInvestor && !s.Checks.AffiliationVerified));
-                    <a href="@item.Href" aria-current="@(active ? "page" : null)">
-                        <partial name="_Icon" model="item.Icon" /> @item.Label
-                        @if (item.Badge > 0) { <span class="nav-count">@item.Badge</span> }
-                        @if (attention) { <span class="nav-attention"><span class="sr">Review checks</span></span> }
-                    </a>
-                }
-            </div>
-        }
-        <a class="sidebar-tools" href="/tools" aria-current="@(Model.IsOn("/tools") ? "page" : null)">
-            <partial name="_Icon" model='"tiles"' /> All tools
-        </a>
-    </nav>
-    @if (a.IsAuthenticated)
+<partial name="_Wordmark" />
+<nav class="side-nav" aria-label="@(a.IsAuthenticated ? "Workspace" : "Explore")">
+    @for (var i = 0; i < groups.Count; i++)
     {
-        <a href="/me" class="desktop-identity">
-            <partial name="_Avatar" model="(s.Name, s.PhotoUrl, s.ColorIndex, 45)" />
-            <span><strong>@s.Name</strong><small>@(s.HasPendingName ? "Name change pending" : s.Headline)</small></span>
-        </a>
+        var group = groups[i];
+        <div class="sidebar-group" role="group" aria-labelledby="sidebar-group-@i">
+            <h2 id="sidebar-group-@i" class="@(i == 0 ? "sr" : null)">@group.Title</h2>
+            @foreach (var item in group.Links)
+            {
+                var active = item.Href switch
+                {
+                    "/verification" => Model.IsOn("/verification") || member && Model.IsOn("/profile-evidence"),
+                    "/discover" => Model.Path == "/discover",
+                    "/?tab=saved" => saved,
+                    "/" => Model.Path == "/" && !saved,
+                    "/me" => Model.Path == "/me",
+                    _ => Model.IsOn(item.Href)
+                };
+                var attention = member && item.Href == "/verification" && (!s.IsVerified || (a.IsInvestor && !s.Checks.AffiliationVerified));
+                <a href="@item.Href" aria-current="@(active ? "page" : null)"><partial name="_Icon" model="item.Icon" /><span>@item.Label</span>@if (item.Badge > 0) {<span class="cnt">@item.Badge</span>}@if (attention) {<span class="nav-attention"><span class="sr">Review checks</span></span>}</a>
+            }
+        </div>
     }
-    else { <a class="btn btn-primary" href="/register">Join RiseUp</a> }
-</aside>
+    <a class="sidebar-tools" href="/tools" aria-current="@(Model.IsOn("/tools") ? "page" : null)"><partial name="_Icon" model='"columns"' /><span>All tools</span></a>
+</nav>
+@if (a.IsAuthenticated)
+{
+    <div class="menu-w tb-me">
+        <button type="button" class="me tb-mebtn" data-toggle="#memenu" aria-label="Account menu" aria-expanded="false" aria-controls="memenu">
+            <partial name="_Avatar" model="(s.Name, s.PhotoUrl, s.ColorIndex, 36)" />
+            <span class="grow"><b class="sm clip">@s.Name@if (s.IsVerified) {<span class="vtick" title="Verified account">✓</span>}</b><span class="xs dim clip">@(s.HasPendingName ? "Name change pending review" : s.Headline)</span></span>
+            <partial name="_Icon" model='"dots s"' />
+        </button>
+        <div class="menu left upw" id="memenu">
+            <a href="/me"><partial name="_Icon" model='"user"' /> View profile</a>
+            <a href="/me/edit"><partial name="_Icon" model='"edit"' /> Edit profile &amp; photo</a>
+            @if (a.IsFounder) { <a href="/settings"><partial name="_Icon" model='"building"' /> Startup profile</a><a href="/wallet"><partial name="_Icon" model='"wallet"' /> Wallet</a> }
+            @if (a.IsInvestor) { <a href="/shortlist"><partial name="_Icon" model='"star"' /> Shortlist</a><a href="/settings"><partial name="_Icon" model='"sliders"' /> Preferences</a> }
+            @if (a.IsAnyAdmin) { <a href="/admin"><partial name="_Icon" model='"shield"' /> Admin console</a> }
+            <hr />
+            <fieldset class="sound-settings" data-sound-account="@a.ViewerKey" hidden>
+                <legend>Sounds on this device</legend>
+                <label class="switch"><input type="checkbox" data-tone="alert" checked /> Notifications</label>
+                <label class="switch"><input type="checkbox" data-tone="message" checked /> Messages</label>
+            </fieldset>
+            <form method="post" action="/logout" asp-antiforgery="true"><button type="submit"><partial name="_Icon" model='"logout"' /> Sign out</button></form>
+        </div>
+    </div>
+}
+else { <a class="btn pri full" href="/register">Join RiseUp</a> }

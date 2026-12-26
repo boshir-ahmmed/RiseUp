@@ -18,14 +18,14 @@
     var canReview = c.Reviewer && item.AwaitingReview && item.SubmittedDetails != null;
 }
 <section class="bv">
-    <a href="/profile-evidence" class="bv-back">← @(c.Reviewer ? "Review queue" : "All checks")</a>
-    <header class="page-h"><div><h1>@title</h1><p>@c.Company · @Ui.Structure(item.LegalStructure) · @c.Country</p></div>
-        <span class="badge @(verified ? "b-ver" : "b-pend")">@state</span>
+    <a href="/profile-evidence" class="link sm">@(c.Reviewer ? "Review queue" : "All checks")</a>
+    <header class="head"><div><h1>@title</h1><p>@c.Company · @Ui.Structure(item.LegalStructure) · @c.Country</p></div>
+        <span class="tag badge @(verified ? "leaf" : "holud")">@state</span>
     </header>
-    @if (c.Reviewer) { <a class="bv-back" href="#scope">@(c.Status.ChecklistConfirmed ? "View confirmed scope" : "Confirm checklist scope") ↓</a> }
+    @if (c.Reviewer) { <a class="link sm" href="#scope">@(c.Status.ChecklistConfirmed ? "View confirmed scope" : "Confirm checklist scope")</a> }
     <div class="bv-layout">
         <aside class="stack">
-            <section class="card card-b">
+            <section class="card pad">
                 <div class="bv-line"><h2>Company checks</h2><strong>@c.Status.Approved / @c.Status.Required</strong></div>
                 <progress value="@c.Status.Approved" max="@c.Status.Required" aria-label="Business checks verified"></progress>
                 <nav aria-label="Company checks">
@@ -37,26 +37,26 @@
                 }
                 </nav>
             </section>
-            <section class="card card-b stack">
+            <section class="card pad stack">
                 <h3>Where to check</h3><p>@f.Source</p>
                 @if (c.Reviewer) {
-                    <p class="small muted">Use an authorized official source. If a detail is unavailable, ask for the specific proof you need.</p>
+                    <p class="sm mut">Use an authorized official source. If a detail is unavailable, ask for the specific proof you need.</p>
                     @if (item.DocumentType == BusinessDocumentType.ShareholderReturn) { <p>A director listing alone does not confirm signing authority.</p> }
                 } else {
-                    <p class="small muted">Only you and authorized reviewers can see submitted details. Investors see check results.</p>
+                    <p class="sm mut">Only you and authorized reviewers can see submitted details. Investors see check results.</p>
                 }
             </section>
         </aside>
         <div class="stack">
-        @if (Model.Error != null) { <div class="notice n-warn" role="alert">@Model.Error</div> }
+        @if (Model.Error != null) { <div class="note holud" role="alert">@Model.Error</div> }
         @if (item.ReviewNote != null) {
-            <div class="notice @(verified ? "n-info" : "n-warn")"><div><strong>Reviewer message</strong><p>@item.ReviewNote</p></div></div>
+            <div class="note @(verified ? "nil" : "holud")"><div><strong>Reviewer message</strong><p>@item.ReviewNote</p></div></div>
         }
         @if (item.Approved && item.ExpiresAtUtc is DateTime expiry) {
-            <div class="notice n-info">Previous approval valid through @Ui.Dhaka(expiry.AddTicks(-1)). A renewal needs a new review.</div>
+            <div class="note nil">Previous approval valid through @Ui.Dhaka(expiry.AddTicks(-1)). A renewal needs a new review.</div>
         }
         @if (!c.Reviewer && !BusinessForms.IsSubmitted(item) && (!verified || Context.Request.Query["edit"] == "true")) {
-            <form class="card card-b stack" method="post" action="@action" asp-antiforgery="true" enctype="multipart/form-data" autocomplete="off">
+            <form class="card pad stack" method="post" action="@action" asp-antiforgery="true" enctype="multipart/form-data" autocomplete="off">
                 <input type="hidden" name="version" value="@item.Version" />
                 @if (proof) {
                     <div class="bv-proof">
@@ -66,7 +66,7 @@
                         </label>
                         <small>Attach your document when resubmitting. Drafts save text only.</small>
                     </div>
-                } else { <div class="notice n-info">Start with the details on your record. You only need to upload a file if a reviewer asks for one.</div> }
+                } else { <div class="note nil">Start with the details on your record. You only need to upload a file if a reviewer asks for one.</div> }
                 <h2>Business details</h2>
                 <div class="bv-fields">
                 @foreach (var field in f.Fields) {
@@ -79,22 +79,22 @@
                 }
                 </div>
                 <div class="bv-buttons">
-                    <button class="btn btn-outline" name="intent" value="draft" formnovalidate>Save draft</button>
-                    <a href="/profile-evidence">Cancel</a>
-                    <button class="btn btn-primary" name="intent" value="submit">@(item.ReviewedAtUtc.HasValue ? "Resubmit" : "Submit for review") →</button>
+                    <button class="btn" name="intent" value="draft" formnovalidate>Save draft</button>
+                    <a class="btn ghost" href="/profile-evidence">Cancel</a>
+                    <button class="btn pri" name="intent" value="submit">@(item.ReviewedAtUtc.HasValue ? "Resubmit" : "Submit for review")</button>
                 </div>
             </form>
         } else if (item.SubmittedDetails != null) {
             @if (c.Reviewer && item.StorageKey != null) {
-                <form class="card card-b bv-line" method="post" action="/profile-evidence/@item.Id/preview" asp-antiforgery="true">
-                    <div><strong>@item.FileName</strong><p class="small">@(item.OpenedByAccountId == actor.AccountId ? "Opened by you" : "Review this file before approval")</p></div>
-                    <button class="btn btn-outline">Preview evidence</button>
+                <form class="card pad bv-line" method="post" action="/profile-evidence/@item.Id/preview" asp-antiforgery="true">
+                    <div><strong>@item.FileName</strong><p class="sm">@(item.OpenedByAccountId == actor.AccountId ? "Opened by you" : "Review this file before approval")</p></div>
+                    <button class="btn">Preview evidence</button>
                 </form>
             }
-            <form class="card card-b stack" method="post" action="@action/decision" data-business-review asp-antiforgery="true">
+            <form class="card pad stack" method="post" action="@action/decision" data-business-review asp-antiforgery="true">
                 <input type="hidden" name="version" value="@item.Version" />
                 <h2>@(canReview ? "Manual comparison" : "Submitted details")</h2>
-                @if (item.SubmittedAtUtc is DateTime submitted) { <p class="small muted">Submitted @Ui.Dhaka(submitted) · @(item.StorageKey == null ? "Details only" : "Document attached")</p> }
+                @if (item.SubmittedAtUtc is DateTime submitted) { <p class="sm mut">Submitted @Ui.Dhaka(submitted) · @(item.StorageKey == null ? "Details only" : "Document attached")</p> }
                 @if (canReview) { <p>Compare each field with the source. Mark only the values you can confirm.</p> }
                 <table class="bv-compare">
                     <thead><tr><th>Field</th><th>Founder submitted</th>@if (canReview) { <th>Matches</th> }</tr></thead>
@@ -110,27 +110,27 @@
                     <label class="field"><span>Official source or document checked · private</span><input class="input" name="source" value="@review?.Source" maxlength="500" placeholder="@f.Source" /></label>
                     <label class="field"><span>Valid through @(item.DocumentType == BusinessDocumentType.TradeLicence ? "· required to approve" : "· if applicable")</span>
                         <input class="input" type="date" name="expires" data-valid-through="@values.GetValueOrDefault("expiry")" value="@(review?.Expires?.ToString("yyyy-MM-dd") ?? values.GetValueOrDefault("expiry"))" /></label>
-                    <label><input type="checkbox" name="nameMatches" value="true" checked="@(review?.NameMatches == true)" /> I confirmed that this record belongs to <strong>@c.Company</strong>.</label>
+                    <label class="check"><input type="checkbox" name="nameMatches" value="true" checked="@(review?.NameMatches == true)" /> I confirmed that this record belongs to <strong>@c.Company</strong>.</label>
                     <label class="field"><span>Message to founder</span>
                         <textarea class="input" name="note" required minlength="5" maxlength="1000" placeholder="Explain your decision. For proof, specify what is missing and which document would resolve it.">@review?.Note</textarea></label>
-                    <div class="small muted" role="status" data-review-help></div>
+                    <div class="sm mut" role="status" data-review-help></div>
                     <div class="bv-buttons">
-                        <button class="btn btn-outline" name="decision" value="Declined">Decline</button>
-                        <button class="btn btn-outline" name="decision" value="Changes">Request changes</button>
-                        <button class="btn btn-outline" name="decision" value="Proof">Request proof</button>
-                        <button class="btn btn-primary" name="decision" value="Approved" disabled="@(item.StorageKey != null && item.OpenedByAccountId != actor.AccountId)">Approve</button>
+                        <button class="btn" name="decision" value="Declined">Decline</button>
+                        <button class="btn" name="decision" value="Changes">Request changes</button>
+                        <button class="btn" name="decision" value="Proof">Request proof</button>
+                        <button class="btn pri" name="decision" value="Approved" disabled="@(item.StorageKey != null && item.OpenedByAccountId != actor.AccountId)">Approve</button>
                     </div>
                 } else if (!c.Reviewer && verified) {
-                    <a class="btn btn-outline" href="@(action)?edit=true">Update or renew</a>
+                    <a class="btn" href="@(action)?edit=true">Update or renew</a>
                 } else if (c.Reviewer && item.Approved && item.RegistrySource != null) {
                     <p>Last approval source · @item.RegistrySource</p>
                 }
             </form>
         } else {
-            <div class="card card-b stack">
+            <div class="card pad stack">
                 @if (item.StorageKey != null || item.ReferenceUrl != null) {
-                    <a href="/profile-evidence#evidence-@item.Id">Open previous submission →</a>
-                    @if (!c.Reviewer && verified) { <a href="@(action)?edit=true">Update or renew →</a> }
+                    <a href="/profile-evidence#evidence-@item.Id">Open previous submission</a>
+                    @if (!c.Reviewer && verified) { <a href="@(action)?edit=true">Update or renew</a> }
                 } else { <h2>Awaiting submission</h2><p>Drafts stay private until the founder submits the form.</p> }
             </div>
         }

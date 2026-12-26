@@ -12,72 +12,67 @@
 <div data-room="@(Model.RequestId ?? 0)" data-track="@(Model.ViewerIsInvestor ? "1" : "0")"></div>
 @if (Model.CanDecide && !canAccept)
 {
-    <section class="notice n-warn row">
+    <section class="note holud row wrap">
         @if (!owner.IsVerified || !owner.Checks.AffiliationVerified)
         {
             <strong>@(owner.IsVerified ? "Affiliation approval" : "Identity verification") required to accept</strong>
-            <a class="btn btn-primary" href="/verification?pitch=@Model.RequestId">View checks</a>
+            <a class="btn pri" href="/verification?pitch=@Model.RequestId">View checks</a>
         }
         else { <strong>The founder needs current verification before you can accept.</strong> }
     </section>
 }
-<div class="room-hero" style="--pc:@Ui.Color(Model.ColorIndex)">
-    <a href="@(Model.ViewerIsInvestor ? "/requests" : Model.IsPreview ? "/pitches" : "/pitches?tab=sent")" class="small">← @(Model.ViewerIsInvestor ? "Pitches & invitations" : "Pitch Studio")</a>
-    <div class="rh-row">
-        <div class="row" style="flex-wrap:nowrap;gap:16px;align-items:center"><partial name="_Brand" model="(Model.StartupName, Model.ColorIndex, string.Empty, Model.LogoUrl)" />
-            <div style="min-width:0"><div class="rh-k">PITCH ROOM · @(Model.IsPreview ? "PREVIEW" : p is null ? "WRITTEN PITCH" : $"REVISION {p.Version}")</div><h1>@Model.StartupName</h1><p>@Model.Tagline</p>
-                <div class="row" style="gap:6px"><span class="chip">@Model.Industry</span><span class="chip">@Ui.Stage(Model.Stage)</span><span class="chip">@Model.Location</span>@if (Model.StartupVerified) {<span class="badge b-ver">✓ Founder identity verified</span>}</div></div></div>
-        <div class="rh-side">
-            @if (p is not null) { <div class="rh-ask"><span>Raising</span><b>@Ui.Bdt(p.Ask.AmountBdt)</b><small>@p.Ask.InstrumentLabel</small></div> }
-            <div class="row">
-                @if (Model.Status is RequestStatus st) { <span class="rh-status"><span class="badge @Ui.StatusClass(st.ToString())">@(st == RequestStatus.Rejected ? "Declined" : st.ToString())</span>@if (pending && Model.ExpiresAtUtc is DateTime ex) {<span class="tiny" style="margin-left:6px;color:var(--warn)">Expires in @Ui.Left(ex - DateTime.UtcNow)</span>}</span> }
-                else { <span class="rh-status tiny">Preview — exactly what an investor sees</span> }
-                @if (Model.ViewerIsInvestor) { <form method="post" action="/shortlist/@Model.StartupId/toggle" class="inline" asp-antiforgery="true"><button class="btn btn-outline btn-sm">@(Model.Shortlisted ? "★ Shortlisted" : "☆ Shortlist")</button></form> }
-                <a class="btn btn-ghost btn-sm" href="/startups/@Model.StartupId">View profile</a>
-            </div>
-        </div>
+<a href="@(Model.ViewerIsInvestor ? "/requests" : Model.IsPreview ? "/pitches" : "/pitches?tab=sent")" class="link sm">@(Model.ViewerIsInvestor ? "Pitches & invitations" : "Pitch Studio")</a>
+<header class="head room-head mt3">
+    <div class="row top"><partial name="_Brand" model='(Model.StartupName, Model.ColorIndex, "z72", Model.LogoUrl)' />
+        <div><h1>@Model.StartupName</h1><p>@Model.Tagline</p>
+            <div class="row wrap g2 mt2">@if (Model.StartupVerified) {<span class="tag leaf">✓ Founder identity verified</span>}<span class="tag">@Model.Industry</span><span class="tag">@Ui.Stage(Model.Stage)</span><span class="tag">@Model.Location</span></div>
+            <p class="sm dim mt2">@(Model.IsPreview ? "Preview" : p is null ? "Written pitch" : $"Revision {p.Version}") · @if (Model.SentAtUtc is DateTime sent) {<text>@(Model.ViewerIsInvestor ? "Sent to you" : $"Sent to {Model.InvestorName}") @Ui.Dhaka(sent)</text>@if (p is not null && Model.SentVersion is int sv && sv != p.Version) {<text> · sent with v@sv · now viewing v@p.Version</text>}} else {<text>Your current pitch package</text>}</p></div></div>
+    <div class="row wrap g2">
+        @if (Model.Status is RequestStatus st) { <span class="st @Ui.StatusClass(st.ToString())">@(st == RequestStatus.Rejected ? "Declined" : st.ToString())</span>@if (pending && Model.ExpiresAtUtc is DateTime ex) {<span class="sm dim">Expires in @Ui.Left(ex - DateTime.UtcNow)</span>} }
+        else { <span class="tag nil">Preview — exactly what an investor sees</span> }
+        @if (Model.ViewerIsInvestor) { <form method="post" action="/shortlist/@Model.StartupId/toggle" class="inline" asp-antiforgery="true"><button class="btn" aria-pressed="@(Model.Shortlisted ? "true" : "false")"><partial name="_Icon" model='"star s"' /> @(Model.Shortlisted ? "Shortlisted" : "Shortlist")</button></form> }
+        <a class="btn" href="/startups/@Model.StartupId">View profile</a>
     </div>
-    <div class="rh-meta">@if (Model.SentAtUtc is DateTime sent) {<text>@(Model.ViewerIsInvestor ? "Sent to you" : $"Sent to {Model.InvestorName}") @Ui.Dhaka(sent)</text>@if (p is not null && Model.SentVersion is int sv && sv != p.Version) {<text> · sent with v@sv · now viewing v@p.Version</text>}} else {<text>Your current pitch package</text>}</div>
-</div>
-@if (Model.StartupSuspended) { <div class="notice n-danger" style="margin-bottom:16px">This startup account is suspended. The pitch room is read-only.</div> }
-@if (Model.Status is RequestStatus.Accepted) { <div class="notice n-ok" style="margin-bottom:16px">This pitch was accepted — you are connected. Continue in your <a href="/conversations/@Model.ConversationId">conversation</a>.</div> }
-else if (Model.Status is RequestStatus.Rejected or RequestStatus.Expired or RequestStatus.Cancelled) { <div class="notice n-warn" style="margin-bottom:16px">This pitch is @(Model.Status == RequestStatus.Rejected ? "declined" : Model.Status.ToString()!.ToLowerInvariant()). @if (!string.IsNullOrWhiteSpace(Model.DecisionNote)) { <span>Reason: @Model.DecisionNote</span> }</div> }
+</header>
+@if (Model.StartupSuspended) { <div class="note flame mb4"><span>This startup account is suspended. The pitch room is read-only.</span></div> }
+@if (Model.Status is RequestStatus.Accepted) { <div class="note leaf mb4"><span>This pitch was accepted — you are connected. Continue in your <a class="link" href="/conversations/@Model.ConversationId">conversation</a>.</span></div> }
+else if (Model.Status is RequestStatus.Rejected or RequestStatus.Expired or RequestStatus.Cancelled) { <div class="note holud mb4"><span>This pitch is @(Model.Status == RequestStatus.Rejected ? "declined" : Model.Status.ToString()!.ToLowerInvariant()). @if (!string.IsNullOrWhiteSpace(Model.DecisionNote)) { <span>Reason: @Model.DecisionNote</span> }</span></div> }
 @if (Model.BusinessVerification is { } business) {
-    <div class="notice n-info"><span><strong>@business.Status</strong> · @(business.Percentage is decimal percentage ? $"{percentage}% · {business.Approved} of {business.Required} required checks verified" : "Checklist scope awaiting review").
+    <div class="note nil mb4"><partial name="_Icon" model='"shield"' /><span><strong>@business.Status</strong> · @(business.Percentage is decimal percentage ? $"{percentage}% · {business.Approved} of {business.Required} required checks verified" : "Checklist scope awaiting review").
     @if (business.InGrace > 0) { <span>Renewal due for @business.InGrace document(s).</span> }
     <a href="/startups/@Model.StartupId#business-verification">View business checks</a>. Shows what RiseUp has checked, not the quality of the investment.</span></div>
 }
-<div class="grid room" style="align-items:start">
-    <div class="stack">
+<div class="room">
+    <div class="stack g8">
         @if (p is not null)
         {
-            <div class="card"><div class="card-h"><div class="tabs" style="margin:0;border:0"><button type="button" class="on" data-vtab="pitch">Investor pitch@(p.Pitch is null ? "" : $" · {p.Pitch.Seconds / 60}:{p.Pitch.Seconds % 60:00}")</button><button type="button" data-vtab="demo">Product demo@(p.Demo is null ? "" : $" · {p.Demo.Seconds / 60}:{p.Demo.Seconds % 60:00}")</button></div>@if (Model.ViewerIsInvestor) {<span class="tiny muted">Watching is shared with the founder as pitch analytics</span>}</div>
-                <div class="card-b">
+            <div class="card"><header class="tabs-h"><div class="tabs"><button type="button" class="on" data-vtab="pitch">Investor pitch@(p.Pitch is null ? "" : $" · {p.Pitch.Seconds / 60}:{p.Pitch.Seconds % 60:00}")</button><button type="button" data-vtab="demo">Product demo@(p.Demo is null ? "" : $" · {p.Demo.Seconds / 60}:{p.Demo.Seconds % 60:00}")</button></div>@if (Model.ViewerIsInvestor) {<span class="sm dim">Watching is shared with the founder as pitch analytics</span>}</header>
+                <div class="pad">
                     <div data-vpane="pitch">
                         @if (p.Pitch is not null)
                         {
                             <div class="vp"><video id="v-pitch" src="@p.Pitch.Url" poster="@p.Pitch.PosterUrl" controls muted playsinline data-feedvideo preload="none" data-slot="Pitch"></video>
-                                <div class="chapters">@foreach (var c in chapters.Where(c => c.At < p.Pitch.Seconds)) {<button type="button" class="chip x" data-seek="@c.At" data-target="v-pitch">@((int)c.At / 60):@(((int)c.At % 60).ToString("00")) @c.Label</button>}</div>
+                                <div class="chapters">@foreach (var c in chapters.Where(c => c.At < p.Pitch.Seconds)) {<button type="button" class="btn tiny" data-seek="@c.At" data-target="v-pitch">@((int)c.At / 60):@(((int)c.At % 60).ToString("00")) @c.Label</button>}</div>
                                 </div>
                         }
-                        else { <div class="lock" style="aspect-ratio:16/9;display:grid;place-items:center">No pitch video uploaded yet</div> }
+                        else { <div class="player lock">No pitch video uploaded yet</div> }
                     </div>
                     <div data-vpane="demo" hidden>
                         @if (p.Demo is not null) { <div class="vp"><video src="@p.Demo.Url" poster="@p.Demo.PosterUrl" controls muted playsinline data-feedvideo preload="none" data-slot="Demo"></video></div> }
-                        else { <div class="lock" style="aspect-ratio:16/9;display:grid;place-items:center">No product demo uploaded yet</div> }
+                        else { <div class="player lock">No product demo uploaded yet</div> }
                     </div>
                 </div></div>
-            <div class="card"><div class="card-h"><h3>Pitch deck</h3><span class="tiny muted">In-app viewer · watermarked · no download</span></div>
-                <div class="card-b">
+            <div class="card"><header><h2>Pitch deck</h2><span class="sm dim">In-app viewer · watermarked · no download</span></header>
+                <div class="pad">
                     @if (p.DeckFile is { } deckFile)
                     {
                         if (deckFile.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) {
                             <div data-pdf-deck="/media/@deckFile.MediaId/deck-page/" class="stack">
                                 <p data-pdf-status role="status">Loading deck…</p>
-                                <img data-pdf-page alt="Pitch deck page" hidden style="width:100%;height:auto" />
-                                <div class="row between"><button type="button" class="btn btn-outline btn-sm" data-pdf-prev disabled>Previous page</button><button type="button" class="btn btn-outline btn-sm" data-pdf-next disabled>Next page</button></div>
+                                <img data-pdf-page alt="Pitch deck page" hidden />
+                                <div class="row wrap sb"><button type="button" class="btn tiny" data-pdf-prev disabled>Previous page</button><button type="button" class="btn tiny" data-pdf-next disabled>Next page</button></div>
                             </div>
-                        } else { <p class="notice n-warn">This presentation needs to be exported and uploaded as a PDF before it can be previewed.</p> }
+                        } else { <p class="note holud">This presentation needs to be exported and uploaded as a PDF before it can be previewed.</p> }
                     }
                     else if (p.Slides.Count == 0) { <div class="lock">No deck yet</div> }
                     else
@@ -85,61 +80,61 @@ else if (Model.Status is RequestStatus.Rejected or RequestStatus.Expired or Requ
                         <div class="deck" data-deck>
                             @for (var i = 0; i < p.Slides.Count; i++)
                             {
-                                <div class="slide" hidden="@(i != 0)" style="background:linear-gradient(150deg,@Ui.Color(Model.ColorIndex) 0%,#101828 140%)"><div class="sl-k">@(i + 1) / @p.Slides.Count</div><div class="sl-t">@p.Slides[i].Title</div><div class="sl-b">@p.Slides[i].Body</div><div class="wm">@watermark</div></div>
+                                <div class="slide sl dk" hidden="@(i != 0)"><div class="sl-k">@(i + 1) / @p.Slides.Count</div><div class="sl-t">@p.Slides[i].Title</div><div class="sl-b">@p.Slides[i].Body</div><div class="wm">@watermark</div></div>
                             }
-                            <div class="row between mt8"><button type="button" class="btn btn-outline btn-sm" data-slide="prev" disabled>‹ Prev</button>
+                            <div class="row wrap sb mt2"><button type="button" class="btn tiny" data-slide="prev" disabled>Previous</button>
                                 <div class="thumbs">@for (var i = 0; i < p.Slides.Count; i++) {<button type="button" class="th @(i == 0 ? "on" : "")" data-slide="@i" title="@p.Slides[i].Title" aria-label="Slide @(i + 1)"></button>}</div>
-                                <button type="button" class="btn btn-outline btn-sm" data-slide="next" disabled="@(p.Slides.Count < 2)">Next ›</button></div>
+                                <button type="button" class="btn tiny" data-slide="next" disabled="@(p.Slides.Count < 2)">Next</button></div>
                         </div>
                     }
                 </div></div>
-            <div class="card"><div class="card-h"><h3>Pitch documents · @p.Documents.Count</h3></div>
-                <div class="card-b">
+            <div class="card"><header><h2>Pitch documents · @p.Documents.Count</h2></header>
+                <div class="pad">
                     @foreach (var d in p.Documents)
                     {
-                        <div class="row between" style="padding:10px 0;border-bottom:1px solid #EEF2F6"><div style="min-width:0"><strong class="small">@d.FileName</strong><div class="tiny muted">@d.Label · @((d.SizeBytes / 1024.0).ToString("0")) KB · scanned ✓ · @(d.AllowDownload ? "download enabled" : "view only")</div></div>
-                            <div class="row" style="gap:4px"><a class="btn btn-outline btn-sm" href="@d.Url" target="_blank" rel="noopener" data-doc="@d.Id">View</a>@if (d.AllowDownload) {<a class="btn btn-ghost btn-sm" href="@(d.Url)?download=true" data-doc="@d.Id">Download</a>}</div></div>
+                        <div class="row wrap sb list-row"><div><strong class="sm">@d.FileName</strong><div class="sm dim">@d.Label · @((d.SizeBytes / 1024.0).ToString("0")) KB · scanned ✓ · @(d.AllowDownload ? "download enabled" : "view only")</div></div>
+                            <div class="row wrap"><a class="btn tiny" href="@d.Url" target="_blank" rel="noopener" data-doc="@d.Id">View</a>@if (d.AllowDownload) {<a class="btn ghost tiny" href="@(d.Url)?download=true" data-doc="@d.Id">Download</a>}</div></div>
                     }
-                    @if (p.Documents.Count == 0) { <p class="small muted mb0">No documents were attached to this pitch.</p> }
-                    <p class="tiny muted mt8 mb0">Views and downloads are logged. Full due-diligence files live in the Confidential Library after connection.</p>
+                    @if (p.Documents.Count == 0) { <p class="sm mut">No documents were attached to this pitch.</p> }
+                    <p class="sm dim mt2">Views and downloads are logged. Full due-diligence files live in the Confidential Library after connection.</p>
                 </div></div>
         }
-        @if (Model.Note is not null) { <div class="card card-b"><h3>Founder's note</h3><p class="small" style="white-space:pre-wrap">@Model.Note</p></div> }
+        @if (Model.Note is not null) { <div class="sect"><header><h2>Founder's note</h2></header><p class="prose" style="white-space:pre-wrap">@Model.Note</p></div> }
         @if (!Model.IsPreview)
         {
             <partial name="_PitchDiscussion" model="Model" />
         }
     </div>
-    <div class="stack">
-        @if (p is not null)
-        {
-            <div class="card card-b"><h3>The ask</h3><div class="stat" style="font-size:26px;font-weight:800">@Ui.Bdt(p.Ask.AmountBdt)</div><div class="small muted">@p.Ask.InstrumentLabel · @p.Ask.Terms</div>
-                <dl class="kv mt16" style="grid-template-columns:1fr auto"><dt>Minimum ticket</dt><dd>@Ui.Bdt(p.Ask.MinTicketBdt)</dd><dt>Runway after raise</dt><dd>@p.Ask.RunwayMonths months</dd></dl>
-                <div class="mt16"><div class="tiny muted" style="margin-bottom:6px">Use of funds</div>@foreach (var u in p.Ask.UseOfFunds) {<div class="small">@u.Label · @u.Percent%<div class="bar mt8" style="margin-bottom:8px"><i style="width:@(u.Percent)%"></i></div></div>}</div>
-                <p class="tiny muted mb0">Founder-stated. RiseUp does not verify financial projections or facilitate the investment.</p></div>
-            <div class="card card-b"><h3>Highlights</h3><ul class="pk-hl">@foreach (var h in p.Highlights) {<li>@h</li>}</ul>@if (p.Highlights.Count == 0) {<p class="small muted mb0">None yet</p>}</div>
-            <div class="card card-b"><h3>Team</h3>@foreach (var t in p.Team) {<div class="row" style="padding:6px 0;flex-wrap:nowrap"><partial name="_Avatar" model="(t.Name, (string?)null, Model.ColorIndex, 36)" /><div><strong class="small">@t.Name</strong><div class="tiny muted">@t.Role</div></div></div>}</div>
-            @if (p.Faq.Count > 0) { <div class="card card-b"><h3>FAQ</h3>@foreach (var f in p.Faq) {<details class="small" style="padding:6px 0;border-bottom:1px solid #EEF2F6"><summary>@f.Question</summary><p class="muted mt8 mb0">@f.Answer</p></details>}</div> }
-        }
+    <aside>
         @if (Model.CanDecide)
         {
-            <div class="card card-b" style="border-color:var(--teal)"><h3>Your decision</h3><p class="tiny muted">Decide within @Ui.Left(Model.ExpiresAtUtc!.Value - DateTime.UtcNow). If declined, another pitch is possible after @Ui.Dhaka(Model.ExpiresAtUtc.Value) (Dhaka time). The founder’s credit was spent when this pitch was delivered.</p>
-                <div class="stack">
-                    @if (canAccept) { <form method="post" action="/pitch-room/@Model.RequestId/respond" asp-antiforgery="true"><input type="hidden" name="accept" value="true" /><button class="btn btn-primary" style="width:100%">Accept &amp; open conversation</button></form> }
-                    <a class="btn btn-outline" href="#request-items">Request more information</a>
-                    <form method="post" action="/pitch-room/@Model.RequestId/respond" asp-antiforgery="true"><input type="hidden" name="accept" value="false" /><label class="field"><span>Decline reason (optional)</span><select class="input" name="note"><option value="">No reason provided</option><option>Outside my preferred stage</option><option>Outside my preferred sector</option><option>Ticket size does not fit</option><option>Timing is not right</option></select></label><button class="btn btn-danger" style="width:100%" data-confirm="Decline? The founder can send a new pitch only 14 days after the original send time.">Decline</button></form>
+            <div class="card pad" data-decision><h3>Your decision</h3><p class="sm dim">Decide within @Ui.Left(Model.ExpiresAtUtc!.Value - DateTime.UtcNow). If declined, another pitch is possible after @Ui.Dhaka(Model.ExpiresAtUtc.Value) (Dhaka time). The founder’s credit was spent when this pitch was delivered.</p>
+                <div class="stack g3 mt4">
+                    @if (canAccept) { <form method="post" action="/pitch-room/@Model.RequestId/respond" asp-antiforgery="true"><input type="hidden" name="accept" value="true" /><button class="btn pri full">Accept &amp; open conversation</button></form> }
+                    <a class="btn" href="#request-items">Request more information</a>
+                    <form method="post" action="/pitch-room/@Model.RequestId/respond" asp-antiforgery="true"><input type="hidden" name="accept" value="false" /><label class="field"><span>Decline reason (optional)</span><select class="input" name="note"><option value="">No reason provided</option><option>Outside my preferred stage</option><option>Outside my preferred sector</option><option>Ticket size does not fit</option><option>Timing is not right</option></select></label><button class="btn danger full" data-confirm="Decline? The founder can send a new pitch only 14 days after the original send time.">Decline</button></form>
                 </div></div>
         }
-        @if (Model.ViewerIsInvestor && Model.Status == RequestStatus.Accepted && Model.ConversationId is int cid) { <div class="card card-b"><h3>Next step</h3><a class="btn btn-primary" style="width:100%" href="/conversations/@cid#meetings">Open conversation &amp; propose a meeting</a></div> }
-    </div>
+        @if (Model.ViewerIsInvestor && Model.Status == RequestStatus.Accepted && Model.ConversationId is int cid) { <div class="card pad"><h3>Next step</h3><a class="btn pri full" href="/conversations/@cid#meetings">Open conversation &amp; propose a meeting</a></div> }
+        @if (p is not null)
+        {
+            <section class="card pad"><h3>The ask</h3><p class="money mt2"><b style="font-size:32px">@Ui.Bdt(p.Ask.AmountBdt)</b></p><p class="sm mut mt2">@p.Ask.InstrumentLabel · @p.Ask.Terms</p>
+                <dl class="ledger mt4"><div><dt>Minimum ticket</dt><dd>@Ui.Bdt(p.Ask.MinTicketBdt)</dd></div><div><dt>Runway after raise</dt><dd>@p.Ask.RunwayMonths months</dd></div></dl>
+                <h4 class="mt4">Use of funds</h4><div class="stack g3 mt2">@foreach (var u in p.Ask.UseOfFunds) {<div><div class="row sb sm"><span>@u.Label</span><b>@u.Percent%</b></div><div class="bar mt1"><i style="--v:@(u.Percent)%"></i></div></div>}</div>
+                <p class="hint mt4">Founder-stated. RiseUp does not verify financial projections or facilitate the investment.</p></section>
+            <section class="sect"><header><h3>Highlights</h3></header><ul class="ticks sm">@foreach (var h in p.Highlights) {<li>@h</li>}</ul>@if (p.Highlights.Count == 0) {<p class="sm mut">None yet</p>}</section>
+            <section class="sect"><header><h3>Team</h3></header><div class="rows">@foreach (var t in p.Team) {<div class="row"><partial name="_Avatar" model="(t.Name, (string?)null, Model.ColorIndex, 36)" /><div><b class="sm">@t.Name</b><p class="sm dim">@t.Role</p></div></div>}</div></section>
+            @if (p.Faq.Count > 0) { <section class="sect"><header><h3>FAQ</h3></header><div class="acc small">@foreach (var f in p.Faq) {<details><summary>@f.Question<partial name="_Icon" model='"plus s"' /></summary><p>@f.Answer</p></details>}</div></section> }
+        }
+    </aside>
 </div>
 @if (Model.Stats is { } stats)
 {
-    <div class="grid g4 mt16">
-        <div class="card kpi"><div class="l">Opened</div><div class="v" style="font-size:18px">@(stats.OpenedAtUtc is DateTime o ? "Yes · " + Ui.Ago(o) : "Not yet")</div></div>
-        <div class="card kpi"><div class="l">Pitch video watched</div><div class="v">@stats.PitchWatch%</div><div class="tiny muted">demo @stats.DemoWatch%</div></div>
-        <div class="card kpi"><div class="l">Deck slides viewed</div><div class="v">@stats.SlidesViewed/@(p?.Slides.Count ?? 0)</div></div>
-        <div class="card kpi"><div class="l">Documents viewed</div><div class="v">@stats.DocsViewed/@(p?.Documents.Count ?? 0)</div></div>
+    <div class="stats mt4">
+        <div class="stat"><span class="sm mut">Opened</span><b>@(stats.OpenedAtUtc is DateTime o ? "Yes · " + Ui.Ago(o) : "Not yet")</b></div>
+        <div class="stat"><span class="sm mut">Pitch video watched</span><b>@stats.PitchWatch%</b><small>demo @stats.DemoWatch%</small></div>
+        <div class="stat"><span class="sm mut">Deck slides viewed</span><b>@stats.SlidesViewed/@(p?.Slides.Count ?? 0)</b></div>
+        <div class="stat"><span class="sm mut">Documents viewed</span><b>@stats.DocsViewed/@(p?.Documents.Count ?? 0)</b></div>
     </div>
 }
 @section Scripts { <script src="~/js/pages/room.js" type="module" asp-append-version="true"></script> }

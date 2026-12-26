@@ -1,46 +1,35 @@
-@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
-    var signedIn = User.Identity?.IsAuthenticated == true;
     var token = Antiforgery.GetAndStoreTokens(Context).RequestToken;
 }
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light" />
-    @if (signedIn) { <meta name="robots" content="noindex, nofollow" /> }
-    <meta name="csrf-token" content="@token" />
-    <script src="~/js/core/theme.js" asp-append-version="true"></script>
-    <title>@(ViewData["Title"] is string t ? t + " · " : "")RiseUp</title>
-    <!-- Bootstrap 5 foundation layers (Reboot + Utilities). RiseUp components come from site.css. -->
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap-reboot.min.css" />
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap-utilities.min.css" />
-    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/current.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/assistant.css" asp-append-version="true" media="(min-width: 1001px)" />
+    <partial name="_Head" model="token" />
 </head>
-<body>
-    <a class="skip-main" href="#main">Skip to main content</a>
-    @if (HostEnv.IsDevelopment())
-    {
-        <div class="devbar">DEVELOPMENT · @(Configuration["Database:Provider"] == "SqliteDemo" ? "SQLite" : "SQL Server") · demo password <code>Demo#2026pass</code></div>
-    }
-    <div class="workspace-frame">
-    @await Component.InvokeAsync("Shell", new { part = "TopBar", hasSidebar = true })
-    <div class="app">
-        <aside class="side" id="side" aria-label="Navigation">
+<body class="workspace">
+    <a class="skip" href="#main">Skip to main content</a>
+    <partial name="_DevBar" />
+    <div class="app workspace-frame">
+        <aside class="side desktop-sidebar" id="side" aria-label="Navigation">
             @await Component.InvokeAsync("Shell", new { part = "Side" })
         </aside>
-        <main class="main" id="main" tabindex="-1">
-            <partial name="_Flash" />
-            @RenderBody()
-        </main>
-    </div>
+        <div class="scrim"></div>
+        <div class="frame">
+            @await Component.InvokeAsync("Shell", new { part = "TopBar", hasSidebar = true })
+            <main class="main @ViewData["Frame"]" id="main" tabindex="-1">
+                <partial name="_Flash" />
+                @RenderBody()
+            </main>
+            @if (ViewData["HideFooter"] is not true && ViewData["Frame"] is not "flush")
+            {
+                <footer class="app-foot"><a href="/about">About</a><a href="/how-it-works">How it works</a><a href="/legal/terms">Terms</a><a href="/legal/privacy">Privacy</a><span>RiseUp © @DateTime.UtcNow.Year. RiseUp is not a broker, adviser or escrow provider.</span></footer>
+            }
+        </div>
     </div>
     <partial name="_RiseUpAssistant" />
-    <script type="module" src="~/js/pages/assistant.js" asp-append-version="true"></script>
     <div class="toasts" id="toasts" aria-live="polite"></div>
+    <script type="module" src="~/js/pages/assistant.js" asp-append-version="true"></script>
+    <script src="~/js/core/frame.js" asp-append-version="true" type="module"></script>
     <script src="~/js/pages/feed.js" asp-append-version="true" type="module"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

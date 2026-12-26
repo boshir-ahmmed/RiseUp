@@ -1,31 +1,27 @@
 @model StartupSearchViewModel
 @{ ViewData["Title"] = "Browse startups"; var q = Model.Query; }
-<section class="section directory-page" style="padding-top:40px"><div class="container">
-    <partial name="_DirectoryTabs" model='"/startups"' />
-    <header class="page-h"><div><h1>Startups</h1><p>Browse public profiles by industry and funding stage. Only verified startups can pitch or receive invitations.</p></div></header>
-    <form class="card card-b startup-filter" method="get" action="/startups" role="search">
-        <div class="grid g-search4">
-            <div class="field profile-lookup" data-profiles="startups"><label for="directory-query">Find startups</label><input id="directory-query" class="input" name="Text" value="@q.Text" placeholder="Name, tagline or description" maxlength="100" autocomplete="off" /></div>
-            <label class="field"><span>Industry</span><select class="input" name="Industry"><option value="">All industries</option><partial name="_IndustryOptions" model="(q.Industry ?? string.Empty, false)" /></select></label>
-            <label class="field"><span>Stage</span><select class="input" name="Stage"><option value="">All stages</option>@foreach (var s in Enum.GetValues<FundingStage>()) {<option value="@s" selected="@(q.Stage == s)">@Ui.Stage(s)</option>}</select></label>
-            <label class="field desktop-only"><span>Location</span><input class="input" name="Location" value="@q.Location" placeholder="City or country" maxlength="80" /></label>
-            <label class="field"><span>Sort by</span><select class="input" name="Sort"><option value="newest" selected="@(q.Sort == "newest")">Newest</option><option value="views" selected="@(q.Sort == "views")">Most viewed</option></select></label>
-        </div>
-        <div class="row" style="justify-content:flex-end;margin-top:14px"><a class="btn btn-ghost btn-sm" href="/startups">Clear</a><button class="btn btn-dark">Search</button></div>
-    </form>
-    <div class="small muted mt16" aria-live="polite">@Model.Result.Total result@(Model.Result.Total == 1 ? "" : "s")</div>
-    @if (Model.Result.Items.Count == 0)
-    {
-        <div class="card mt16"><div class="empty"><div class="ic">◌</div><div style="font-weight:650;color:var(--ink)">No startups match these filters</div><div class="small">Try removing a filter or searching a broader term.</div></div></div>
-    }
-    <div class="grid g3 mt16 startup-results">@foreach (var s in Model.Result.Items) { <partial name="_StartupCard" model="s" /> }</div>
-    @if (Model.Result.TotalPages > 1)
-    {
-        <nav class="row mt24" aria-label="Pagination" style="justify-content:center">
-            @for (var p = 1; p <= Model.Result.TotalPages; p++)
-            {
-                <a class="btn btn-sm @(p == Model.Result.Page ? "btn-dark" : "btn-outline")" aria-current="@(p == Model.Result.Page ? "page" : null)" asp-controller="Directory" asp-action="Startups" asp-route-Text="@q.Text" asp-route-Industry="@q.Industry" asp-route-Stage="@q.Stage" asp-route-Location="@q.Location" asp-route-Sort="@q.Sort" asp-route-Page="@p">@p</a>
-            }
-        </nav>
-    }
-</div></section>
+<header class="head"><div><h1>Startups</h1><p>Browse public profiles by industry and funding stage. Only verified startups can pitch or receive invitations.</p></div></header>
+<partial name="_DirectoryTabs" model='"/startups"' />
+<form class="toolbar startup-filter" method="get" action="/startups" role="search">
+    <div class="field profile-lookup grow2" data-profiles="startups"><label for="directory-query">Find startups</label><input id="directory-query" class="input" name="Text" value="@q.Text" placeholder="Name, tagline or description" maxlength="100" autocomplete="off" /></div>
+    <label class="field"><span>Industry</span><select class="input" name="Industry"><option value="">All industries</option><partial name="_IndustryOptions" model="(q.Industry ?? string.Empty, false)" /></select></label>
+    <label class="field"><span>Stage</span><select class="input" name="Stage"><option value="">All stages</option>@foreach (var s in Enum.GetValues<FundingStage>()) {<option value="@s" selected="@(q.Stage == s)">@Ui.Stage(s)</option>}</select></label>
+    <label class="field"><span>Location</span><input class="input" name="Location" value="@q.Location" placeholder="City or country" maxlength="80" /></label>
+    <label class="field"><span>Sort by</span><select class="input" name="Sort"><option value="newest" selected="@(q.Sort == "newest")">Newest</option><option value="views" selected="@(q.Sort == "views")">Most viewed</option></select></label>
+    <div class="row g2"><button class="btn pri">Search</button><a class="btn ghost" href="/startups">Clear</a></div>
+</form>
+<p class="sm dim mt4" aria-live="polite"><b style="color:var(--ink)">@Model.Result.Total</b> result@(Model.Result.Total == 1 ? "" : "s")</p>
+@if (Model.Result.Items.Count == 0)
+{
+    <div class="empty"><h3>No startups match these filters</h3><p>Try removing a filter or searching a broader term.</p></div>
+}
+<div class="startup-results mt2">@foreach (var s in Model.Result.Items) { <partial name="_StartupCard" model="s" /> }</div>
+@if (Model.Result.TotalPages > 1)
+{
+    <nav class="row wrap g2 mt6" aria-label="Pagination" style="justify-content:center">
+        @for (var p = 1; p <= Model.Result.TotalPages; p++)
+        {
+            <a class="btn tiny @(p == Model.Result.Page ? "pri" : "")" aria-current="@(p == Model.Result.Page ? "page" : null)" asp-controller="Directory" asp-action="Startups" asp-route-Text="@q.Text" asp-route-Industry="@q.Industry" asp-route-Stage="@q.Stage" asp-route-Location="@q.Location" asp-route-Sort="@q.Sort" asp-route-Page="@p">@p</a>
+        }
+    </nav>
+}

@@ -4,50 +4,50 @@
     var other = Model.Items.Where(e => e.StartupId == null || !e.Required && e.SubmittedDetails == null ||
         e.SubmittedDetails == null && (e.StorageKey != null || e.ReferenceUrl != null)).ToList();
     var reviewer = actor.IsAdmin(AdminRole.VerificationAdmin) || actor.IsAdmin(AdminRole.SuperAdmin); }
-<section class="section profile-page"><div class="container">
-<header class="page-h"><div><h1>@(actor.IsTeamMember ? "Team identity" : actor.IsInvestor ? "Organization and role" : actor.IsFounder ? "Business verification" : "Business and affiliation evidence")</h1><p>Files, official references and review notes stay private. Document verification is separate from founder identity.</p></div></header>
+<section class="profile-page"><div>
+<header class="head"><div><h1>@(actor.IsTeamMember ? "Team identity" : actor.IsInvestor ? "Organization and role" : actor.IsFounder ? "Business verification" : "Business and affiliation evidence")</h1><p>Files, official references and review notes stay private. Document verification is separate from founder identity.</p></div></header>
 <partial name="_AccountChecks" />
 @if (actor.IsFounder) { <partial name="_BusinessDashboard" model="Model" /> }
 @if (reviewer) {
-    <nav class="task-links" aria-label="Evidence queue">
-        <a href="/admin/verification">Identity queue</a>
-        <a href="#companies">Business checks</a>
-        <a href="#submitted">Affiliations, team and previous uploads</a>
+    <nav class="row wrap g2 mb4 jump" aria-label="Evidence queue">
+        <a class="chip" href="/admin/verification">Identity queue</a>
+        <a class="chip" href="#companies">Business checks</a>
+        <a class="chip" href="#submitted">Affiliations, team and previous uploads</a>
     </nav>
-    <section class="card bv mb16" id="companies">
-        <div class="card-b"><h2>Business review queue</h2><p>Open a company check to compare fields, request proof and confirm checklist scope.</p></div>
+    <section class="card bv mb4" id="companies">
+        <div class="pad"><h2>Business review queue</h2><p>Open a company check to compare fields, request proof and confirm checklist scope.</p></div>
         @foreach (var g in Model.Items.Where(e => e.StartupId.HasValue && e.Required).GroupBy(e => e.StartupId!.Value).OrderByDescending(g => g.Any(e => e.AwaitingReview))) {
             var pending = g.Where(e => e.AwaitingReview && e.SubmittedDetails != null).OrderBy(e => e.SubmittedAtUtc).ToList();
             var first = pending.FirstOrDefault() ?? g.First();
             <div class="bv-item">
-                <div><h3>@Model.StartupNames.GetValueOrDefault(g.Key)</h3><span class="small muted">@(pending.Count == 0 ? "Manage requirements and scope" : string.Join(" · ", pending.Select(e => e.Label)))</span></div>
-                <span class="badge @(pending.Count > 0 ? "b-pend" : "b-gray")">@pending.Count in review</span>
-                <a class="btn @(pending.Count > 0 ? "btn-primary" : "btn-outline")" href="/profile-evidence/business/@first.Id">@(pending.Count > 0 ? "Review" : "Checklist") →</a>
+                <div><h3>@Model.StartupNames.GetValueOrDefault(g.Key)</h3><span class="sm mut">@(pending.Count == 0 ? "Manage requirements and scope" : string.Join(" · ", pending.Select(e => e.Label)))</span></div>
+                <span class="tag badge @(pending.Count > 0 ? "holud" : "")">@pending.Count in review</span>
+                <a class="btn @(pending.Count > 0 ? "pri" : "")" href="/profile-evidence/business/@first.Id">@(pending.Count > 0 ? "Review" : "Checklist")</a>
             </div>
         }
-        @if (!Model.Items.Any(e => e.StartupId.HasValue && e.Required)) { <p class="card-b">No company checks yet.</p> }
+        @if (!Model.Items.Any(e => e.StartupId.HasValue && e.Required)) { <p class="pad">No company checks yet.</p> }
     </section>
-    <form class="card card-b stack" method="post" action="/profile-evidence/checklist" asp-antiforgery="true">
+    <form class="card pad stack" method="post" action="/profile-evidence/checklist" asp-antiforgery="true">
         <h3>Prepare a new checklist</h3>
         <label class="field"><span>Registered startup ID</span><input class="input" type="number" min="1" name="startupId" required /></label>
-        <button class="btn btn-outline">Prepare checklist</button>
+        <button class="btn">Prepare checklist</button>
     </form>
 } else if (actor.IsTeamMember) {
-    <p>Submit each file separately. Replacing evidence resets your identity check until review. <a href="/me/edit#identity">Review public listing consent</a></p>
-    <div class="grid g2">
+    <p class="mut mb4">Submit each file separately. Replacing evidence resets your identity check until review. <a class="link" href="/me/edit#identity">Review public listing consent</a></p>
+    <div class="grid cols-2">
     @foreach (var selfie in new[] { false, true }) {
-        <form class="card card-b stack" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
+        <form class="card pad stack" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
             <h2>@(selfie ? "2. Selfie" : "1. Government ID")</h2>
             @if (selfie) { <input type="hidden" name="label" value="Selfie" /> }
             else { <label class="field">ID type<select class="input" name="label"><option>NID</option><option>Passport</option></select></label> }
             <label class="field">@(selfie ? "JPEG or PNG" : "PDF, JPEG or PNG") · up to 10 MB<input class="input" type="file" name="file" accept="@(selfie ? ".jpg,.jpeg,.png" : ".pdf,.jpg,.jpeg,.png")" required /></label>
-            <button class="btn btn-primary">Submit @(selfie ? "selfie" : "ID")</button>
+            <button class="btn pri">Submit @(selfie ? "selfie" : "ID")</button>
         </form>
     }
     </div>
 } else if (actor.IsFounder || actor.IsInvestor) {
-    <details open="@actor.IsInvestor" class="card card-b"><summary>@(actor.IsFounder ? "Add optional supporting evidence" : actor.IsInvestor ? "Verify organization and role" : "Verify co-founder identity")</summary>
-    <form class="stack mt16" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
+    <details open="@actor.IsInvestor" class="card pad"><summary>@(actor.IsFounder ? "Add optional supporting evidence" : actor.IsInvestor ? "Verify organization and role" : "Verify co-founder identity")</summary>
+    <form class="stack mt4" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
         @if (actor.IsInvestor) {
             <input type="hidden" name="pitch" value="@Context.Request.Query["pitch"]" />
             <p>Provide a public official link or a file. A current approval is required to receive pitches, send invitations or accept new connections. Submitting new evidence pauses these actions until reviewed.</p>
@@ -56,17 +56,17 @@
         <label class="field"><span>@(actor.IsInvestor ? "Organization and role" : "Document name")</span><input class="input" name="label" maxlength="150" required /></label>
         <label class="field"><span>Official reference URL</span><input class="input" type="url" name="referenceUrl" maxlength="200" /></label>
         <label class="field"><span>Supporting document (PDF, JPEG or PNG, up to 10 MB)</span><input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" /></label>
-        <button class="btn btn-primary">Submit for review</button>
+        <button class="btn pri">Submit for review</button>
     </form></details>
 }
-<div class="stack mt24" id="submitted">
+<div class="stack mt6" id="submitted">
 @if (other.Any())
 {
     <h2>Evidence and review status</h2>
-    <nav class="task-links" aria-label="Evidence items">
+    <nav class="row wrap g2 mb4 jump" aria-label="Evidence items">
         @foreach (var entry in other.OrderByDescending(e => e.Required).ThenBy(e => e.Label))
         {
-            <a href="#evidence-@entry.Id">@(reviewer && entry.StartupId is int startupId ? Model.StartupNames.GetValueOrDefault(startupId) + " · " : "")@entry.Label</a>
+            <a class="chip" href="#evidence-@entry.Id">@(reviewer && entry.StartupId is int startupId ? Model.StartupNames.GetValueOrDefault(startupId) + " · " : "")@entry.Label</a>
         }
     </nav>
 }
@@ -76,37 +76,37 @@ else if (reviewer) { <p class="card empty">No other evidence to review.</p> }
     var expired = item.Approved && item.ExpiresAtUtc?.AddDays(legacyGrace ? 14 : 0) <= Clock.UtcNow;
     var grace = item.Approved && item.ExpiresAtUtc <= Clock.UtcNow && !expired;
     var state = item.StartupId.HasValue && item.Approved && (item.ApprovedLegalName is null || item.ApprovedAtUtc is null) ? "Recheck required" : expired ? "Expired" : grace ? "Renewal due" : item.Approved ? "Approved" : item.AwaitingReview ? "Waiting for review" : item.ReviewedAtUtc.HasValue ? "Changes requested" : "Not started";
-    <section id="evidence-@item.Id" class="card card-b stack"><h2>@item.Label</h2>
+    <section id="evidence-@item.Id" class="card pad stack"><h2>@item.Label</h2>
         <p>@(item.StartupId is int sid ? $"{Model.StartupNames.GetValueOrDefault(sid)} · {Ui.Structure(item.LegalStructure)}" : item.InvestorId.HasValue ? "Investor affiliation" : "Co-founder identity") · @(item.InvestorId.HasValue ? "Required to connect" : item.Required ? "Required" : "Optional") · @state @(item.AwaitingReview && item.Approved ? "· Replacement awaiting review" : "")</p>
         @if (item.Approved && item.ExpiresAtUtc is DateTime expiry) { <p>Valid through @Ui.Dhaka(expiry.AddTicks(-1)). @(legacyGrace ? "This legacy business document counts for 14 further days." : "")</p> }
-        @if (item.ApprovedAtUtc is DateTime approvedAt) { <p class="small muted">Last approved @Ui.Dhaka(approvedAt)</p> }
+        @if (item.ApprovedAtUtc is DateTime approvedAt) { <p class="sm mut">Last approved @Ui.Dhaka(approvedAt)</p> }
         @if (item.ReferenceUrl is not null) { <a href="@item.ReferenceUrl" target="_blank" rel="noopener noreferrer">Submitted official reference</a> }
         @if (item.ReviewNote is not null) { <p>@item.ReviewNote</p> }
         @if (reviewer) {
             @if (item.Required && item.DocumentType == BusinessDocumentType.Other && item.StartupId.HasValue) {
-                <details><summary>Retire an additional or legacy requirement</summary><form class="stack" method="post" action="/profile-evidence/@item.Id/retire" asp-antiforgery="true"><p>Evidence remains private. A revised checklist needs fresh scope confirmation.</p><label class="field"><span>Why it no longer applies</span><textarea class="input" name="reason" minlength="20" maxlength="1000" required></textarea></label><button class="btn btn-outline">Retire requirement</button></form></details>
+                <details><summary>Retire an additional or legacy requirement</summary><form class="stack" method="post" action="/profile-evidence/@item.Id/retire" asp-antiforgery="true"><p>Evidence remains private. A revised checklist needs fresh scope confirmation.</p><label class="field"><span>Why it no longer applies</span><textarea class="input" name="reason" minlength="20" maxlength="1000" required></textarea></label><button class="btn">Retire requirement</button></form></details>
             }
-            @if (item.StorageKey is not null) { <form method="post" action="/profile-evidence/@item.Id/preview" asp-antiforgery="true"><button class="btn btn-outline">Preview private evidence</button></form> }
+            @if (item.StorageKey is not null) { <form method="post" action="/profile-evidence/@item.Id/preview" asp-antiforgery="true"><button class="btn">Preview private evidence</button></form> }
             @if (!item.InvestorId.HasValue || item.AwaitingReview) {
                 <form class="stack" method="post" action="/profile-evidence/@item.Id/review" asp-antiforgery="true">
                     <input type="hidden" name="version" value="@item.Version" />
                     <input type="hidden" name="required" value="@item.Required.ToString().ToLowerInvariant()" />
                     @if (item.StartupId is int startupId) {
-                        <label><input type="checkbox" name="nameMatches" value="true" /> I checked that this document belongs to the current legal entity: <strong>@Model.StartupNames.GetValueOrDefault(startupId)</strong></label>
+                        <label class="check"><input type="checkbox" name="nameMatches" value="true" /> I checked that this document belongs to the current legal entity: <strong>@Model.StartupNames.GetValueOrDefault(startupId)</strong></label>
                         <label class="field"><span>Registry or source checked (include a visual-check explanation if no official lookup exists)</span><textarea class="input" name="sourceChecked" maxlength="500"></textarea></label>
                     }
                     <label class="field"><span>Document expiry (leave blank only if not applicable)</span><input class="input" name="expires" type="date" /></label>
                     <label class="field"><span>Decision reason</span><textarea class="input" name="note" minlength="5" maxlength="1000" required></textarea></label>
-                    <div class="row"><button class="btn btn-primary" name="approve" value="true">Approve</button><button class="btn btn-outline" name="approve" value="false">Request correction</button></div>
+                    <div class="row wrap"><button class="btn pri" name="approve" value="true">Approve</button><button class="btn" name="approve" value="false">Request correction</button></div>
                 </form>
             }
         } else if (item.Required && actor.IsFounder && item.LegalStructure == Model.OwnerStructure) {
-            <a href="/profile-evidence/business/@item.Id">View current check →</a>
-        } else if (actor.IsTeamMember) { <p>Use the ID and selfie forms above to submit new evidence.</p> } else if (actor.IsFounder && item.LegalStructure != Model.OwnerStructure) { <p class="small muted">Historical checklist. Use the current legal structure’s rows for new submissions.</p> } else {
+            <a href="/profile-evidence/business/@item.Id">View current check</a>
+        } else if (actor.IsTeamMember) { <p>Use the ID and selfie forms above to submit new evidence.</p> } else if (actor.IsFounder && item.LegalStructure != Model.OwnerStructure) { <p class="sm mut">Historical checklist. Use the current legal structure’s rows for new submissions.</p> } else {
             <form class="stack" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
                 <input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="label" value="@item.Label" />
                 <label class="field"><span>Official reference</span><input class="input" type="url" name="referenceUrl" maxlength="200" /></label>
-                <label class="field"><span>@(item.Approved ? "Renewal evidence" : "Upload evidence")</span><input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" /></label><button class="btn btn-outline">Submit for review</button>
+                <label class="field"><span>@(item.Approved ? "Renewal evidence" : "Upload evidence")</span><input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" /></label><button class="btn">Submit for review</button>
             </form>
         }
     </section>

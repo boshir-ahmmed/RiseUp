@@ -1,20 +1,21 @@
 @model IReadOnlyList<NotificationDto>
 @{ ViewData["Title"] = "Notifications"; }
+<div class="narrow w">
 <partial name="_PageHeader" model='("Notifications", (string?)null)' />
-<div class="card">
-    @if (Model.Count == 0) { <div class="empty">You're all caught up</div> }
+@if (Model.Count == 0) { <div class="empty"><h3>You're all caught up</h3></div> }
+<div class="rows notices">
     @foreach (var n in Model)
     {
-        <div class="row" style="padding:14px 20px;border-bottom:1px solid #EEF2F6;flex-wrap:nowrap">
-            @if (!n.IsRead) {<span class="unread-dot"></span>} else {<span style="width:8px"></span>}
-            <div style="flex:1"><div class="small" style="@(n.IsRead ? "" : "font-weight:600")">@if (!n.IsRead) { <span class="sr">Unread. </span> }@n.Text</div><div class="tiny muted">@Ui.Ago(n.AtUtc)</div></div>
-            @if (n.Link is not null) { <a class="btn btn-outline btn-sm" href="@n.Link" aria-label="View notification: @n.Text">View</a> }
+        <div class="row top @(n.IsRead ? "" : "new")">
+            <span class="unread-dot" aria-hidden="true"></span>
+            <div class="grow"><p class="@(n.IsRead ? "" : "b")">@if (!n.IsRead) { <span class="sr">Unread. </span> }@n.Text</p><p class="sm dim">@Ui.Ago(n.AtUtc)</p></div>
+            @if (n.Link is not null) { <a class="btn tiny" href="@n.Link" aria-label="View notification: @n.Text">View</a> }
         </div>
     }
 </div>
-
 @{ var current = (int)ViewData["Page"]!; }
-<nav class="row" aria-label="Notification history">
-    @if (current > 1) { <a href="?page=@(current - 1)">Newer alerts</a> }
-    @if (Model.Count == 100) { <a href="?page=@(current + 1)">Older alerts</a> }
+<nav class="row g2 mt4" aria-label="Notification history">
+    @if (current > 1) { <a class="btn tiny" href="?page=@(current - 1)">Newer alerts</a> }
+    @if (Model.Count == 100) { <a class="btn tiny" href="?page=@(current + 1)">Older alerts</a> }
 </nav>
+</div>

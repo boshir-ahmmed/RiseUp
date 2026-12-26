@@ -9,61 +9,61 @@
 @if (TempData["oneTime"] is string cred)
 {
     var parts = cred.Split('|');
-    <div class="notice n-warn" style="margin-bottom:16px"><div><strong>Shown once.</strong> Username <code>@parts[0]</code> · temporary password <code style="font-size:15px">@parts[1]</code><br /><span class="small">Copy it now and share it securely. It is stored only as a one-way hash and will never be displayed or emailed again.</span></div></div>
+    <div class="note holud mb4"><partial name="_Icon" model='"key"' /><div><strong>Shown once.</strong> Username <code>@parts[0]</code> · temporary password <code style="font-size:15px">@parts[1]</code><br /><span class="sm">Copy it now and share it securely. It is stored only as a one-way hash and will never be displayed or emailed again.</span></div></div>
 }
-<div class="grid g-detail team-manager">
-    <section class="card">
-        <div class="card-h"><h2>Members</h2><span class="small muted">@Model.Members.Count / @BusinessRules.MaxTeamAccounts slots used</span></div>
+<div class="with-aside team-manager">
+    <section class="sect">
+        <header><h2>Members</h2><span class="sm mut">@Model.Members.Count / @BusinessRules.MaxTeamAccounts slots used</span></header>
         @if (Model.Members.Count == 0) { <p class="empty">Add your first team member.</p> }
         @foreach (var t in Model.Members)
         {
-            <article class="card-b team-member">
+            <article class="team-member">
                 <div class="row team-heading">
-                    <span class="desktop-only member-initials" aria-hidden="true">@Ui.Initials(t.FullName)</span>
-                    <div>
+                    <span class="av ini z44 member-initials" aria-hidden="true">@Ui.Initials(t.FullName)</span>
+                    <div class="grow">
                         <a class="team-member-name" href="/team-members/@t.Id"><strong>@t.FullName</strong></a>
-                        <div class="small muted">@t.Designation · @t.Username · @t.Email</div>
+                        <div class="sm mut">@t.Designation · @t.Username · @t.Email</div>
                     </div>
-                    <span class="badge @Ui.StatusClass(t.Status.ToString())">@t.Status</span>
+                    <span class="tag badge @Ui.StatusClass(t.Status.ToString())">@t.Status</span>
                 </div>
-                <p class="small"><strong>@t.ListingStatus</strong></p>
-                <p class="small muted">Member approval: @(t.ListingApproved ? "Approved" : "Not approved")@(t.IsCofounder ? (t.IdentityVerified ? " · Co-founder identity verified" : " · Co-founder identity verification required") : "")</p>
+                <p class="sm"><strong>@t.ListingStatus</strong></p>
+                <p class="sm mut">Member approval: @(t.ListingApproved ? "Approved" : "Not approved")@(t.IsCofounder ? (t.IdentityVerified ? " · Co-founder identity verified" : " · Co-founder identity verification required") : "")</p>
                 <partial name="_TeamVisibility" model="(t.Id, t.ShowOnStartupPage, false)" />
-                <p class="small">@(t.GroupMode switch { TeamGroupMode.All => "All groups", TeamGroupMode.AllExcept => $"All groups except {t.GroupIds.Count}", _ => $"Selected groups ({t.GroupIds.Count})" })</p>
-                <div class="row">
-                    <a class="btn btn-outline btn-sm" href="/team-members/@t.Id">View profile</a>
-                    <a class="btn btn-outline btn-sm" href="/team?edit=@t.Id#member-form">Edit member</a>
+                <p class="sm">@(t.GroupMode switch { TeamGroupMode.All => "All groups", TeamGroupMode.AllExcept => $"All groups except {t.GroupIds.Count}", _ => $"Selected groups ({t.GroupIds.Count})" })</p>
+                <div class="row wrap g2 mt3">
+                    <a class="btn tiny" href="/team-members/@t.Id">View profile</a>
+                    <a class="btn tiny" href="/team?edit=@t.Id#member-form">Edit member</a>
                     @if (t.Status == TeamAccountStatus.Active)
                     {
-                        <form method="post" action="/team/@t.Id/reset" asp-antiforgery="true"><button class="btn btn-ghost btn-sm" data-confirm="Generate a replacement password?">Generate new password</button></form>
-                        <form method="post" action="/team/@t.Id/deactivate" asp-antiforgery="true"><button class="btn btn-ghost btn-sm">Deactivate</button></form>
+                        <form method="post" action="/team/@t.Id/reset" asp-antiforgery="true"><button class="btn ghost tiny" data-confirm="Generate a replacement password?">Generate new password</button></form>
+                        <form method="post" action="/team/@t.Id/deactivate" asp-antiforgery="true"><button class="btn ghost tiny">Deactivate</button></form>
                     }
                     else
                     {
-                        <form method="post" action="/team/@t.Id/reactivate" class="row" asp-antiforgery="true">
-                            <label class="check small"><input type="checkbox" name="restore" value="true" checked /> Restore assigned groups</label>
-                            <button class="btn btn-outline btn-sm">Reactivate</button>
+                        <form method="post" action="/team/@t.Id/reactivate" class="row wrap" asp-antiforgery="true">
+                            <label class="check sm"><input type="checkbox" name="restore" value="true" checked /> Restore assigned groups</label>
+                            <button class="btn tiny">Reactivate</button>
                         </form>
                     }
-                    <form method="post" action="/team/@t.Id/delete" asp-antiforgery="true"><button class="btn btn-danger btn-sm" data-confirm="Permanently delete this team account?">Delete</button></form>
+                    <form method="post" action="/team/@t.Id/delete" asp-antiforgery="true"><button class="btn danger tiny" data-confirm="Permanently delete this team account?">Delete</button></form>
                 </div>
             </article>
         }
     </section>
-    <form id="member-form" class="card card-b stack" method="post" action="@(editing ? $"/team/{Model.EditingId}/edit" : "/team")" asp-antiforgery="true">
+    <form id="member-form" class="card pad stack" method="post" action="@(editing ? $"/team/{Model.EditingId}/edit" : "/team")" asp-antiforgery="true">
         <h2>@(editing ? "Edit team member" : "Add team member")</h2>
-        <p class="small muted mb0">Members complete their profiles and approve their public listing after signing in.</p>
-        @if (full && !editing) { <p class="notice n-warn small">All five slots are occupied. You can still edit existing members.</p> }
+        <p class="sm mut">Members complete their profiles and approve their public listing after signing in.</p>
+        @if (full && !editing) { <p class="note holud sm">All five slots are occupied. You can still edit existing members.</p> }
         <label class="field"><span>Full name</span><input class="input" name="FullName" value="@form.FullName" required maxlength="150" /></label>
         <label class="check"><input type="checkbox" name="ShowOnStartupPage" value="true" checked="@form.ShowOnStartupPage" /> Show on startup page</label><input type="hidden" name="ShowOnStartupPage" value="false" />
-        <p class="small muted mb0">The member must also approve their public listing.</p>
+        <p class="sm mut">The member must also approve their public listing.</p>
         <label class="check"><input type="checkbox" name="IsCofounder" value="true" checked="@form.IsCofounder" /> Co-founder (identity verification required before public listing)</label>
         <label class="field"><span>Designation</span><input class="input" name="Designation" value="@form.Designation" required maxlength="100" /></label>
-        <label class="field"><span>Username</span><input class="input" name="Username" value="@form.Username" required pattern="[a-z0-9._]{3,30}" maxlength="30" /><small class="muted">3–30 lowercase letters, digits, dots or underscores.</small></label>
+        <label class="field"><span>Username</span><input class="input" name="Username" value="@form.Username" required pattern="[a-z0-9._]{3,30}" maxlength="30" /><small class="mut">3–30 lowercase letters, digits, dots or underscores.</small></label>
         <label class="field"><span>Email</span><input class="input" type="email" name="Email" value="@form.Email" maxlength="256" required /></label>
         <label class="field"><span>LinkedIn (optional)</span><input class="input" name="LinkedInUrl" value="@form.LinkedInUrl" maxlength="200" /></label>
         <label class="field"><span>@(editing ? "New password" : "Password")</span><input class="input" name="Password" type="password" autocomplete="new-password" minlength="@PasswordPolicy.MinimumLength" maxlength="100" pattern="@PasswordPolicy.BrowserPattern" title="@PasswordPolicy.Requirements" />
-            <small class="muted">@PasswordPolicy.Requirements @(editing ? "Leave blank to keep the current password." : "Leave blank to generate a password shown once after creation.")</small>
+            <small class="mut">@PasswordPolicy.Requirements @(editing ? "Leave blank to keep the current password." : "Leave blank to generate a password shown once after creation.")</small>
             @if (ViewData["ReenterPassword"] is true) { <small>Enter your chosen password again before saving.</small> }
         </label>
         <fieldset class="team-groups stack">
@@ -72,16 +72,16 @@
             <label class="check"><input type="radio" name="GroupMode" value="All" checked="@(form.GroupMode == TeamGroupMode.All)" /> All groups</label>
             <label class="check"><input type="radio" name="GroupMode" value="AllExcept" checked="@(form.GroupMode == TeamGroupMode.AllExcept)" /> All groups except selected</label>
             <div class="team-group-picker">
-                <strong class="small team-include">Groups to include</strong><strong class="small team-exclude">Groups to exclude</strong>
-                @if (Model.Groups.Count == 0) { <p class="small muted">Groups appear when a pitch or invitation is accepted.</p> }
+                <strong class="sm team-include">Groups to include</strong><strong class="sm team-exclude">Groups to exclude</strong>
+                @if (Model.Groups.Count == 0) { <p class="sm mut">Groups appear when a pitch or invitation is accepted.</p> }
                 @foreach (var group in Model.Groups.OrderBy(g => g.Title))
                 {
                     <label class="check"><input type="checkbox" name="GroupIds" value="@group.Id" checked="@(form.GroupIds?.Contains(group.Id) == true)" /> @group.Title</label>
                 }
             </div>
-            <p class="small muted mb0">Both “All” options include future groups. Members can read the full history of assigned conversations.</p>
+            <p class="sm mut">Both “All” options include future groups. Members can read the full history of assigned conversations.</p>
         </fieldset>
-        <div class="row"><button class="btn btn-primary" disabled="@(full && !editing)">@(editing ? "Save changes" : "Create account")</button>
-            @if (editing) { <a class="btn btn-ghost" href="/team">Cancel</a> }</div>
+        <div class="row wrap"><button class="btn pri" disabled="@(full && !editing)">@(editing ? "Save changes" : "Create account")</button>
+            @if (editing) { <a class="btn ghost" href="/team">Cancel</a> }</div>
     </form>
 </div>

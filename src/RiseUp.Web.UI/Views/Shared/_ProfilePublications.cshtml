@@ -4,10 +4,10 @@
     var reels = Model.Items.Where(p => p.Category == PostCategory.Reel).ToList();
     var items = Model.Reels ? reels : posts;
 }
-<section class="card profile-publications" id="publications" aria-label="Published content">
-    <nav class="studio-tabs" aria-label="Profile content">
-        <a href="@(Model.Path)?tab=posts#publications" class="@(!Model.Reels ? "on" : null)" aria-current="@(!Model.Reels ? "page" : null)"><partial name="_Icon" model='"list"' /> Posts <span class="publication-count">@posts.Count</span></a>
-        <a href="@(Model.Path)?tab=reels#publications" class="@(Model.Reels ? "on" : null)" aria-current="@(Model.Reels ? "page" : null)"><partial name="_Icon" model='"vid"' /> Reels <span class="publication-count">@(reels.Count + (Model.Teaser is null ? 0 : 1))</span></a>
+<section class="sect profile-publications" id="publications" aria-label="Published content">
+    <nav class="tabs studio-tabs" aria-label="Profile content">
+        <a href="@(Model.Path)?tab=posts#publications" aria-current="@(!Model.Reels ? "page" : null)"><partial name="_Icon" model='"list"' /> Posts <span class="publication-count">@posts.Count</span></a>
+        <a href="@(Model.Path)?tab=reels#publications" aria-current="@(Model.Reels ? "page" : null)"><partial name="_Icon" model='"vid"' /> Reels <span class="publication-count">@(reels.Count + (Model.Teaser is null ? 0 : 1))</span></a>
     </nav>
     @if (items.Count > 0 || (Model.Reels && Model.Teaser is not null))
     {

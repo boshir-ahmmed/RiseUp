@@ -10,6 +10,8 @@
         ("Can team members change their password?", "No. Only the Main Startup Owner sets or resets team passwords; they are shown once and never again."),
     };
 }
-<section class="section" style="padding-top:40px"><div class="container" style="max-width:820px"><h1 style="font-size:34px">Frequently asked questions</h1>
-@foreach (var f in faqs) { <details class="card card-b mt16"><summary>@f.Q</summary><p class="small muted mt8 mb0">@f.A</p></details> }
-</div></section>
+<div class="narrow w"><div class="head"><div><h1 class="t-40">Frequently asked questions</h1><p>What a badge means, what AI does here, and who can see your messages.</p></div></div>
+<div class="acc">
+@foreach (var f in faqs) { <details><summary>@f.Q<partial name="_Icon" model='"plus"' /></summary><p>@f.A</p></details> }
+</div>
+<p class="mt8 mut">Still stuck? See <a class="link" href="/how-it-works">how RiseUp works</a> or the <a class="link" href="/legal/guidelines">community guidelines</a>.</p></div>

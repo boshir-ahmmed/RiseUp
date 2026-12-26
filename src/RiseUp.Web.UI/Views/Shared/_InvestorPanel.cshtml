@@ -13,7 +13,7 @@
     string PageUrl(int p) => Context.Request.Path + QueryString.Create(Context.Request.Query.Where(k => k.Key != "p"))
         .Add("p", p.ToString()) + "#investor-results";
 }
-<div id="investor-results" class="investor-results card mt16">
+<div id="investor-results" class="investor-results card mt4">
     <table class="investor-comparison">
         <caption class="sr">Investor comparison</caption>
         <thead><tr><th scope="col">Investor</th><th scope="col">Portfolio</th><th scope="col">Active in</th><th scope="col">Rounds</th><th scope="col">Ticket range</th></tr></thead>
@@ -61,7 +61,7 @@
                     }
                 </td>
                 <td><span class="investor-field">Portfolio</span>
-                    @if (companies.Length == 0) { <span class="muted">None listed</span> }
+                    @if (companies.Length == 0) { <span class="mut">None listed</span> }
                     else
                     {
                         <a class="investor-companies" href="/investors/@id#investments" aria-label="View prior investments for @i.Name, including @string.Join(", ", companies.Take(3).Select(g => g.Key))">
@@ -98,7 +98,7 @@
                                 @foreach (var sector in i.Industries.Skip(3)) { <partial name="_InvestorSectorLink" model="sector" /> }
                             </details>
                         }
-                        @if (i.Industries.Count == 0) { <span class="muted">Unspecified</span> }
+                        @if (i.Industries.Count == 0) { <span class="mut">Unspecified</span> }
                     </div>
                 </td>
                 <td><span class="investor-field">Rounds</span>@(i.Stages.Count == 0 ? "Unspecified" : string.Join(" · ", i.Stages.Select(Ui.Stage)))</td>
@@ -110,9 +110,9 @@
 </div>
 @if (pages > 1)
 {
-    <nav class="row mt16" aria-label="Investor result pages">
-        @if (currentPage > 1) { <a class="btn btn-outline btn-sm" href="@PageUrl(currentPage - 1)">Previous</a> }
+    <nav class="row wrap mt4" aria-label="Investor result pages">
+        @if (currentPage > 1) { <a class="btn tiny" href="@PageUrl(currentPage - 1)">Previous</a> }
         <span>Page @currentPage of @pages</span>
-        @if (currentPage < pages) { <a class="btn btn-outline btn-sm" href="@PageUrl(currentPage + 1)">Next</a> }
+        @if (currentPage < pages) { <a class="btn tiny" href="@PageUrl(currentPage + 1)">Next</a> }
     </nav>
 }

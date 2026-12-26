@@ -1,12 +1,11 @@
 @model IReadOnlyList<PackageDto>
 @{ ViewData["Title"] = "Pricing"; }
-<section class="section" style="padding-top:40px"><div class="container">
-    <div class="sec-head"><h1 style="font-size:34px">RiseUp Credits</h1><p class="muted">Investors join free. Founders receive 20 welcome credits when their startup is first verified. Purchased credits can be used for pitches and post promotions.</p><p class="muted">One credit delivers your pitch. If the investor accepts, you can start a conversation.</p></div>
-    <div class="grid g3">
-        @foreach (var p in Model)
-        {
-            <div class="card mk-card card-b"><h3>@p.Tokens credits</h3><div class="stat">@Ui.Bdt(p.PriceBdt)</div><div class="small muted">@Ui.Bdt(p.PriceBdt / p.Tokens) per credit · credits never expire</div><a class="btn btn-outline mt16" style="width:100%" href="/wallet">Buy credits</a></div>
-        }
-    </div>
-    <p class="small muted mt16">Credit purchases are for RiseUp platform services only. RiseUp does not handle investments, escrow or investor fund transfers.</p>
-</div></section>
+<div class="head"><div><h1 class="t-40">RiseUp Credits</h1><p class="lead mt3">Investors join free. Founders receive 20 welcome credits when their startup is first verified. Purchased credits can be used for pitches and post promotions.</p></div></div>
+<div class="plans">
+    @foreach (var p in Model)
+    {
+        <div><h2 class="credit">@p.Tokens credits</h2><p><b class="num t-40">@Ui.Bdt(p.PriceBdt)</b></p><p class="sm mut">@Ui.Bdt(p.PriceBdt / p.Tokens) per credit · credits never expire</p><a class="btn full" href="/wallet">Buy credits</a></div>
+    }
+</div>
+<div class="grid cols-2 mt8"><div class="sect"><h3>What one credit does</h3><p class="mut mt1">One credit delivers your pitch. If the investor accepts, you can start a conversation.</p></div>
+<div class="sect"><h3>What credits are not</h3><p class="mut mt1">Credit purchases are for RiseUp platform services only. RiseUp does not handle investments, escrow or investor fund transfers.</p></div></div>

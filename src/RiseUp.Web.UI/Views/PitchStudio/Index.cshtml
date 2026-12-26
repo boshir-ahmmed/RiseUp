@@ -14,141 +14,141 @@
     string Dur(int s) => $"{s / 60}:{s % 60:00}";
     var draft = Model.EditDraftId is int did ? Model.Drafts.FirstOrDefault(d => d.Id == did) : null;
 }
-<header class="page-h studio-head">
+<header class="head studio-head">
     <div><h1>Pitch Studio</h1><p>@p.StartupName · Revision @p.Version</p></div>
-    <div class="row"><a href="/wallet" class="balance">@credits credits <small>@(w?.WelcomeBalance ?? 0) welcome · @(w?.PurchasedBalance ?? 0) purchased</small></a>
-    <a class="btn btn-primary" href="/pitch-room/0"><partial name="_Icon" model='"play"' /> Preview as investor</a></div>
+    <div class="row wrap"><a href="/wallet" class="balance"><b class="credit">@credits credits</b><small class="sm dim blk">@(w?.WelcomeBalance ?? 0) welcome · @(w?.PurchasedBalance ?? 0) purchased</small></a>
+    <a class="btn pri" href="/pitch-room/0"><partial name="_Icon" model='"play"' /> Preview as investor</a></div>
 </header>
 @if (!ready && Model.Tab is "package" or "send")
 {
-    <div class="notice n-warn row"><strong>Before sending</strong>
-        @if (!verified) { <a href="/verification">Verify founder identity</a> }
-        @if (!Model.StartupPublished) { <a href="/settings#publication">Publish your startup</a> }
-        @if (credits == 0) { <a href="/wallet">Get credits</a> }
+    <div class="note holud mb4 row wrap"><strong>Before sending</strong>
+        @if (!verified) { <a class="link" href="/verification">Verify founder identity</a> }
+        @if (!Model.StartupPublished) { <a class="link" href="/settings#publication">Publish your startup</a> }
+        @if (credits == 0) { <a class="link" href="/wallet">Get credits</a> }
         <span>You can still edit your package and save drafts.</span>
     </div>
 }
-<nav class="studio-tabs" aria-label="Pitch Studio">
-    <a href="/pitches?tab=package" class="@(Model.Tab == "package" ? "on" : "")" aria-current="@(Model.Tab == "package" ? "page" : null)">Pitch package</a>
-    <a href="/pitches?tab=send" class="@(Model.Tab == "send" ? "on" : "")" aria-current="@(Model.Tab == "send" ? "page" : null)">Send a pitch</a>
-    <a href="/pitches?tab=sent" class="@(Model.Tab == "sent" ? "on" : "")" aria-current="@(Model.Tab == "sent" ? "page" : null)">Sent pitches (@Model.Sent.Count)</a>
-    <a href="/pitches?tab=guide" class="@(Model.Tab == "guide" ? "on" : "")" aria-current="@(Model.Tab == "guide" ? "page" : null)">Pitch checklist</a>
+<nav class="tabs studio-tabs" aria-label="Pitch Studio">
+    <a href="/pitches?tab=package" aria-current="@(Model.Tab == "package" ? "page" : null)">Pitch package</a>
+    <a href="/pitches?tab=send" aria-current="@(Model.Tab == "send" ? "page" : null)">Send a pitch</a>
+    <a href="/pitches?tab=sent" aria-current="@(Model.Tab == "sent" ? "page" : null)">Sent pitches (@Model.Sent.Count)</a>
+    <a href="/pitches?tab=guide" aria-current="@(Model.Tab == "guide" ? "page" : null)">Pitch checklist</a>
 </nav>
 
 @if (Model.Tab == "package")
 {
-    <section class="studio-summary">
+    <section class="studio-summary mt6">
         <div><h2>Your pitch package</h2>
-        <p>@p.Checklist.Count(c => c.Done) of @p.Checklist.Count recommendations met · @Ui.Bdt(p.Ask.AmountBdt) raise</p>
-        <nav class="jump" aria-label="Package sections">
-            <a href="#pitch-video">Videos</a><a href="#deck">Deck</a><a href="#story">Story &amp; FAQ</a>
-            <a href="#ask">Funding ask</a><a href="#documents">Documents (@p.Documents.Count)</a>
+        <p class="mut mt1">@p.Checklist.Count(c => c.Done) of @p.Checklist.Count recommendations met · @Ui.Bdt(p.Ask.AmountBdt) raise</p>
+        <nav class="jump row wrap g2 mt4" aria-label="Package sections">
+            <a class="chip" href="#pitch-video">Videos</a><a class="chip" href="#deck">Deck</a><a class="chip" href="#story">Story &amp; FAQ</a>
+            <a class="chip" href="#ask">Funding ask</a><a class="chip" href="#documents">Documents (@p.Documents.Count)</a>
         </nav></div>
         <a class="completion" href="/pitches?tab=guide" style="--done:@(p.Completeness)%" aria-label="@p.Completeness% complete, open checklist"><strong>@p.Completeness%</strong></a>
     </section>
-    <div class="grid g2 studio-videos">
+    <div class="grid cols-2 studio-videos">
         @foreach (var (slot, label, v, hint, max) in new (PitchVideoSlot, string, VideoDto?, string, int)[] {
             (PitchVideoSlot.Pitch, "Investor pitch video", p.Pitch, "Up to 3 minutes. Introduce the problem, your traction and the ask.", BusinessRules.PitchVideoMaxSeconds),
             (PitchVideoSlot.Demo, "Product demo", p.Demo, "Up to 2 minutes of the real product in use. Investors watch this second.", BusinessRules.DemoVideoMaxSeconds) })
         {
-            <div class="card card-b vcard" id="@(slot == PitchVideoSlot.Pitch ? "pitch-video" : "demo-video")">
-                <div class="row between"><h4 class="mb0">@label</h4>@if (v is not null) {<span class="badge @(v.Scan == ScanStatus.Clean ? "b-ver" : "b-pend")">@Dur(v.Seconds) · @(v.Scan.ToString())</span>} else {<span class="badge b-warn">Optional</span>}</div>
-                <div class="mt8">@if (v is not null) {<video aria-label="@label" src="@v.Url" poster="@v.PosterUrl" controls muted playsinline preload="none"></video>} else {<div class="ph">No video yet</div>}</div>
-                <p class="tiny muted mt8">@hint</p>
+            <div class="sect vcard" id="@(slot == PitchVideoSlot.Pitch ? "pitch-video" : "demo-video")">
+                <div class="row wrap sb"><h3>@label</h3>@if (v is not null) {<span class="tag badge @(v.Scan == ScanStatus.Clean ? "leaf" : "holud")">@Dur(v.Seconds) · @(v.Scan.ToString())</span>} else {<span class="tag badge holud">Optional</span>}</div>
+                <div class="mt2">@if (v is not null) {<video aria-label="@label" src="@v.Url" poster="@v.PosterUrl" controls muted playsinline preload="none"></video>} else {<div class="ph">No video yet</div>}</div>
+                <p class="sm dim mt2">@hint</p>
                 <div class="video-controls">
                 <form method="post" action="/pitches/package/video/@slot" enctype="multipart/form-data" asp-antiforgery="true">
-                    <label class="btn btn-outline btn-sm upl"><span class="desktop-only"><partial name="_Icon" model='"upload"' /></span>@(v is null ? "Upload video" : "Replace video")<input type="file" name="video" accept="video/mp4,video/webm,video/quicktime,.mov" data-video-upload data-max-seconds="@max" /></label>
-                    <div class="progress-line mt8"><i></i></div><div class="tiny muted mt8" data-status role="status"></div>
+                    <label class="btn tiny upl"><partial name="_Icon" model='"upload"' />@(v is null ? "Upload video" : "Replace video")<input type="file" name="video" accept="video/mp4,video/webm,video/quicktime,.mov" data-video-upload data-max-seconds="@max" /></label>
+                    <div class="progress-line mt2"><i></i></div><div class="sm dim mt2" data-status role="status"></div>
                 </form>
-                @if (v is not null) { <form method="post" action="/pitches/package/video/@slot/remove" asp-antiforgery="true"><button class="linkbtn tiny" data-confirm="Remove this video?">Remove</button></form> }
+                @if (v is not null) { <form method="post" action="/pitches/package/video/@slot/remove" asp-antiforgery="true"><button class="linkbtn xs" data-confirm="Remove this video?">Remove</button></form> }
                 </div>
             </div>
         }
     </div>
-    <form method="post" action="/pitches/package/visibility" class="row mt8" asp-antiforgery="true">
+    <form method="post" action="/pitches/package/visibility" class="row wrap mt2" asp-antiforgery="true">
 
         <label class="switch"><input type="checkbox" name="publicDemo" value="true" checked="@p.PublicDemo" data-autosubmit /> Show product demo publicly</label>
         <input type="hidden" name="captions" value="@p.Captions.ToString().ToLowerInvariant()" />
-        <noscript><button class="btn btn-dark btn-sm">Save</button></noscript>
+        <noscript><button class="btn pri tiny">Save</button></noscript>
     </form>
 
-    <p class="small muted mt8">MP4, MOV or WebM up to 200 MB. Files are scanned for malware and reviewed by people when reported. Videos and documents stay out of AI review.</p>
-    <div class="grid g-detail mt24 studio-edit" style="align-items:start">
+    <p class="sm mut mt2">MP4, MOV or WebM up to 200 MB. Files are scanned for malware and reviewed by people when reported. Videos and documents stay out of AI review.</p>
+    <div class="studio-edit mt8">
         <div class="stack">
-            <div class="card" id="deck"><div class="card-h"><h3>Pitch deck</h3>
-                <div class="row" style="gap:6px"><form method="post" action="/pitches/package/deck" enctype="multipart/form-data" asp-antiforgery="true"><label class="btn btn-outline btn-sm upl">Upload PDF deck<input type="file" name="file" accept=".pdf" data-autosubmit /></label></form>
-                @if (p.DeckFile is not null) { <form method="post" action="/pitches/package/deck/remove" asp-antiforgery="true"><button class="btn btn-ghost btn-sm">Remove file</button></form> }</div></div>
-                <div class="card-b">
-                    @if (p.DeckFile is not null) { <div class="tiny muted" style="margin-bottom:8px">Source file: <a href="@p.DeckFile.Url" target="_blank" rel="noopener">@p.DeckFile.FileName</a> · @((p.DeckFile.SizeBytes / 1048576.0).ToString("0.0")) MB · @p.DeckFile.Scan · investors read watermarked PDF pages in-app</div> }
-                    <p class="small muted">Upload a PDF up to 20 MB and 20 pages, or write slides below. A cleared PDF takes priority.</p>
+            <div class="card" id="deck"><header><h3>Pitch deck</h3>
+                <div class="row wrap"><form method="post" action="/pitches/package/deck" enctype="multipart/form-data" asp-antiforgery="true"><label class="btn tiny upl">Upload PDF deck<input type="file" name="file" accept=".pdf" data-autosubmit /></label></form>
+                @if (p.DeckFile is not null) { <form method="post" action="/pitches/package/deck/remove" asp-antiforgery="true"><button class="btn ghost tiny">Remove file</button></form> }</div></header>
+                <div class="pad">
+                    @if (p.DeckFile is not null) { <div class="sm dim">Source file: <a href="@p.DeckFile.Url" target="_blank" rel="noopener">@p.DeckFile.FileName</a> · @((p.DeckFile.SizeBytes / 1048576.0).ToString("0.0")) MB · @p.DeckFile.Scan · investors read watermarked PDF pages in-app</div> }
+                    <p class="sm mut">Upload a PDF up to 20 MB and 20 pages, or write slides below. A cleared PDF takes priority.</p>
                     <form method="post" action="/pitches/package/slides" class="stack" asp-antiforgery="true">
                         @for (var i = 0; i < Rows("titles", p.Slides.Count, 5, BusinessRules.DeckSlidesMax); i++)
                         {
                             var sl = i < p.Slides.Count ? p.Slides[i] : null;
-                            <div class="slide-edit" data-repeat="Slide" data-limit="@BusinessRules.DeckSlidesMax"><span class="tiny muted" style="width:22px;padding-top:10px">@(i + 1)</span><input class="input" name="titles" aria-label="Slide @(i + 1) title" value="@Field("titles", sl?.Title, i)" maxlength="80" placeholder="Slide title" /><input class="input" name="bodies" aria-label="Slide @(i + 1) text" value="@Field("bodies", sl?.Body, i)" maxlength="240" placeholder="Slide text" /></div>
+                            <div class="slide-edit" data-repeat="Slide" data-limit="@BusinessRules.DeckSlidesMax"><span class="num dim">@(i + 1)</span><input class="input" name="titles" aria-label="Slide @(i + 1) title" value="@Field("titles", sl?.Title, i)" maxlength="80" placeholder="Slide title" /><input class="input" name="bodies" aria-label="Slide @(i + 1) text" value="@Field("bodies", sl?.Body, i)" maxlength="240" placeholder="Slide text" /></div>
                         }
-                        <div class="row"><button class="btn btn-primary btn-sm">Save slides</button><span class="tiny muted">Leave a title empty to remove a slide. Max @BusinessRules.DeckSlidesMax.</span></div>
+                        <div class="row wrap"><button class="btn pri tiny">Save slides</button><span class="sm dim">Leave a title empty to remove a slide. Max @BusinessRules.DeckSlidesMax.</span></div>
                     </form>
                 </div></div>
-            <form class="card card-b stack" id="story" method="post" action="/pitches/package/story" asp-antiforgery="true"><h3>Highlights, team &amp; FAQ</h3>
+            <form class="card pad stack" id="story" method="post" action="/pitches/package/story" asp-antiforgery="true"><h3>Highlights, team &amp; FAQ</h3>
                 <label class="field"><span>Highlights (one per line, max 5)</span><textarea class="input" name="highlights" rows="4" maxlength="1100">@Field("highlights", string.Join("\n", p.Highlights))</textarea></label>
                 <label class="field"><span>Team (Name — role, one per line)</span><textarea class="input" name="team" rows="3" maxlength="1600">@Field("team", string.Join("\n", p.Team.Select(t => $"{t.Name} — {t.Role}")))</textarea></label>
                 <label class="field"><span>FAQ (Question? Answer, one per line)</span><textarea class="input" name="faq" rows="4" maxlength="6400">@Field("faq", string.Join("\n", p.Faq.Select(f => $"{f.Question} {f.Answer}")))</textarea></label>
-                <button class="btn btn-primary" style="justify-self:start">Save</button>
+                <button class="btn pri" style="justify-self:start">Save</button>
             </form>
         </div>
         <div class="stack">
-            <form class="card card-b stack" id="ask" method="post" action="/pitches/package/ask" asp-antiforgery="true"><h3>The ask</h3>
-                <p class="small">Your startup profile uses a separate funding goal for discovery and matching. Current goal: @(Model.StartupGoalBdt > 0 ? Ui.Bdt(Model.StartupGoalBdt) : "Not set").</p>
+            <form class="card pad stack" id="ask" method="post" action="/pitches/package/ask" asp-antiforgery="true"><h3>The ask</h3>
+                <p class="sm">Your startup profile uses a separate funding goal for discovery and matching. Current goal: @(Model.StartupGoalBdt > 0 ? Ui.Bdt(Model.StartupGoalBdt) : "Not set").</p>
                 <label class="check"><input type="checkbox" name="updateStartupGoal" value="true" checked="@(Field("updateStartupGoal", "") == "true")" /> Also update the startup funding goal to this pitch amount</label>
-                <div class="kv-ask"><label class="field"><span>Pitch ask (BDT)</span><input class="input" type="number" name="amountBdt" min="0.01" step="0.01" value="@Field("amountBdt", Amount(p.Ask.AmountBdt))" required /></label>
+                <div class="grid cols-2" style="gap:var(--s4)"><label class="field"><span>Pitch ask (BDT)</span><input class="input" type="number" name="amountBdt" min="0.01" step="0.01" value="@Field("amountBdt", Amount(p.Ask.AmountBdt))" required /></label>
                     <label class="field"><span>Instrument</span><select class="input" name="instrument">@foreach (var ins in Enum.GetValues<FundingInstrument>()) {<option value="@ins" selected="@(Field("instrument", p.Ask.Instrument.ToString()) == ins.ToString() || Field("instrument", "") == ((int)ins).ToString())">@(new AskDto(0, ins, 0, 0, 1, 0, []).InstrumentLabel)</option>}</select></label>
                     <label class="field"><span>Pre-money / cap (BDT)</span><input class="input" type="number" name="valuationBdt" min="0" step="0.01" value="@Field("valuationBdt", Amount(p.Ask.ValuationBdt))" /></label>
                     <label class="field"><span>Discount %</span><input class="input" type="number" name="discountPercent" min="0" max="50" value="@Field("discountPercent", p.Ask.DiscountPercent.ToString())" /></label>
                     <label class="field"><span>Runway after raise (months)</span><input class="input" type="number" name="runwayMonths" min="1" max="120" value="@Field("runwayMonths", p.Ask.RunwayMonths.ToString())" /></label>
                     <label class="field"><span>Minimum ticket (BDT)</span><input class="input" type="number" name="minTicketBdt" min="0" step="0.01" value="@Field("minTicketBdt", Amount(p.Ask.MinTicketBdt))" /></label></div>
-                <div><span class="small" style="font-weight:600">Use of funds (must total 100%)</span>
+                <div><span class="label">Use of funds (must total 100%)</span>
                     @for (var i = 0; i < Rows("fundLabels", p.Ask.UseOfFunds.Count, 3, BusinessRules.UseOfFundsMax); i++)
                     {
                         var u = i < p.Ask.UseOfFunds.Count ? p.Ask.UseOfFunds[i] : null;
-                        <div class="row mt8" data-repeat="Use of funds" data-limit="@BusinessRules.UseOfFundsMax" style="flex-wrap:nowrap"><input class="input" name="fundLabels" aria-label="Use of funds @(i + 1) category" value="@Field("fundLabels", u?.Label, i)" maxlength="40" placeholder="e.g. Hiring" /><input class="input" type="number" name="fundPercents" aria-label="Use of funds @(i + 1) percentage" min="0" max="100" value="@Field("fundPercents", u?.Percent.ToString(), i)" style="width:90px" placeholder="%" /></div>
+                        <div class="row mt2" data-repeat="Use of funds" data-limit="@BusinessRules.UseOfFundsMax"><input class="input" name="fundLabels" aria-label="Use of funds @(i + 1) category" value="@Field("fundLabels", u?.Label, i)" maxlength="40" placeholder="e.g. Hiring" /><input class="input" type="number" name="fundPercents" aria-label="Use of funds @(i + 1) percentage" min="0" max="100" value="@Field("fundPercents", u?.Percent.ToString(), i)" style="width:90px" placeholder="%" /></div>
                     }
                 </div>
-                <button class="btn btn-primary" style="justify-self:start">Save ask</button><output id="allocation" aria-live="polite"></output>
-                <p class="tiny muted mb0">Visible only to investors who receive your pitch, and to verified investors on your spotlight card. Never shown publicly.</p>
+                <button class="btn pri" style="justify-self:start">Save ask</button><output id="allocation" aria-live="polite"></output>
+                <p class="sm dim">Visible only to investors who receive your pitch, and to verified investors on your spotlight card. Never shown publicly.</p>
             </form>
-            <div class="card" id="documents"><div class="card-h"><h3>Pitch documents · @p.Documents.Count/@BusinessRules.PitchDocumentsMax</h3></div>
-                <div class="card-b">
+            <div class="card" id="documents"><header><h3>Pitch documents · @p.Documents.Count/@BusinessRules.PitchDocumentsMax</h3></header>
+                <div class="pad">
                     @foreach (var d in p.Documents)
                     {
-                        <div class="row between" style="padding:8px 0;border-bottom:1px solid #EEF2F6"><div style="min-width:0"><a href="@d.Url" target="_blank" rel="noopener" class="small" style="font-weight:650">@d.FileName</a><div class="tiny muted">@d.Label · @((d.SizeBytes / 1024.0).ToString("0")) KB · <span class="badge @Ui.StatusClass(d.Scan.ToString())">@d.Scan</span></div></div>
-                            <div class="row" style="gap:6px"><form method="post" action="/pitches/package/documents/@d.Id/download" asp-antiforgery="true"><label class="switch tiny"><input type="checkbox" name="allow" value="true" checked="@d.AllowDownload" data-autosubmit /> Allow download</label></form>
-                                <form method="post" action="/pitches/package/documents/@d.Id/remove" asp-antiforgery="true"><button class="btn btn-ghost btn-sm" data-confirm="Remove this document? Investors who received it lose access.">Remove</button></form></div></div>
+                        <div class="row wrap sb list-row"><div><a href="@d.Url" target="_blank" rel="noopener" class="b sm link">@d.FileName</a><div class="sm dim">@d.Label · @((d.SizeBytes / 1024.0).ToString("0")) KB · <span class="tag badge @Ui.StatusClass(d.Scan.ToString())">@d.Scan</span></div></div>
+                            <div class="row wrap"><form method="post" action="/pitches/package/documents/@d.Id/download" asp-antiforgery="true"><label class="switch xs"><input type="checkbox" name="allow" value="true" checked="@d.AllowDownload" data-autosubmit /> Allow download</label></form>
+                                <form method="post" action="/pitches/package/documents/@d.Id/remove" asp-antiforgery="true"><button class="btn ghost tiny" data-confirm="Remove this document? Investors who received it lose access.">Remove</button></form></div></div>
                     }
-                    @if (p.Documents.Count == 0) { <div class="empty-sm">No pitch documents yet. Add a one-pager or financial model.</div> }
+                    @if (p.Documents.Count == 0) { <p class="sm mut list-row">No pitch documents yet. Add a one-pager or financial model.</p> }
                     @if (p.Documents.Count < BusinessRules.PitchDocumentsMax)
                     {
-                        <form method="post" action="/pitches/package/documents" enctype="multipart/form-data" class="row mt8" asp-antiforgery="true"><input class="input" name="label" aria-label="Document label" maxlength="60" placeholder="Label, e.g. Financial model" style="flex:1" /><label class="btn btn-outline btn-sm upl">Add document<input type="file" name="file" accept=".pdf,.pptx,.xlsx" data-autosubmit /></label></form>
+                        <form method="post" action="/pitches/package/documents" enctype="multipart/form-data" class="row wrap mt2" asp-antiforgery="true"><input class="input" name="label" aria-label="Document label" maxlength="60" placeholder="Label, e.g. Financial model" style="flex:1" /><label class="btn tiny upl">Add document<input type="file" name="file" accept=".pdf,.pptx,.xlsx" data-autosubmit /></label></form>
                     }
-                    <p class="tiny muted mt8 mb0">PDF, PPTX or XLSX up to 10 MB each. Choose which documents to attach when sending. The Confidential Library stays separate for due diligence after connection.</p>
+                    <p class="sm dim mt2">PDF, PPTX or XLSX up to 10 MB each. Choose which documents to attach when sending. The Confidential Library stays separate for due diligence after connection.</p>
                 </div></div>
         </div>
     </div>
-    <section class="desktop-only card card-b studio-followup">
-        <div><h3>Public teaser</h3><p class="muted">Manage your reel separately from private pitch materials.</p></div>
-        <a class="btn btn-outline" href="/my-posts?tab=reels#@(p.Teaser is null ? "compose-heading" : "teaser")">@(p.Teaser is null ? "Create reel" : "Manage teaser")</a>
+    <section class="card pad studio-followup">
+        <div><h3>Public teaser</h3><p class="mut">Manage your reel separately from private pitch materials.</p></div>
+        <a class="btn" href="/my-posts?tab=reels#@(p.Teaser is null ? "compose-heading" : "teaser")">@(p.Teaser is null ? "Create reel" : "Manage teaser")</a>
     </section>
-    <nav class="desktop-only studio-followup" aria-label="Package actions">
-        <a href="/library">Confidential library →</a>
-        <a class="btn btn-primary" href="/pitches?tab=send">Send a pitch →</a>
+    <nav class="row wrap g2 mt6 studio-followup" aria-label="Package actions">
+        <a href="/library">Confidential library</a>
+        <a class="btn pri" href="/pitches?tab=send">Send a pitch</a>
     </nav>
 }
 else if (Model.Tab == "send")
 {
-    <div class="grid g-detail studio-send" style="align-items:start">
-        <div class="card"><div class="card-h"><h3>@(draft is null ? "Send your pitch package" : "Edit draft")</h3><span class="tiny muted">1 credit · only if delivered</span></div>
-            <form class="card-b stack" method="post" action="/pitches/send" asp-antiforgery="true">
-                @if (ready && p.Completeness < 60) { <div class="notice n-warn">Your package is @p.Completeness% complete. You can send now or <a href="/pitches">continue editing your package</a>.</div> }
+    <div class="with-aside studio-send mt6">
+        <div class="card"><header><h3>@(draft is null ? "Send your pitch package" : "Edit draft")</h3><span class="sm dim">1 credit · only if delivered</span></header>
+            <form class="pad stack" method="post" action="/pitches/send" asp-antiforgery="true">
+                @if (ready && p.Completeness < 60) { <div class="note holud">Your package is @p.Completeness% complete. You can send now or <a href="/pitches">continue editing your package</a>.</div> }
                 <input type="hidden" name="idempotencyKey" value="@Model.IdempotencyKey" /><input type="hidden" name="draftId" value="@draft?.Id" />
                 <div class="field profile-lookup" data-profiles="investors" data-recipient>
                     <label for="pitch-investor">To (verified investor)</label>
@@ -161,29 +161,29 @@ else if (Model.Tab == "send")
                     </select>
                 </div>
                 <label class="field"><span>Your note to the investor</span><textarea class="input" name="text" rows="6" maxlength="3000" data-count="3000" required placeholder="Why this investor, and what you'd like from the conversation. Your videos, deck and ask are attached automatically.">@(Model.SubmittedNote ?? draft?.Text)</textarea></label>
-                <div><span class="small" style="font-weight:600">Attach pitch documents</span><p class="tiny muted">Drafts save your recipient and note. Check the selected files again before sending.</p>
-                    @foreach (var d in p.Documents) { <label class="check mt8"><input type="checkbox" name="documentIds" value="@d.Id" checked="@(d.Scan == ScanStatus.Clean && Model.SelectedDocuments?.Contains(d.Id) == true)" disabled="@(d.Scan != ScanStatus.Clean)" /> <span>@d.FileName <span class="tiny muted">· @d.Label@(d.Scan != ScanStatus.Clean ? " · still scanning" : "")</span></span></label> }
-                    @if (p.Documents.Count == 0) { <div class="tiny muted mt8">No pitch documents in your package yet.</div> }</div>
-                <div class="card card-b small" style="background:var(--canvas);box-shadow:none"><strong>The investor receives:</strong> @(p.Pitch?.Scan != ScanStatus.Clean ? "no cleared pitch video" : "pitch video ✓") · @(p.Demo?.Scan != ScanStatus.Clean ? "no cleared demo" : "product demo ✓") · @(p.DeckFile?.Scan == ScanStatus.Clean ? "PDF deck" : p.Slides.Count > 0 ? $"deck ({p.Slides.Count} slides) ✓" : "no deck") · ask: @Ui.Bdt(p.Ask.AmountBdt) @p.Ask.InstrumentLabel · Q&amp;A inside the pitch room</div>
-                <div class="row" style="justify-content:flex-end"><button class="btn btn-outline" formaction="/pitches/draft" formnovalidate>Save draft</button><button class="btn btn-primary" disabled="@(!ready)" data-review-pitch>Review &amp; send · 1 credit</button></div>
+                <div><span class="label">Attach pitch documents</span><p class="sm dim">Drafts save your recipient and note. Check the selected files again before sending.</p>
+                    @foreach (var d in p.Documents) { <label class="check mt2"><input type="checkbox" name="documentIds" value="@d.Id" checked="@(d.Scan == ScanStatus.Clean && Model.SelectedDocuments?.Contains(d.Id) == true)" disabled="@(d.Scan != ScanStatus.Clean)" /> <span>@d.FileName <span class="sm dim">· @d.Label@(d.Scan != ScanStatus.Clean ? " · still scanning" : "")</span></span></label> }
+                    @if (p.Documents.Count == 0) { <div class="sm dim mt2">No pitch documents in your package yet.</div> }</div>
+                <div class="note"><span><strong>The investor receives:</strong> @(p.Pitch?.Scan != ScanStatus.Clean ? "no cleared pitch video" : "pitch video ✓") · @(p.Demo?.Scan != ScanStatus.Clean ? "no cleared demo" : "product demo ✓") · @(p.DeckFile?.Scan == ScanStatus.Clean ? "PDF deck" : p.Slides.Count > 0 ? $"deck ({p.Slides.Count} slides) ✓" : "no deck") · ask: @Ui.Bdt(p.Ask.AmountBdt) @p.Ask.InstrumentLabel · Q&amp;A inside the pitch room</span></div>
+                <div class="row wrap" style="justify-content:flex-end"><button class="btn" formaction="/pitches/draft" formnovalidate>Save draft</button><button class="btn pri" disabled="@(!ready)" data-review-pitch>Review &amp; send · 1 credit</button></div>
             </form></div>
-        <div class="stack studio-drafts">
-        <div class="card"><div class="card-h"><h3>Drafts (@Model.Drafts.Count)</h3></div>
+        <aside class="studio-drafts">
+        <div class="card"><header><h3>Drafts (@Model.Drafts.Count)</h3></header>
             @foreach (var d in Model.Drafts)
             {
-                <div style="padding:12px 20px;border-bottom:1px solid #EEF2F6"><div class="row between"><strong class="small">@(Model.Investors.FirstOrDefault(i => i.Id == d.InvestorId)?.Name ?? "No recipient")</strong><span class="badge @Ui.StatusClass(d.State.ToString())">@d.State</span></div>
-                    <div class="tiny muted mt8"><partial name="_ReadMore" model="(d.Text, 90)" /></div>@if (d.ReasonCode is not null) {<div class="tiny mt8">Reason code: <code>@d.ReasonCode</code></div>}
-                    <a class="btn btn-outline btn-sm mt8" href="/pitches?tab=send&draft=@d.Id">Edit</a></div>
+                <div class="list-row"><div class="row wrap sb"><strong class="sm">@(Model.Investors.FirstOrDefault(i => i.Id == d.InvestorId)?.Name ?? "No recipient")</strong><span class="tag badge @Ui.StatusClass(d.State.ToString())">@d.State</span></div>
+                    <div class="sm dim mt2"><partial name="_ReadMore" model="(d.Text, 90)" /></div>@if (d.ReasonCode is not null) {<div class="xs mt2">Reason code: <code>@d.ReasonCode</code></div>}
+                    <a class="btn tiny mt2" href="/pitches?tab=send&draft=@d.Id">Edit</a></div>
             }
-            @if (Model.Drafts.Count == 0) { <div class="empty-sm">No drafts</div> }
+            @if (Model.Drafts.Count == 0) { <p class="sm mut list-row">No drafts</p> }
         </div>
-        <section class="desktop-only card card-b studio-balance">
+        <section class="card pad studio-balance">
             <h2>Your balance</h2>
-            <div class="row between"><span>Available</span><strong>@credits credits</strong></div>
-            <div class="row between"><span>Delivery cost</span><strong>1 credit</strong></div>
-            <a href="/wallet">View wallet →</a>
+            <div class="row wrap sb"><span>Available</span><strong>@credits credits</strong></div>
+            <div class="row wrap sb"><span>Delivery cost</span><strong>1 credit</strong></div>
+            <a href="/wallet">View wallet</a>
         </section>
-        </div>
+        </aside>
         <dialog class="pitch-review" aria-labelledby="review-title">
             <h2 id="review-title">Review your pitch</h2>
             <p><strong>To</strong> <span data-review-recipient></span></p>
@@ -192,9 +192,9 @@ else if (Model.Tab == "send")
             <h3>Attached documents</h3>
             <p data-review-files></p>
             <p>Delivery costs one credit and cannot be undone. Your remaining balance will be @(Math.Max(0, credits - 1)) credits.</p>
-            <div class="row between">
-                <button class="btn btn-outline" type="button" data-review-cancel autofocus>Back to draft</button>
-                <button class="btn btn-primary" type="button" data-review-confirm>Send pitch</button>
+            <div class="row wrap sb">
+                <button class="btn" type="button" data-review-cancel autofocus>Back to draft</button>
+                <button class="btn pri" type="button" data-review-confirm>Send pitch</button>
             </div>
         </dialog>
     </div>
@@ -202,36 +202,36 @@ else if (Model.Tab == "send")
 else if (Model.Tab == "sent")
 {
     var opened = Model.Sent.Count(s => s.Stats.OpenedAtUtc is not null); var acc = Model.Sent.Count(s => s.Status == RequestStatus.Accepted);
-    <div class="grid g4" style="margin-bottom:18px">
-        <div class="card kpi"><div class="l">Pitches sent</div><div class="v">@Model.Sent.Count</div></div>
-        <div class="card kpi"><div class="l">Opened</div><div class="v">@opened</div><div class="tiny muted">@(Model.Sent.Count == 0 ? 0 : opened * 100 / Model.Sent.Count)% open rate</div></div>
-        <div class="card kpi"><div class="l">Avg. pitch video watched</div><div class="v">@(Model.Sent.Count == 0 ? 0 : (int)Model.Sent.Average(s => s.Stats.PitchWatch))%</div></div>
-        <div class="card kpi"><div class="l">Accepted</div><div class="v">@acc</div><div class="tiny muted">@(Model.Sent.Count == 0 ? 0 : acc * 100 / Model.Sent.Count)% conversion</div></div>
+    <div class="stats mt6">
+        <div class="stat"><span class="sm mut">Pitches sent</span><b>@Model.Sent.Count</b></div>
+        <div class="stat"><span class="sm mut">Opened</span><b>@opened</b><small>@(Model.Sent.Count == 0 ? 0 : opened * 100 / Model.Sent.Count)% open rate</small></div>
+        <div class="stat"><span class="sm mut">Avg. pitch video watched</span><b>@(Model.Sent.Count == 0 ? 0 : (int)Model.Sent.Average(s => s.Stats.PitchWatch))%</b></div>
+        <div class="stat"><span class="sm mut">Accepted</span><b>@acc</b><small>@(Model.Sent.Count == 0 ? 0 : acc * 100 / Model.Sent.Count)% conversion</small></div>
     </div>
-    <div class="card">@if (Model.Sent.Count == 0) {<div class="empty">No pitches sent yet</div>} else {
-        <div class="tbl-wrap"><table class="tbl sent-table"><thead><tr><th>Investor</th><th>Sent</th><th>Status</th><th>Opened</th><th>Pitch video</th><th>Deck</th><th>Docs</th><th>Questions</th><th></th></tr></thead><tbody>
+    <div class="mt6">@if (Model.Sent.Count == 0) {<div class="empty">No pitches sent yet</div>} else {
+        <div class="scroll"><table class="tbl sent-table"><thead><tr><th>Investor</th><th>Sent</th><th>Status</th><th>Opened</th><th>Pitch video</th><th>Deck</th><th>Docs</th><th>Questions</th><th></th></tr></thead><tbody>
         @foreach (var s in Model.Sent)
         {
-            <tr><td><a href="/investors/@s.InvestorId" style="font-weight:650;color:var(--ink)">@s.InvestorName</a><div class="tiny muted">Package revision @(s.PackageVersion ?? 0)@(s.InfoRequested ? " · more info requested" : "")</div></td>
-                <td class="small">@Ui.Dhaka(s.SentAtUtc)</td>
-                <td><span class="badge @Ui.StatusClass(s.Status.ToString())">@(s.Status == RequestStatus.Rejected ? "Declined" : s.Status.ToString())</span>@if (s.Status == RequestStatus.Pending) {<div class="tiny muted mt8">@Ui.Left(s.ExpiresAtUtc - DateTime.UtcNow) left</div>}</td>
-                <td>@if (s.Stats.OpenedAtUtc is DateTime o) {<span class="badge b-ver">@Ui.Ago(o)</span>} else {<span class="badge b-gray">Not yet</span>}</td>
-                <td><div class="bar" style="width:90px"><i style="width:@(s.Stats.PitchWatch)%"></i></div><span class="tiny muted">@s.Stats.PitchWatch%</span></td>
-                <td class="small">@s.Stats.SlidesViewed viewed</td><td class="small">@s.Stats.DocsViewed/@s.AttachedDocuments</td>
-                <td class="small">@s.Questions@if (s.Unanswered > 0) {<text> </text><span class="badge b-warn">@s.Unanswered to answer</span>}</td>
-                <td><a class="btn btn-outline btn-sm" href="/pitch-room/@(s.RequestId)@(s.InfoRequested ? "#information" : "")">@(s.InfoRequested ? "View requested items" : "Open room")</a></td></tr>
+            <tr><td><a href="/investors/@s.InvestorId" class="b">@s.InvestorName</a><div class="sm dim">Package revision @(s.PackageVersion ?? 0)@(s.InfoRequested ? " · more info requested" : "")</div></td>
+                <td class="sm">@Ui.Dhaka(s.SentAtUtc)</td>
+                <td><span class="tag badge @Ui.StatusClass(s.Status.ToString())">@(s.Status == RequestStatus.Rejected ? "Declined" : s.Status.ToString())</span>@if (s.Status == RequestStatus.Pending) {<div class="sm dim mt2">@Ui.Left(s.ExpiresAtUtc - DateTime.UtcNow) left</div>}</td>
+                <td>@if (s.Stats.OpenedAtUtc is DateTime o) {<span class="tag badge leaf">@Ui.Ago(o)</span>} else {<span class="tag badge">Not yet</span>}</td>
+                <td><div class="bar"><i style="--v:@(s.Stats.PitchWatch)%"></i></div><span class="sm dim">@s.Stats.PitchWatch%</span></td>
+                <td class="sm">@s.Stats.SlidesViewed viewed</td><td class="sm">@s.Stats.DocsViewed/@s.AttachedDocuments</td>
+                <td class="sm">@s.Questions@if (s.Unanswered > 0) {<text> </text><span class="tag badge holud">@s.Unanswered to answer</span>}</td>
+                <td><a class="btn tiny" href="/pitch-room/@(s.RequestId)@(s.InfoRequested ? "#information" : "")">@(s.InfoRequested ? "View requested items" : "Open room")</a></td></tr>
         }
         </tbody></table></div>}</div>
-    <nav class="desktop-only studio-followup" aria-label="Follow up">
-        <a class="btn btn-outline" href="/requests">View requests</a>
-        <a class="btn btn-outline" href="/conversations">Investor conversations</a>
+    <nav class="row wrap g2 mt6 studio-followup" aria-label="Follow up">
+        <a class="btn" href="/requests">View requests</a>
+        <a class="btn" href="/conversations">Investor conversations</a>
     </nav>
-    <p class="tiny muted mt8">Engagement is measured only inside the pitch room you sent. Investors see the standard privacy notice; no device data is collected.</p>
+    <p class="sm dim mt2">Engagement is measured only inside the pitch room you sent. Investors see the standard privacy notice; no device data is collected.</p>
 }
 else
 {
-    <h2 class="desktop-only">Pitch checklist</h2>
-    <div class="notice n-info" style="margin-bottom:16px;display:block">These recommendations are optional. Select a section to edit it.</div>
-    <div class="card">@foreach (var (c, index) in p.Checklist.Select((item, i) => (item, i))) {<div class="row" style="padding:12px 20px;border-bottom:1px solid #EEF2F6;flex-wrap:nowrap"><span class="badge @(c.Done ? "b-ver" : "b-gray")" style="width:28px;justify-content:center">@(c.Done ? "✓" : "·")</span><div><a href="/pitches#@sections[index]" class="small"><strong>@c.Item →</strong></a><div class="tiny muted">@c.Hint</div></div></div>}</div>
+    <h2 class="mt6">Pitch checklist</h2>
+    <p class="mut mt1">These recommendations are optional. Select a section to edit it.</p>
+    <div class="rows mt4 checks-list">@foreach (var (c, index) in p.Checklist.Select((item, i) => (item, i))) {<div class="row top"><span class="ck @(c.Done ? "on" : "")">@(c.Done ? "✓" : "·")</span><div><a href="/pitches#@sections[index]" ><strong>@c.Item</strong></a><div class="sm dim">@c.Hint</div></div></div>}</div>
 }
 @section Scripts { <script src="~/js/pages/studio.js" type="module" asp-append-version="true"></script> }

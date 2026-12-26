@@ -1,3 +1,5 @@
-@{ ViewData["Title"] = "Access denied"; }
-<section class="section"><div class="container" style="max-width:560px;text-align:center"><div class="stat" style="font-size:56px;color:var(--teal)">403</div><h1 style="font-size:28px">Access denied</h1>
-<p class="muted">Your role does not have permission to view this page. Administrators must complete two-factor authentication.</p><a class="btn btn-outline" href="/">Go home</a></div></section>
+@{ ViewData["Title"] = "Access denied"; ViewData["Frame"] = "flush"; }
+<section class="lost">
+    <div class="stack g3"><h1 class="t-40">Access denied</h1><p class="lead">Your role does not have permission to view this page. Administrators must complete two-factor authentication.</p><div class="row g2 mt3"><a class="btn pri" href="/">Go home</a></div></div>
+    <div class="weave" aria-hidden="true"><span class="big-n">403</span></div>
+</section>

@@ -1,4 +1,5 @@
-@{ ViewData["Title"] = "Registration closed"; }
-<section class="section"><div class="container"><h1>Registration is currently closed</h1>
-    <a class="btn btn-primary" href="/login">Sign in to an existing account</a>
-</div></section>
+@{ ViewData["Title"] = "Registration closed"; Layout = "_AuthLayout"; }
+<div class="stack g3">
+    <h1>Registration is currently closed</h1>
+    <div class="row wrap g2"><a class="btn pri" href="/login">Sign in to an existing account</a><a class="btn" href="/startups">Browse startups</a></div>
+</div>

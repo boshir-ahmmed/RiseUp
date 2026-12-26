@@ -1,10 +1,10 @@
 @model MyProfileDto
-<form class="card card-b stack" method="post" action="@(Model.FounderLegalName is null ? "/me/edit" : "/me/legal-name")" asp-antiforgery="true"><h3>@(Model.FounderLegalName is null ? "Basic info" : "Identity")</h3>
-    <label class="field"><span>@(Model.FounderLegalName is null ? "Display name" : "Full legal name") @if (Model.IsVerified) {<span class="badge b-ver" style="margin-left:6px">Verified account</span>}</span>
+<form class="card pad stack" method="post" action="@(Model.FounderLegalName is null ? "/me/edit" : "/me/legal-name")" asp-antiforgery="true"><h3>@(Model.FounderLegalName is null ? "Basic info" : "Identity")</h3>
+    <label class="field"><span>@(Model.FounderLegalName is null ? "Display name" : "Full legal name") @if (Model.IsVerified) {<span class="tag badge leaf" style="margin-left:6px">Verified account</span>}</span>
         <input class="input" name="Name" value="@(Model.PendingName ?? Model.FounderLegalName ?? Model.Name)" maxlength="60" disabled="@(!Model.CanEditName)" />
         @if (!Model.CanEditName) { <input type="hidden" name="Name" value="@(Model.FounderLegalName ?? Model.Name)" /> }
         <div class="help"><span>
-            @if (Model.PendingName is not null) {<text>⏳ “@Model.PendingName” is pending review. </text>}
+            @if (Model.PendingName is not null) {<text>“@Model.PendingName” is pending review. </text>}
             else if (Model.NextNameChangeAtUtc is DateTime next) {<text>You changed your name recently. Next change available @Ui.Dhaka(next).</text>}
             else if (Model.IsVerified) {<text>Must match the ID on your verification file. A Verification Administrator reviews the change; your current name stays until approved. One change per 30 days.</text>}
             else {<text>One change per 30 days.</text>}
@@ -13,9 +13,9 @@
     @if (Model.FounderLegalName is null)
     {
     <label class="field"><span>Headline</span><input class="input" name="Headline" value="@Model.Headline" maxlength="120" data-count="120" required /></label>
-    <div class="grid g2"><label class="field"><span>Location</span><input class="input" name="Location" value="@Model.Location" maxlength="80" /></label><label class="field"><span>Website or LinkedIn</span><input class="input" name="Link" value="@Model.Link" maxlength="200" placeholder="https://" /></label></div>
+    <div class="grid cols-2"><label class="field"><span>Location</span><input class="input" name="Location" value="@Model.Location" maxlength="80" /></label><label class="field"><span>Website or LinkedIn</span><input class="input" name="Link" value="@Model.Link" maxlength="200" placeholder="https://" /></label></div>
     <label class="field"><span>About</span><textarea class="input" name="Bio" rows="5" maxlength="600" data-count="600">@Model.Bio</textarea></label>
     }
-    <div class="row"><button class="btn btn-primary">Save changes</button><a class="btn btn-ghost" href="/me">Cancel</a></div>
+    <div class="row wrap"><button class="btn pri">Save changes</button><a class="btn ghost" href="/me">Cancel</a></div>
 </form>
-@if (Model.PendingName is not null) { <form method="post" action="/me/name/cancel" asp-antiforgery="true"><button class="btn btn-ghost btn-sm">Cancel name-change request</button></form> }
+@if (Model.PendingName is not null) { <form method="post" action="/me/name/cancel" asp-antiforgery="true"><button class="btn ghost tiny">Cancel name-change request</button></form> }

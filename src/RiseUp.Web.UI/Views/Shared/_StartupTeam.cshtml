@@ -1,8 +1,8 @@
 @model IReadOnlyList<TeamCard>
-<section id="startup-team" class="card card-b stack"><div class="row between"><h3>Startup team</h3>
-@if (Model.Any(p => p.ListingControls is not null)) { <a class="btn btn-outline btn-sm" href="/team">Manage team</a> }
+<section id="startup-team" class="sect stack"><div class="row wrap sb"><h2>Startup team</h2>
+@if (Model.Any(p => p.ListingControls is not null)) { <a class="btn tiny" href="/team">Manage team</a> }
 </div>
-@if (Model.Any(p => p.ListingControls is not null)) { <p class="small muted mb0">You can see all your team members here. Visitors only see public listings. Pending and hidden cards below are visible only to you.</p> }
+@if (Model.Any(p => p.ListingControls is not null)) { <p class="sm mut">You can see all your team members here. Visitors only see public listings. Pending and hidden cards below are visible only to you.</p> }
 @foreach (var person in Model)
 {
     var d = person.Details;
@@ -10,15 +10,15 @@
     {
         <div class="stack team-listing-card" data-team-member="@memberId">
         <a class="career-person team-profile-card stack" href="/team-members/@memberId" aria-label="View @person.Name’s profile">
-            <div class="row"><partial name="_Avatar" model="(person.Name, person.Photo, 0, 56)" /><div><strong>@person.Name</strong><div class="small muted">@person.Role</div></div></div>
+            <div class="row wrap"><partial name="_Avatar" model="(person.Name, person.Photo, 0, 56)" /><div><strong>@person.Name</strong><div class="sm mut">@person.Role</div></div></div>
             @if (!string.IsNullOrWhiteSpace(d?.Headline)) { <div>@d.Headline</div> }
-            @if (!string.IsNullOrWhiteSpace(d?.City)) { <div class="small muted">@d.City</div> }
-            @if (!string.IsNullOrWhiteSpace(d?.Bio)) { <p class="team-card-bio small mb0">@d.Bio</p> }
-            <span class="small team-profile-link">View profile <span aria-hidden="true">→</span></span>
+            @if (!string.IsNullOrWhiteSpace(d?.City)) { <div class="sm mut">@d.City</div> }
+            @if (!string.IsNullOrWhiteSpace(d?.Bio)) { <p class="team-card-bio sm">@d.Bio</p> }
+            <span class="sm team-profile-link">View profile</span>
         </a>
         @if (person.ListingControls is { } controls)
         {
-            <div class="team-listing-controls stack"><p class="small mb0"><strong>@(controls.IsPublic ? "Public" : "Private preview")</strong>@(!controls.IsPublic ? $" · {controls.Status}" : "")</p>
+            <div class="team-listing-controls stack"><p class="sm"><strong>@(controls.IsPublic ? "Public" : "Private preview")</strong>@(!controls.IsPublic ? $" · {controls.Status}" : "")</p>
                 <partial name="_TeamVisibility" model="(memberId, controls.ShowOnStartupPage, true)" />
             </div>
         }
@@ -27,11 +27,11 @@
     else if (person.FounderStartupId is int founderStartupId)
     {
         <a class="career-person team-profile-card stack" href="/founders/@founderStartupId" aria-label="View @person.Name’s profile">
-            <div class="row"><partial name="_Avatar" model="(person.Name, person.Photo, 0, 56)" /><div><strong>@person.Name</strong><div class="small muted">@(person.Name == "Founder" && person.Role == "Founder" ? "Public name not provided" : person.Role)</div></div></div>
+            <div class="row wrap"><partial name="_Avatar" model="(person.Name, person.Photo, 0, 56)" /><div><strong>@person.Name</strong><div class="sm mut">@(person.Name == "Founder" && person.Role == "Founder" ? "Public name not provided" : person.Role)</div></div></div>
             @if (!string.IsNullOrWhiteSpace(d?.Headline)) { <div>@d.Headline</div> }
-            @if (!string.IsNullOrWhiteSpace(d?.City)) { <div class="small muted">@d.City</div> }
-            @if (!string.IsNullOrWhiteSpace(d?.Bio)) { <p class="team-card-bio small mb0">@d.Bio</p> }
-            <span class="small team-profile-link">View profile <span aria-hidden="true">→</span></span>
+            @if (!string.IsNullOrWhiteSpace(d?.City)) { <div class="sm mut">@d.City</div> }
+            @if (!string.IsNullOrWhiteSpace(d?.Bio)) { <p class="team-card-bio sm">@d.Bio</p> }
+            <span class="sm team-profile-link">View profile</span>
         </a>
     }
 }

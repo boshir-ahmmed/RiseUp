@@ -5,17 +5,18 @@ const base = new URL(process.argv[2] || 'http://127.0.0.1:5194');
 assert.ok(['127.0.0.1', 'localhost'].includes(base.hostname));
 
 async function checkStickyHeader(page) {
-    const header = page.locator('.workspace-frame > .tb');
+    const header = page.locator('.workspace-frame .topbar');
     const search = await header.locator('.tb-search').boundingBox();
-    const welcome = await page.locator('.network-welcome').boundingBox();
-    assert.ok(Math.abs(search.x - welcome.x) < 1, 'Search should align with the left edge of the feed');
+    const bar = await header.boundingBox();
+    assert.ok(search.x >= bar.x && search.x + search.width <= bar.x + bar.width, 'Search should fit inside the header');
+    const banner = await page.locator('.devbar').boundingBox();
     assert.deepEqual(await header.locator('.tb-nav .lbl:visible').allTextContents(), ['Messages', 'Alerts']);
     await page.evaluate(() => window.scrollTo({ top: innerHeight, behavior: 'instant' }));
     assert.ok(await page.evaluate(() => scrollY > 200), 'The page needs enough content to scroll');
-    assert.equal((await header.boundingBox()).y, 0, 'Desktop header scrolled out of reach');
-    for (const selector of ['#tbq', '.new-post', 'a[href="/conversations"]', 'a[href="/notifications"]', '.tb-mebtn']) {
+    assert.equal((await header.boundingBox()).y, banner.height, 'Desktop header scrolled out of reach');
+    for (const selector of ['#tbq', '#ask-riseup', 'a[href="/pitches?tab=send"]', 'a[href="/conversations"]', 'a[href="/notifications"]', '.tb-mebtn']) {
         // Hit-test before clicking so Playwright cannot scroll a missing control back into view.
-        assert.ok(await header.locator(selector).evaluate(el => {
+        assert.ok(await (selector === '.tb-mebtn' ? page.locator('.desktop-sidebar .tb-mebtn') : header.locator(selector)).evaluate(el => {
             const rect = el.getBoundingClientRect();
             return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
         }), `Header control obscured: ${selector}`);
@@ -35,7 +36,7 @@ async function check() {
         assert.match(await p.locator('.devbar').innerText(), /SQLite/);
         await p.fill('#Identifier', 'farhan@nodifreight.example');
         await p.fill('#Password', 'Demo#2026pass');
-        await p.click('form[action="/login"] button.btn-primary');
+        await p.click('form[action="/login"] button');
         await p.waitForURL(url => url.pathname !== '/login');
         for (const width of widths) {
             await p.setViewportSize({ width, height: 900 });
@@ -58,10 +59,20 @@ async function check() {
             if (width === 1440) {
                 await p.locator('.tb-mebtn').click();
                 assert.ok(await p.locator('#memenu').isVisible());
+                const theme = p.getByRole('switch', { name: 'Dark mode' });
+                await theme.click();
+                assert.equal(await p.locator('html').getAttribute('data-theme'), 'dark');
+                await theme.click();
+                assert.equal(await p.locator('html').getAttribute('data-theme'), 'light');
                 await p.keyboard.press('Escape');
-                assert.ok(await p.locator('#memenu').isHidden());
-                assert.ok(await p.locator('.network-welcome a.btn').isVisible());
-                assert.equal(await p.locator('.network-topics').count(), 1);
+                await p.locator('#memenu').waitFor({ state: 'hidden', timeout: 2000 });
+                assert.ok(await p.locator('.welcome a.btn').isVisible());
+                assert.equal(await p.locator('.feed-filters').count(), 1);
+                assert.ok(await p.locator('#feed-category').isVisible());
+                assert.ok(await p.locator('.composer a[href="/my-posts#compose-heading"]').last().isVisible());
+                await p.locator('#feed-category').selectOption('Hiring');
+                await p.waitForURL(url => url.searchParams.get('category') === 'Hiring');
+                assert.equal(await p.locator('#feed-category').inputValue(), 'Hiring');
                 await p.locator('.desktop-sidebar a[href="/pitches"]').click();
                 await p.waitForURL('**/pitches', { waitUntil: 'domcontentloaded' });
                 assert.equal(await p.locator('.studio-tabs a').count(), 4);

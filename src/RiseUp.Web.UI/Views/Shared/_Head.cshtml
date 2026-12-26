@@ -1,0 +1,15 @@
+@model string
+@* Shared <head> content. Model is the antiforgery request token. *@
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="light" />
+@if (User.Identity?.IsAuthenticated == true) { <meta name="robots" content="noindex, nofollow" /> }
+<meta name="csrf-token" content="@Model" />
+<script src="~/js/core/theme.js" asp-append-version="true"></script>
+<title>@(ViewData["Title"] is string t ? t + " · " : "")RiseUp</title>
+<link rel="icon" href="~/brand/app-icon.svg" type="image/svg+xml" />
+<link rel="preload" href="~/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="~/css/tokens.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/riseup.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/screens.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/razor.css" asp-append-version="true" />

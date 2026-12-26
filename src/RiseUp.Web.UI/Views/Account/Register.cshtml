@@ -1,24 +1,25 @@
 @model RegisterViewModel
-@{ ViewData["Title"] = $"{Model.Role} registration"; }
-<section class="section onboarding"><div class="container" style="max-width:560px">
-    <form class="card mk-card card-b stack" method="post" action="/register" asp-antiforgery="true">
-        <div class="row between"><h1 style="font-size:24px;margin:0">@Model.Role registration</h1><a class="btn btn-ghost btn-sm" href="/register">Change role</a></div>
-        <p class="small muted">Create your account, then confirm your email. You can submit verification documents after signing in.</p>
-        <div asp-validation-summary="ModelOnly" class="notice n-danger" role="alert"></div>
-        <input type="hidden" asp-for="Role" />
-        <div class="grid g2"><label class="field"><span>Full legal name</span><input class="input" asp-for="FullName" autocomplete="name"  aria-describedby="FullName-error" /><span id="FullName-error" asp-validation-for="FullName" class="err"></span></label><label class="field"><span>Mobile number</span><input class="input" asp-for="Phone" placeholder="+880 1…" autocomplete="tel" type="tel" aria-describedby="Phone-error" /><span id="Phone-error" asp-validation-for="Phone" class="err"></span></label></div>
-        @if (Model.Role == PrimaryRole.Founder)
-        {
-            <label class="field"><span>Public name (optional)</span><input class="input" asp-for="PublicName" autocomplete="nickname" maxlength="60" aria-describedby="public-name-help" />
-                <small id="public-name-help">Shown on your startup page and next to your activity. Leave blank to appear as “Founder”. Your legal name stays private.</small>
-                <span asp-validation-for="PublicName" class="err"></span></label>
-        }
-        <label class="field"><span>Email</span><input class="input" asp-for="Email" autocomplete="email" type="email" aria-describedby="Email-error" /><span id="Email-error" asp-validation-for="Email" class="err"></span></label>
-        @if (Model.Role == PrimaryRole.Founder) { <label class="field"><span>Startup name</span><input class="input" asp-for="StartupName" required aria-describedby="StartupName-error" /><span id="StartupName-error" asp-validation-for="StartupName" class="err"></span></label> }
-        else { <label class="field"><span>Firm / affiliation</span><input class="input" asp-for="Affiliation" placeholder="Fund, angel network or Independent"  aria-describedby="Affiliation-error" /><span id="Affiliation-error" asp-validation-for="Affiliation" class="err"></span></label> }
-        <label class="field"><span>Password</span><input class="input" asp-for="Password" autocomplete="new-password" required minlength="@PasswordPolicy.MinimumLength" pattern="@PasswordPolicy.BrowserPattern" title="@PasswordPolicy.Requirements" aria-describedby="Password-help Password-error" /><span id="Password-error" asp-validation-for="Password" class="err"></span><span class="help" id="Password-help">@PasswordPolicy.Requirements</span></label>
-        <label class="check"><input type="checkbox" asp-for="AcceptTerms" aria-describedby="terms-error" /> <span>I accept the <a href="/legal/terms">Terms of Use v@(BusinessRules.TermsVersion)</a> and <a href="/legal/privacy">Privacy Policy v@(BusinessRules.PrivacyVersion)</a>.</span></label>
-        <span id="terms-error" asp-validation-for="AcceptTerms" class="err"></span>
-        <button class="btn btn-primary">Create @Model.Role account</button>
-    </form>
-</div></section>
+@{ ViewData["Title"] = $"{Model.Role} registration"; Layout = "_AuthLayout"; ViewData["Form"] = "w"; }
+<div class="row sb"><h1>@Model.Role registration</h1><a class="link sm" href="/register">Change role</a></div>
+<p class="mut mt1">Create your account, then confirm your email. You can submit verification documents after signing in.</p>
+<form class="stack mt6" method="post" action="/register" asp-antiforgery="true">
+    <div asp-validation-summary="ModelOnly" class="note flame" role="alert"></div>
+    <input type="hidden" asp-for="Role" />
+    <div class="grid cols-2" style="gap:var(--s4)">
+        <div class="field"><label asp-for="FullName">Full legal name</label><input class="input" asp-for="FullName" autocomplete="name" aria-describedby="FullName-error" /><span id="FullName-error" asp-validation-for="FullName" class="err"></span></div>
+        <div class="field"><label asp-for="Phone">Mobile number</label><input class="input" asp-for="Phone" placeholder="+880 1…" autocomplete="tel" type="tel" aria-describedby="Phone-error" /><span id="Phone-error" asp-validation-for="Phone" class="err"></span></div>
+    </div>
+    @if (Model.Role == PrimaryRole.Founder)
+    {
+        <div class="field"><label asp-for="PublicName">Public name (optional)</label><input class="input" asp-for="PublicName" autocomplete="nickname" maxlength="60" aria-describedby="public-name-help" />
+            <small class="hint" id="public-name-help">Shown on your startup page and next to your activity. Leave blank to appear as “Founder”. Your legal name stays private.</small>
+            <span asp-validation-for="PublicName" class="err"></span></div>
+    }
+    <div class="field"><label asp-for="Email">Email</label><input class="input" asp-for="Email" autocomplete="email" type="email" aria-describedby="Email-error" /><span id="Email-error" asp-validation-for="Email" class="err"></span></div>
+    @if (Model.Role == PrimaryRole.Founder) { <div class="field"><label asp-for="StartupName">Startup name</label><input class="input" asp-for="StartupName" required aria-describedby="StartupName-error" /><span id="StartupName-error" asp-validation-for="StartupName" class="err"></span></div> }
+    else { <div class="field"><label asp-for="Affiliation">Firm / affiliation</label><input class="input" asp-for="Affiliation" placeholder="Fund, angel network or Independent" aria-describedby="Affiliation-error" /><span id="Affiliation-error" asp-validation-for="Affiliation" class="err"></span></div> }
+    <div class="field"><label asp-for="Password">Password</label><input class="input" asp-for="Password" autocomplete="new-password" required minlength="@PasswordPolicy.MinimumLength" pattern="@PasswordPolicy.BrowserPattern" title="@PasswordPolicy.Requirements" aria-describedby="Password-help Password-error" /><span id="Password-error" asp-validation-for="Password" class="err"></span><span class="hint" id="Password-help">@PasswordPolicy.Requirements</span></div>
+    <label class="check"><input type="checkbox" asp-for="AcceptTerms" aria-describedby="terms-error" /> <span>I accept the <a class="link" href="/legal/terms">Terms of Use v@(BusinessRules.TermsVersion)</a> and <a class="link" href="/legal/privacy">Privacy Policy v@(BusinessRules.PrivacyVersion)</a>.</span></label>
+    <span id="terms-error" asp-validation-for="AcceptTerms" class="err"></span>
+    <button class="btn pri big full">Create @Model.Role account</button>
+</form>

@@ -9,20 +9,20 @@
     var wallet = Url.Action("Wallet", "Workspace", new { order = Model.OrderNumber }) + "#orders";
 }
 <div class="demo-checkout">
-    <a class="checkout-back" href="@wallet"><span aria-hidden="true">←</span> Back to wallet</a>
-    <div class="checkout-sheet">
-        <section class="checkout-summary" aria-labelledby="checkout-title">
+    <a class="link sm" href="@wallet">Back to wallet</a>
+    <div class="order mt4">
+        <section class="checkout-summary receipt" aria-labelledby="checkout-title">
             <h1 id="checkout-title">Checkout</h1>
-            <div class="checkout-price"><span>Total payable</span><strong><small>BDT</small> @amount</strong></div>
-            <dl class="checkout-invoice">
+            <p class="sm mut mt4">Total payable</p><p class="money mt1"><b><small>BDT</small> @amount</b></p>
+            <dl class="ledger mt4">
                 <div><dt>Purchase</dt><dd>@Model.Tokens RiseUp credits</dd></div>
                 <div><dt>Order number</dt><dd><code>@Model.OrderNumber</code></dd></div>
             </dl>
-            <div class="checkout-demo"><partial name="_Icon" model='"shield"' /><div><strong>Demo checkout</strong><span>No real money moves. Use the test payment details provided.</span></div></div>
+            <div class="note nil mt4"><partial name="_Icon" model='"shield"' /><div><strong>Demo checkout</strong><p>No real money moves. Use the test payment details provided.</p></div></div>
         </section>
         <section class="checkout-methods" aria-labelledby="method-title">
             <h2 id="method-title">Payment method</h2>
-            <nav class="checkout-channels" aria-label="Payment categories">
+            <nav class="tabs checkout-channels" aria-label="Payment categories">
                 <a href="@checkout" aria-current="@(!cards ? "page" : null)">Mobile banking</a>
                 <a href="@(checkout + "?channel=cards")" aria-current="@(cards ? "page" : null)">Cards</a>
             </nav>
@@ -50,9 +50,9 @@
                     <div class="checkout-instrument checkout-wallet"><div><strong>Demo wallet</strong><span>Ready to use</span></div><b>•••• 2034</b></div>
                     <div class="checkout-instrument checkout-qr"><img src="~/images/checkout/demo-qr.png" width="96" height="96" alt="Demo QR code containing a test message" /><div><strong>Bangla QR demo</strong><span>Scan to see the test message, or use the button below to simulate payment.</span></div></div>
                 }
-                <button type="submit" class="btn btn-primary checkout-pay" name="outcome" value="paid">Pay BDT @amount <span aria-hidden="true">→</span></button>
+                <button type="submit" class="btn pri big full" name="outcome" value="paid">Pay BDT @amount</button>
                 <details class="checkout-tests"><summary>Other test outcomes</summary>
-                    <div><button type="submit" name="outcome" value="fail">Decline payment</button><button type="submit" name="outcome" value="redirect-only">Return without confirmation</button><button type="submit" name="outcome" value="tampered">Send invalid confirmation</button></div>
+                    <div><button class="btn tiny" type="submit" name="outcome" value="fail">Decline payment</button><button class="btn tiny" type="submit" name="outcome" value="redirect-only">Return without confirmation</button><button class="btn tiny" type="submit" name="outcome" value="tampered">Send invalid confirmation</button></div>
                 </details>
             </form>
         </section>

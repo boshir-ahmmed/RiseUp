@@ -1,13 +1,10 @@
 @if (TempData["flash"] is string msg && !string.IsNullOrEmpty(msg))
 {
     var code = TempData["flashCode"] as string;
-    <div class="container" style="padding-top:14px;max-width:none">
-        <div class="notice @(string.IsNullOrEmpty(code) ? "n-ok" : "n-danger")" role="status">
-            <span>@msg</span>
-        </div>
-    </div>
+    var good = string.IsNullOrEmpty(code);
+    <div class="note flash @(good ? "leaf" : "flame")" role="status"><partial name="_Icon" model='good ? "check" : "warn"' /><span>@msg</span></div>
 }
 @if (TempData["devLink"] is string link)
 {
-    <div class="container" style="padding-top:8px"><div class="notice n-warn small">Development only — email link: <a href="@link">@link</a></div></div>
+    <div class="note flash holud sm"><partial name="_Icon" model='"info"' /><span>Development only — email link: <a class="link" href="@link">@link</a></span></div>
 }

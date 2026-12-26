@@ -5,16 +5,14 @@
 }
 @if (actor.IsFounder || actor.IsInvestor)
 {
-    <nav class="desktop-only directory-tabs" aria-label="Network">
+    <nav class="tabs directory-tabs" aria-label="Network">
         @foreach (var (href, icon, label) in new[] {
             ("/startups", "rocket", "All startups"),
             ("/investors", "building", "All investors"),
             ("/discover", "compass", $"Recommended {target}"),
-            ("/discover/connected", "team", $"Connected {target}") })
+            ("/discover/connected", "hand", $"Connected {target}") })
         {
-            <a href="@href" aria-current="@(Model == href ? "page" : null)">
-                <partial name="_Icon" model="icon" /> @label
-            </a>
+            <a href="@href" aria-current="@(Model == href ? "page" : null)"><partial name="_Icon" model='icon + " s"' /> @label</a>
         }
     </nav>
 }

@@ -7,9 +7,9 @@
     var identity = state.IsVerified ? "Verified" : c.Identity switch
     {
         VerificationStatus.Pending => "In review",
-        VerificationStatus.Rejected => "Review feedback →",
-        VerificationStatus.Expired or VerificationStatus.Verified => "Renew →",
-        _ => "Review checks →"
+        VerificationStatus.Rejected => "Review feedback",
+        VerificationStatus.Expired or VerificationStatus.Verified => "Renew",
+        _ => "Review checks"
     };
     var evidence = returnId > 0 ? $"/profile-evidence?pitch={id}" : "/profile-evidence";
 }
@@ -19,15 +19,15 @@
         <a href="@(returnId > 0 ? $"/verification?pitch={id}" : "/verification")"><strong>Identity</strong><span>@identity</span></a>
         @if (actor.IsFounder)
         {
-            <a href="/settings#publication"><strong>Startup page</strong><span>@(c.Published ? "Published" : "Review & publish →")</span></a>
-            <a href="/profile-evidence"><strong>Business verification</strong><span>Review checklist →</span></a>
-            <a href="/me/phone"><strong>Phone</strong><span>@(c.PhoneVerified ? "Verified · Change →" : "Verify phone →")</span></a>
+            <a href="/settings#publication"><strong>Startup page</strong><span>@(c.Published ? "Published" : "Review & publish")</span></a>
+            <a href="/profile-evidence"><strong>Business verification</strong><span>Review checklist</span></a>
+            <a href="/me/phone"><strong>Phone</strong><span>@(c.PhoneVerified ? "Verified · Change" : "Verify phone")</span></a>
         }
         else
         {
-            <a href="@evidence"><strong>Affiliation</strong><span>@(c.AffiliationVerified ? "Approved" : "Review evidence →")</span></a>
-            <a href="/settings#investment-preferences"><strong>Pitch preferences</strong><span>@(!c.IntakeConfigured ? "Review requirements →" : c.Receiving && state.IsVerified ? "Receiving pitches" : "Receiving off →")</span></a>
+            <a href="@evidence"><strong>Affiliation</strong><span>@(c.AffiliationVerified ? "Approved" : "Review evidence")</span></a>
+            <a href="/settings#investment-preferences"><strong>Pitch preferences</strong><span>@(!c.IntakeConfigured ? "Review requirements" : c.Receiving && state.IsVerified ? "Receiving pitches" : "Receiving off")</span></a>
         }
     </nav>
-    @if (returnId > 0) { <a class="btn btn-outline mb16" href="/pitch-room/@returnId">Return to pitch</a> }
+    @if (returnId > 0) { <a class="btn mb4" href="/pitch-room/@returnId">Return to pitch</a> }
 }

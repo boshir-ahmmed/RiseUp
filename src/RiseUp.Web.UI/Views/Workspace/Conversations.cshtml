@@ -1,35 +1,35 @@
 @model ConversationsViewModel
-@{ ViewData["Title"] = "Conversations"; var actor = CurrentActor.From(User); var sel = Model.Selected; }
-<partial name="_PageHeader" model='("Messages", (string?)null)' />
+@{ ViewData["Title"] = "Conversations"; ViewData["Frame"] = "flush"; var actor = CurrentActor.From(User); var sel = Model.Selected; }
 @{
     var archived = sel?.Summary.Archived ?? (bool.TryParse(Context.Request.Query["archived"], out var requested) && requested);
     var folder = Model.List.Where(c => c.Archived == archived).ToList();
     var archivedCount = Model.List.Count(c => c.Archived);
     var archivedUnread = Model.List.Where(c => c.Archived).Sum(c => Model.Unread.GetValueOrDefault(c.Id));
 }
-<nav class="task-links message-folders" aria-label="Message folders">
+<div class="chat-top"><h1>Messages</h1>
+<nav class="tabs message-folders" aria-label="Message folders">
     <a href="/conversations" aria-current="@(!archived ? "page" : null)">Inbox (@(Model.List.Count - archivedCount))</a>
     <a href="/conversations?archived=true" aria-current="@(archived ? "page" : null)">Archived (@archivedCount)@(archivedUnread > 0 ? $" · {archivedUnread} unread" : "")</a>
     @if (sel is not null)
     {
         <form method="post" action="/conversations/@sel.Summary.Id/archive" asp-antiforgery="true">
-            <button class="btn btn-outline btn-sm" name="archived" value="@((!archived).ToString().ToLowerInvariant())">@(archived ? "Move to inbox" : "Archive chat")</button>
+            <button class="btn tiny" name="archived" value="@((!archived).ToString().ToLowerInvariant())">@(archived ? "Move to inbox" : "Archive chat")</button>
         </form>
     }
-</nav>
+</nav></div>
 @if (folder.Count == 0 && (archived || Model.List.Count > 0))
 {
-    <div id="meetings" class="card empty">@(archived ? "No archived conversations." : "Your conversations are in Archived.") <a href="@(archived ? "/conversations" : "/conversations?archived=true")">@(archived ? "Open inbox" : "View archive")</a></div>
+    <div id="meetings" class="empty">@(archived ? "No archived conversations." : "Your conversations are in Archived.") <a class="link" href="@(archived ? "/conversations" : "/conversations?archived=true")">@(archived ? "Open inbox" : "View archive")</a></div>
 }
 else if (Model.List.Count == 0)
 {
-    <div class="card"><div class="empty" id="meetings">@(actor.IsTeamMember ? "You haven't been assigned to any conversations." : "A private group chat opens when a pitch or invitation is accepted.")
-        @if (!actor.IsTeamMember) { <p>Schedule meetings inside a conversation.</p><a class="btn btn-primary" href="/requests">Review requests</a> }
-    </div></div>
+    <div class="empty" id="meetings">@(actor.IsTeamMember ? "You haven't been assigned to any conversations." : "A private group chat opens when a pitch or invitation is accepted.")
+        @if (!actor.IsTeamMember) { <p>Schedule meetings inside a conversation.</p><a class="btn pri" href="/requests">Review requests</a> }
+    </div>
 }
 else
 {
-    <div class="card chat" data-conversation="@sel?.Summary.Id">
+    <div class="chat" data-conversation="@sel?.Summary.Id">
         <button type="button" class="chat-directory-toggle" data-chat-directory aria-controls="chat-list" aria-expanded="false" hidden>
             <span>Conversations <span class="chat-list-count">@folder.Count</span> <small class="chat-unread-hint">Unread messages</small></span><partial name="_Icon" model='"chevron-down"' />
         </button>
@@ -52,7 +52,7 @@ else
         @if (sel is not null)
         {
             <div class="chat-pane">
-                <header class="chat-header"><div><h2>@sel.Summary.Title</h2><div class="tiny muted">@string.Join(" · ", sel.Members)</div></div>
+                <header class="chat-header"><div><h2>@sel.Summary.Title</h2><div class="xs mut">@string.Join(" · ", sel.Members)</div></div>
                     <span data-live-status class="chat-status" role="status"></span>
                 </header>
                 <nav class="chat-links" aria-label="Conversation shortcuts">
@@ -70,54 +70,54 @@ else
                         <a href="#chat-members">Manage team</a>
                     }
                 </nav>
-                <details class="chat-details"><summary>Profile, contact and chat controls</summary><div class="chat-tools row">
-                        @if (!sel.Summary.Closed && !actor.IsTeamMember) {<a class="btn btn-ghost btn-sm" href="@(actor.IsInvestor ? "/startups/" + sel.Summary.StartupId : "/investors/" + sel.Summary.InvestorId)">View profile</a>}
-                        <form method="post" action="/conversations/@sel.Summary.Id/mute" class="inline" asp-antiforgery="true"><input type="hidden" name="muted" value="@((!sel.Summary.Muted).ToString().ToLowerInvariant())" /><button class="btn btn-ghost btn-sm">@(sel.Summary.Muted ? "Unmute" : "Mute")</button></form>
+                <details class="chat-details"><summary>Profile, contact and chat controls <partial name="_Icon" model='"down s"' /></summary><div class="chat-tools row wrap">
+                        @if (!sel.Summary.Closed && !actor.IsTeamMember) {<a class="btn ghost tiny" href="@(actor.IsInvestor ? "/startups/" + sel.Summary.StartupId : "/investors/" + sel.Summary.InvestorId)">View profile</a>}
+                        <form method="post" action="/conversations/@sel.Summary.Id/mute" class="inline" asp-antiforgery="true"><input type="hidden" name="muted" value="@((!sel.Summary.Muted).ToString().ToLowerInvariant())" /><button class="btn ghost tiny">@(sel.Summary.Muted ? "Unmute" : "Mute")</button></form>
                         @if (!sel.Summary.Closed && !actor.IsTeamMember &&
                             (sel.Summary.BlockedBy is null || sel.Summary.BlockedBy == (actor.IsInvestor ? MemberKind.Investor : MemberKind.Owner)))
                         {
                             <form method="post" action="/conversations/@sel.Summary.Id/block" class="inline" asp-antiforgery="true">
                                 <input type="hidden" name="blocked" value="@(sel.Summary.BlockedBy is null ? "true" : "false")" />
-                                <button class="btn btn-ghost btn-sm">@(sel.Summary.BlockedBy is null ? "Block" : "Unblock")</button>
+                                <button class="btn ghost tiny">@(sel.Summary.BlockedBy is null ? "Block" : "Unblock")</button>
                             </form>
                         }
                     </div>
-                @if (sel.ContactEmail is not null) { <div class="tiny chat-contact">Contact · @sel.ContactEmail · @(sel.ContactPhone ?? "—")</div> }
+                @if (sel.ContactEmail is not null) { <div class="xs chat-contact">Contact · @sel.ContactEmail · @(sel.ContactPhone ?? "—")</div> }
                 @if (!sel.Summary.Closed && actor.IsFounder && Model.Team.Any(t => t.Status == TeamAccountStatus.Active))
                 {
-                    <details id="chat-members" tabindex="-1"><summary class="small">Team members in this conversation</summary>
-                        <form method="post" action="/conversations/@sel.Summary.Id/members" class="row mt8" asp-antiforgery="true">
+                    <details id="chat-members" tabindex="-1"><summary class="sm">Team members in this conversation</summary>
+                        <form method="post" action="/conversations/@sel.Summary.Id/members" class="row wrap mt2" asp-antiforgery="true">
                             @foreach (var t in Model.Team.Where(t => t.Status == TeamAccountStatus.Active)) { <label class="check"><input type="checkbox" name="teamIds" value="@t.Id" checked="@t.ConversationIds.Contains(sel.Summary.Id)" /> <span>@t.FullName</span></label> }
-                            <button class="btn btn-dark btn-sm">Save</button><span class="tiny muted">New members see full history; the investor is notified.</span>
+                            <button class="btn pri tiny">Save</button><span class="xs mut">New members see full history; the investor is notified.</span>
                         </form></details>
                 }
                 <div id="meetings" tabindex="-1">
                     <h3>Meetings</h3>
-                    @if (Model.Meetings is not { Count: > 0 }) { <p class="small muted">No meetings yet.</p> }
+                    @if (Model.Meetings is not { Count: > 0 }) { <p class="sm mut">No meetings yet.</p> }
                     @foreach (var mt in Model.Meetings ?? [])
                     {
-                        <div class="meeting"><div class="small"><strong>Meeting @(mt.Status == MeetingStatus.Confirmed ? "confirmed" : mt.Status == MeetingStatus.Cancelled ? "cancelled" : mt.Expired ? "expired" : "proposed")</strong> · by @mt.ProposedByName@if (mt.Agenda.Length > 0) {<span class="muted"> · @mt.Agenda</span>}</div>
-                            @if (mt.Status == MeetingStatus.Confirmed) { <div class="small mt8">@Ui.Dhaka(mt.ConfirmedSlotUtc!.Value) (Dhaka) · <a href="/meetings/@mt.Id/calendar.ics">Add to calendar (.ics)</a></div> }
-                            else if (mt.Expired) { <p class="tiny muted">All times have passed. Propose new times to continue.</p> }
+                        <div class="meeting"><div class="sm"><strong>Meeting @(mt.Status == MeetingStatus.Confirmed ? "confirmed" : mt.Status == MeetingStatus.Cancelled ? "cancelled" : mt.Expired ? "expired" : "proposed")</strong> · by @mt.ProposedByName@if (mt.Agenda.Length > 0) {<span class="mut"> · @mt.Agenda</span>}</div>
+                            @if (mt.Status == MeetingStatus.Confirmed) { <div class="sm mt2">@Ui.Dhaka(mt.ConfirmedSlotUtc!.Value) (Dhaka) · <a href="/meetings/@mt.Id/calendar.ics">Add to calendar (.ics)</a></div> }
+                            else if (mt.Expired) { <p class="xs mut">All times have passed. Propose new times to continue.</p> }
                             else if (mt.Status == MeetingStatus.Proposed)
                             {
                                 foreach (var slot in mt.SlotsUtc)
                                 {
-                                    <div class="row between small" style="padding:4px 0">@Ui.Dhaka(slot) (Dhaka)
-                                        @if (mt.CanAccept && slot > DateTime.UtcNow) { <form method="post" action="/meetings/@mt.Id/accept" class="inline" asp-antiforgery="true"><input type="hidden" name="slotTicks" value="@slot.Ticks" /><input type="hidden" name="conversationId" value="@sel.Summary.Id" /><button class="btn btn-primary btn-sm">Accept</button></form> }</div>
+                                    <div class="row wrap sb sm slot">@Ui.Dhaka(slot) (Dhaka)
+                                        @if (mt.CanAccept && slot > DateTime.UtcNow) { <form method="post" action="/meetings/@mt.Id/accept" class="inline" asp-antiforgery="true"><input type="hidden" name="slotTicks" value="@slot.Ticks" /><input type="hidden" name="conversationId" value="@sel.Summary.Id" /><button class="btn pri tiny">Accept</button></form> }</div>
                                 }
                             }
-                            @if (mt.CanCancel) { <form method="post" action="/meetings/@mt.Id/cancel" asp-antiforgery="true"><input type="hidden" name="conversationId" value="@sel.Summary.Id" /><button class="linkbtn tiny">@(mt.Status == MeetingStatus.Confirmed ? "Cancel meeting" : "Cancel proposal")</button></form> }
+                            @if (mt.CanCancel) { <form method="post" action="/meetings/@mt.Id/cancel" asp-antiforgery="true"><input type="hidden" name="conversationId" value="@sel.Summary.Id" /><button class="linkbtn xs">@(mt.Status == MeetingStatus.Confirmed ? "Cancel meeting" : "Cancel proposal")</button></form> }
                         </div>
                     }
                     @if (!actor.IsTeamMember && sel.Summary.DisabledReason is null)
                     {
-                        <details><summary class="btn btn-outline btn-sm">Propose a meeting</summary>
-                            <form method="post" action="/conversations/@sel.Summary.Id/meetings" class="stack mt8" asp-antiforgery="true">
-                                <p class="tiny muted mb0">Offer up to 3 slots (Asia/Dhaka time). The call itself happens on your own video tool — RiseUp does not host calls or handle any investment.</p>
-                                <div class="grid g3">@for (var i = 0; i < 3; i++) {<input class="input" type="datetime-local" name="slots" aria-label="Slot @(i + 1)" required="@(i == 0)" />}</div>
+                        <details><summary class="btn tiny">Propose a meeting</summary>
+                            <form method="post" action="/conversations/@sel.Summary.Id/meetings" class="stack mt2" asp-antiforgery="true">
+                                <p class="xs mut">Offer up to 3 slots (Asia/Dhaka time). The call itself happens on your own video tool — RiseUp does not host calls or handle any investment.</p>
+                                <div class="grid cols-3">@for (var i = 0; i < 3; i++) {<input class="input" type="datetime-local" name="slots" aria-label="Slot @(i + 1)" required="@(i == 0)" />}</div>
                                 <input class="input" name="agenda" aria-label="Meeting agenda (optional)" maxlength="140" placeholder="Agenda (optional), e.g. corridor unit economics" />
-                                <button class="btn btn-primary btn-sm" style="justify-self:start">Send proposal</button>
+                                <button class="btn pri tiny start">Send proposal</button>
                             </form></details>
                     }
                 </div>
@@ -126,26 +126,26 @@ else
                 <div class="chat-msgs" id="msgs" role="region" aria-label="Message history" tabindex="0">
                     <partial name="_Messages" model="sel" />
                 </div>
-                <a class="chat-jump" data-show-latest href="/conversations/@sel.Summary.Id" hidden>New messages ↓</a>
+                <a class="chat-jump" data-show-latest href="/conversations/@sel.Summary.Id" hidden>New messages</a>
                 <div class="chat-typing" data-typing hidden><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span data-typing-text role="status"></span></div>
-                @if (sel.Summary.DisabledReason is not null) { <div class="notice n-warn" style="margin:12px">@sel.Summary.DisabledReason</div> }
+                @if (sel.Summary.DisabledReason is not null) { <div class="note holud chat-off">@sel.Summary.DisabledReason</div> }
                 else
                 {
                     <form class="chat-in" method="post" enctype="multipart/form-data" action="/conversations/@sel.Summary.Id/messages" asp-antiforgery="true">
                         <div class="chat-compose-row">
                             <label class="sr" for="mtext">Message</label>
                             <textarea class="input" id="mtext" name="body" rows="1" maxlength="2000" placeholder="Write a message…"></textarea>
-                            <button class="btn btn-primary" type="submit">Send</button>
+                            <button class="btn pri" type="submit">Send</button>
                         </div>
                         <div class="chat-files">
                             <label class="chat-attach"><span data-attach-label hidden>Attach file</span>
                                 <input type="file" name="file" aria-label="Attach a file" aria-describedby="chat-file-types" accept=".pdf,.pptx,.xlsx,.jpg,.jpeg,.png,.webp" />
                             </label>
                             <span data-file-name class="chat-file-name" hidden></span>
-                            <button type="button" class="linkbtn tiny" data-clear-file hidden>Remove file</button>
-                            <span id="chat-file-types" class="tiny muted">PDF, PPTX, XLSX, JPG, PNG or WebP · up to 10 MB</span>
+                            <button type="button" class="linkbtn xs" data-clear-file hidden>Remove file</button>
+                            <span id="chat-file-types" class="xs mut">PDF, PPTX, XLSX, JPG, PNG or WebP · up to 10 MB</span>
                         </div>
-                        <div class="small" role="status" data-send-status></div>
+                        <div class="sm" role="status" data-send-status></div>
                     </form>
                 }
             </div>

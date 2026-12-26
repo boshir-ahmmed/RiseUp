@@ -1,0 +1,65 @@
+@{
+    var token = Antiforgery.GetAndStoreTokens(Context).RequestToken;
+    var path = Context.Request.Path.Value ?? "/";
+    var flush = ViewData["Frame"] is "flush";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <partial name="_Head" model="token" />
+</head>
+<body class="public">
+    <a class="skip" href="#main">Skip to main content</a>
+    <partial name="_DevBar" />
+    <header class="tb" role="banner"><div class="pub-top">
+        <partial name="_Wordmark" />
+        <nav class="not-m" aria-label="Primary">
+            @foreach (var (href, label) in new[] { ("/how-it-works", "How it works"), ("/startups", "Startups"), ("/investors", "Investors"), ("/reels", "Reels"), ("/pricing", "Pricing") })
+            {
+                <a href="@href" aria-current="@(path.StartsWith(href, StringComparison.OrdinalIgnoreCase) ? "page" : null)">@label</a>
+            }
+        </nav>
+        <form class="finder tb-search profile-lookup push" data-profiles="all" method="get" action="/search" role="search"><partial name="_Icon" model='"search s"' /><label class="sr" for="tbq">Search startups and investors</label><input id="tbq" name="q" maxlength="100" placeholder="Search startups and investors" autocomplete="off" /></form>
+        <div class="tb-me guest-actions row g2">
+            <button type="button" id="ask-riseup" class="ibtn" aria-label="Ask RiseUp" title="Ask RiseUp" aria-controls="rise-guide" aria-expanded="false" hidden><partial name="_Icon" model='"ask"' /></button>
+            <a class="btn ghost sign-in" href="/login">Sign in</a>
+            <a class="btn pri" href="/register">Join RiseUp</a>
+            <div class="menu-w">
+                <button type="button" class="ibtn tb-mebtn" data-toggle="#memenu" aria-label="Options" aria-expanded="false" aria-controls="memenu"><partial name="_Icon" model='"menu"' /></button>
+                <div class="menu" id="memenu">
+                    <a href="/startups">Startups</a>
+                    <a href="/investors">Investors</a>
+                    <a href="/reels">Reels</a>
+                    <hr />
+                    <a href="/about">About RiseUp</a>
+                    <a href="/how-it-works">How it works</a>
+                    <a href="/pricing">Pricing</a>
+                    <a href="/faq">Questions</a>
+                    <a href="/tools">All pages</a>
+                </div>
+            </div>
+        </div>
+    </div></header>
+    <main id="main" class="@(flush ? "" : "in pub-main")" tabindex="-1">
+        <partial name="_Flash" />
+        @RenderBody()
+    </main>
+    @if (ViewData["HideFooter"] is not true)
+    {
+        <footer class="foot"><div class="in">
+            <div class="grid">
+                <div class="stack g3"><partial name="_Wordmark" /><p class="mut" style="max-width:36ch">Bangladesh's verified startup and investor network. RiseUp is not a broker, adviser or escrow provider. Investment agreements and transfers happen outside the platform.</p><p lang="bn" class="mut">যাচাই করা উদ্যোক্তা, যাচাই করা বিনিয়োগকারী।</p></div>
+                <nav aria-label="Explore"><h4>Explore</h4><ul><li><a href="/startups">Browse startups</a></li><li><a href="/investors">Browse investors</a></li><li><a href="/reels">Reels</a></li><li><a href="/pricing">Pricing</a></li></ul></nav>
+                <div><h4>Company</h4><ul><li><a href="/about">About</a></li><li><a href="/how-it-works">How it works</a></li><li><a href="/faq">Questions</a></li><li><a href="/legal/guidelines">Community guidelines</a></li></ul></div>
+                <div><h4>Legal (drafts for review)</h4><ul><li><a href="/legal/terms">Terms of use</a></li><li><a href="/legal/privacy">Privacy policy</a></li><li><a href="/legal/retention">Data retention</a></li></ul></div>
+            </div>
+            <p class="dim sm mt8 bt pt4">© @DateTime.UtcNow.Year RiseUp. Demonstration content: all organisations and people shown are fictional.</p>
+        </div></footer>
+    }
+    <partial name="_RiseUpAssistant" />
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <script type="module" src="~/js/pages/assistant.js" asp-append-version="true"></script>
+    <script src="~/js/pages/feed.js" asp-append-version="true" type="module"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

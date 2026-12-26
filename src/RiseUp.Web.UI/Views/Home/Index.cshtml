@@ -2,159 +2,67 @@
 @{
     ViewData["Title"] = "Home";
     var actor = CurrentActor.From(User);
-    Layout = "_AppLayout";
+    var guest = !actor.IsAuthenticated;
+    ViewData["Frame"] = guest ? "flush" : null;
     var canInteract = actor.IsFounder || actor.IsInvestor;   // re-checked server-side on every action
     var state = await Workspace.ReadAsync(Context);
     ViewData["CanInteract"] = canInteract && state.IsVerified;
     var catQ = Model.Category is null ? "" : "&category=" + Model.Category;
     var mixed = Model.Tab == "foryou" && Model.Category is null;
-    var people = Model.Investors.Where(i => i.Id != actor.InvestorId).Take(3).ToList();
+    var people = Model.Investors.Where(i => i.Id != actor.InvestorId).Take(4).ToList();
     var hiring = Model.Category == PostCategory.Hiring;
     var weekly = Model.Trending.Any(s => s.RecentViews > 0);
+    var feature = Model.Spotlight.FirstOrDefault();
 }
-<div class="home-feed feed-wrap in-app">
-    @if (Model.Tab != "saved")
-    {
-        <h1 class="desktop-only sr">Feed</h1>
-    }
-    <partial name="_NetworkBanner" />
-    <nav class="desktop-only network-topics" aria-label="Browse updates">
-        <a href="/" aria-current="@(mixed ? "page" : null)">All updates</a>
-        @foreach (var topic in new[] { PostCategory.Milestones, PostCategory.Products, PostCategory.Funding, PostCategory.Hiring })
-        {
-            <a href="/?tab=latest&amp;category=@topic" aria-current="@(Model.Tab == "latest" && Model.Category == topic ? "page" : null)">@topic.Label()</a>
-        }
-        <a href="/?tab=latest" aria-current="@(Model.Tab == "latest" && Model.Category is null ? "page" : null)">Latest</a>
-        <a href="/?tab=pitches" aria-current="@(Model.Tab == "pitches" ? "page" : null)">Pitches</a>
-        @if (Model.Tab != "pitches")
-        {
-            <form method="get" action="/" class="feed-category-form">
-                <input type="hidden" name="tab" value="@Model.Tab" />
-                <select class="input" name="category" aria-label="All post categories" data-autosubmit>
-                    <option value="">All categories</option>
-                    @foreach (var c in Enum.GetValues<PostCategory>()) { <option value="@c" selected="@(Model.Category == c)">@c.Label()</option> }
-                </select>
-                <noscript><button class="btn btn-outline">Apply</button></noscript>
-            </form>
-        }
-        <a href="/reels" class="topic-reels"><partial name="_Icon" model='"vid"' /> Reels</a>
-    </nav>
-    <header class="network-head">
-        <h1>Network</h1>
-        <nav aria-label="Network shortcuts">
-            @if (canInteract)
+@if (guest)
+{
+    <section class="hero weave"><div class="in">
+        <div class="hero-t">
+            <h1 class="t-76">Raise from investors who have been checked. Back founders who have too.</h1>
+            <p class="lead">RiseUp is Bangladesh's verified startup and investor network. A person reviews every ID, trade licence and affiliation. Join the network to pitch, invite and talk.</p>
+            <div class="row wrap"><a class="btn inv big" href="/register/founder">I'm raising <partial name="_Icon" model='"arrow"' /></a><a class="btn inv-o big" href="/register/investor">I'm investing</a></div>
+        </div>
+        <div class="hero-p">
+            <img src="~/images/scenes/field-freight.jpg" alt="Freight lorry and container ship at a Chattogram port at sunset" />
+            @if (feature is not null)
             {
-                <a class="btn btn-primary" href="/my-posts#compose-heading"><partial name="_Icon" model='"edit"' /> New post</a>
-                <a class="btn btn-outline" href="/my-posts?tab=reels#compose-heading"><partial name="_Icon" model='"vid"' /> New reel</a>
+                <div class="hero-c"><div class="pad">
+                    <div class="row"><partial name="_Brand" model="(feature.Name, feature.ColorIndex, string.Empty, feature.LogoUrl)" /><div class="grow"><b class="d" style="font-size:18px">@feature.Name<span class="vtick" title="Verified startup">✓</span></b><p class="sm mut">@feature.Tagline</p></div></div>
+                    <dl class="ledger mt4"><div><dt>Stage</dt><dd>@Ui.Stage(feature.Stage)</dd></div><div><dt>Based in</dt><dd>@feature.Location</dd></div><div><dt>Funding terms</dt><dd class="row g1"><partial name="_Icon" model='"lock s"' /> Verified investors only</dd></div></dl>
+                    <a class="btn pri full mt3" href="/startups/@feature.StartupId">View startup page</a>
+                </div></div>
             }
-            else
-            {
-                <a class="btn btn-outline" href="/startups">Startups</a>
-                <a class="btn btn-outline" href="/investors">Investors</a>
-            }
-        </nav>
-    </header>
-    <div class="network-rail">
+        </div>
+    </div></section>
+    <section class="in facts" aria-label="How RiseUp protects both sides">
+        <div><h2>A person decides</h2><p class="mt2">Reviewers compare IDs, licences and ownership records by hand. No software approves a member.</p></div>
+        <div><h2>Your numbers stay private</h2><p class="mt2">Visitors see the story. Only verified investors see funding terms and metrics.</p></div>
+        <div><h2>One credit, one delivered pitch</h2><p class="mt2">If delivery fails, you keep the credit. Investors join and reply free.</p></div>
+    </section>
+}
+<div class="@(guest ? "in band" : null)">
+@if (guest) { <div class="head"><h2 class="t-40">On the network now</h2><a class="link" href="/startups">See every startup</a></div> }
+else { <h1 class="@(Model.Tab == "saved" ? "mb4" : "sr")">@(Model.Tab == "saved" ? "Saved" : "Feed")</h1> }
+<div class="home-feed with-aside">
+    <div class="feed-stream">
+        @if (!guest && Model.Tab != "saved") { <partial name="_NetworkBanner" /> }
         @if (canInteract)
         {
-            var affiliation = actor.IsInvestor && !state.Checks.AffiliationVerified;
-            <section class="network-checks" aria-label="Account checks">
-                <div class="network-banner">
-                    <div>
-                        <h2 id="account-heading">@(state.Checks.Identity == VerificationStatus.Pending ? "Identity in review" : !state.IsVerified ? "Review verification" : affiliation ? "Check affiliation" : "Account checks")</h2>
-                        <a href="@(state.IsVerified && affiliation ? "/profile-evidence" : "/verification")">View requirements →</a>
-                    </div>
-                    <img src="~/images/verification.svg" width="120" height="92" alt="" />
-                </div>
-                <partial name="_AccountChecks" />
-            </section>
+            <div class="card pad row composer">
+                <partial name="_Avatar" model="(state.Name, state.PhotoUrl, state.ColorIndex, 40)" />
+                <a class="input grow" href="/my-posts#compose-heading">Share an update</a>
+                <a class="btn ghost tiny not-m" href="/my-posts?tab=reels#compose-heading"><partial name="_Icon" model='"video s"' /> New reel</a>
+                <a class="btn pri tiny" href="/my-posts#compose-heading"><partial name="_Icon" model='"edit s"' /> New post</a>
+            </div>
         }
-        <aside id="directory" tabindex="-1" class="feed-side feed-discovery" aria-label="Discover on RiseUp">
-            @if (people.Count > 0)
-            {
-                <section class="card feed-panel desktop-only meet-panel">
-                    <header><h2>People to meet</h2><a href="/investors">See all</a></header>
-                    @foreach (var person in people)
-                    {
-                        <a class="meet-person" href="/investors/@person.Id">
-                            <partial name="_Avatar" model="(person.Name, person.PhotoUrl, person.ColorIndex, 72)" />
-                            <span><strong>@person.Name</strong><small>@person.Affiliation</small><span class="meet-bio">@person.Bio</span></span>
-                            <span aria-hidden="true"><partial name="_Icon" model='"outward"' /></span>
-                        </a>
-                    }
-                </section>
-            }
-            @if (Model.Spotlight.FirstOrDefault() is { } feature)
-            {
-                <section class="card feed-panel desktop-only spotlight-panel">
-                    <h2>Pitch spotlight</h2>
-                    <a href="/startups/@feature.StartupId">
-                        @if (feature.Teaser.PosterUrl is not null) { <img src="@feature.Teaser.PosterUrl" alt="" /> }
-                        else { <partial name="_Brand" model="(feature.Name, feature.ColorIndex, string.Empty, feature.LogoUrl)" /> }
-                        <span><strong>@feature.Name</strong>@feature.Tagline <b>View startup <partial name="_Icon" model='"outward"' /></b></span>
-                    </a>
-                    <a href="/?tab=pitches" class="feed-panel-link">Watch pitch teasers →</a>
-                </section>
-            }
-            @if (canInteract)
-            {
-                <section class="card feed-panel desktop-only activity-panel">
-                    <header><h2>@(actor.IsFounder ? "Pitch Studio" : "Pitch inbox")</h2><a href="/requests">View all</a></header>
-                    @foreach (var stat in state.Stats)
-                    {
-                        <a class="stat-line" href="@stat.Href">@stat.Label <strong>@stat.Value</strong></a>
-                    }
-                    @if (actor.IsFounder) { <a class="btn btn-outline" href="/pitches">Prepare a pitch →</a> }
-                    else { <a class="btn btn-outline" href="/requests">Review pitches →</a> }
-                </section>
-                <section class="card feed-panel desktop-only activity-panel">
-                    <h2>Quick links</h2>
-                    <a class="feed-panel-link" href="/discover">Discover matches <partial name="_Icon" model='"outward"' /></a>
-                    <a class="feed-panel-link" href="/discover/connected">Connections <partial name="_Icon" model='"outward"' /></a>
-                    <a class="feed-panel-link" href="/my-posts?tab=reels#compose-heading">New reel <partial name="_Icon" model='"outward"' /></a>
-                    <a class="feed-panel-link" href="/library">Documents <partial name="_Icon" model='"outward"' /></a>
-                </section>
-            }
-            <section class="card feed-panel">
-                <h2>@(weekly ? "Trending this week" : "Popular startups")</h2>
-                <ol class="feed-ranking">
-                @foreach (var s in Model.Trending.Where(s => !weekly || s.RecentViews > 0))
-                {
-                    var views = weekly ? s.RecentViews : s.TotalViews;
-                    <li><a href="/startups/@s.Id">
-                        <partial name="_Brand" model="(s.Name, s.ColorIndex, string.Empty, s.LogoUrl)" />
-                        <span class="feed-person"><strong>@s.Name</strong><small>@s.Industry · @s.Location</small></span>
-                        <span class="feed-count" title="@(weekly ? "Startup profile views in the last seven days" : "Total startup profile views")">@views.ToString("N0")<small>@(views == 1 ? "view" : "views")</small></span>
-                    </a></li>
-                }
-                </ol>
-                @if (Model.Trending.Count == 0) { <p class="small muted">No verified startups yet.</p> }
-                <a class="feed-panel-link" href="/startups">Browse all startups <span aria-hidden="true">→</span></a>
-            </section>
-            <section class="card feed-panel compact-investors">
-                <h2>Verified investors</h2>
-                @foreach (var investor in Model.Investors)
-                {
-                    <a class="feed-investor" href="/investors/@investor.Id">
-                        <partial name="_Avatar" model="(investor.Name, investor.PhotoUrl, investor.ColorIndex, 36)" />
-                        <span class="feed-person"><strong>@investor.Name</strong><small>@investor.Affiliation</small></span><span class="feed-view">View</span>
-                    </a>
-                }
-                @if (Model.Investors.Count == 0) { <p class="small muted">No verified investors yet.</p> }
-                <a class="feed-panel-link" href="/investors">Browse all investors <span aria-hidden="true">→</span></a>
-            </section>
-            <p class="tiny muted mt16">RiseUp is not an investment adviser or broker. <a href="/about">About</a> · <a href="/legal/terms">Terms</a> · <a href="/legal/privacy">Privacy</a></p>
-        </aside>
-    </div>
-    <div class="feed-stream">
         <div class="feed-toolbar">
-            <nav class="feed-filters" aria-label="Feed filters">
+            <nav class="tabs feed-filters" aria-label="Feed filters">
                 <a href="/" aria-current="@(Model.Tab == "foryou" ? "page" : null)">For you</a>
                 <a href="/?tab=latest" aria-current="@(Model.Tab == "latest" && !hiring ? "page" : null)">Latest</a>
-                <a href="/reels">Reels</a>
-                <a href="/?tab=latest&amp;category=Hiring" aria-current="@(hiring && Model.Tab == "latest" ? "page" : null)">Hiring</a>
                 <a href="/?tab=pitches" aria-current="@(Model.Tab == "pitches" ? "page" : null)">Pitches</a>
+                <a href="/?tab=latest&amp;category=Hiring" aria-current="@(hiring && Model.Tab == "latest" ? "page" : null)">Hiring</a>
                 @if (canInteract) { <a href="/?tab=saved" aria-current="@(Model.Tab == "saved" ? "page" : null)">Saved</a> }
+                <a href="/reels">Reels</a>
             </nav>
             @if (Model.Tab != "pitches")
             {
@@ -165,22 +73,21 @@
                         <option value="">All categories</option>
                         @foreach (var c in Enum.GetValues<PostCategory>()) { <option value="@c" selected="@(Model.Category == c)">@c.Label()</option> }
                     </select>
-                    <noscript><button class="btn btn-outline">Apply</button></noscript>
+                    <noscript><button class="btn tiny">Apply</button></noscript>
                 </form>
             }
-            <a class="feed-compact-directory" href="#directory">Top startups &amp; investors ↓</a>
         </div>
         @if (Model.Tab == "pitches")
         {
             @foreach (var pitch in Model.Spotlight) { <partial name="_Spotlight" model="pitch" /> }
-            @if (Model.Spotlight.Count == 0) { <p class="card empty">No public pitch teasers yet.</p> }
+            @if (Model.Spotlight.Count == 0) { <p class="empty">No public pitch teasers yet.</p> }
         }
         else
         {
             @if (Model.Posts.Count == 0)
             {
-                <div class="card empty"><h2>@(Model.Tab == "saved" ? "No saved posts here yet" : "No posts here yet")</h2>
-                    <p>@(Model.Tab == "saved" ? "Use Save on a post to find it here." : "Try another category or browse the full feed.")</p><a href="/">Back to For you</a></div>
+                <div class="empty"><h2>@(Model.Tab == "saved" ? "No saved posts here yet" : "No posts here yet")</h2>
+                    <p>@(Model.Tab == "saved" ? "Use Save on a post to find it here." : "Try another category or browse the full feed.")</p><a class="btn" href="/">Back to For you</a></div>
             }
             @for (var i = 0; i < Model.Posts.Count; i++)
             {
@@ -191,24 +98,71 @@
             }
             @if (mixed && Model.Posts.Count == 0)
             {
-                @if (Model.Spotlight.FirstOrDefault() is { } pitch) { <partial name="_Spotlight" model="pitch" /> }
+                @if (feature is not null) { <partial name="_Spotlight" model="feature" /> }
                 <partial name="_FeedMatches" model="Model" />
             }
             @if (Model.Tab == "saved")
             {
                 var current = (int)ViewData["SavedPage"]!;
-                if (current > 1) { <a href="/?tab=saved&amp;page=@(current - 1)@catQ">Newer bookmarks</a> }
-                if (ViewData["MoreSaved"] is true) { <a href="/?tab=saved&amp;page=@(current + 1)@catQ">Older bookmarks</a> }
+                <div class="row g2 mt4">
+                @if (current > 1) { <a class="btn" href="/?tab=saved&amp;page=@(current - 1)@catQ">Newer bookmarks</a> }
+                @if (ViewData["MoreSaved"] is true) { <a class="btn" href="/?tab=saved&amp;page=@(current + 1)@catQ">Older bookmarks</a> }
+                </div>
             }
             else if (Model.Posts.Count >= Model.Take && Model.Take < 50)
             {
-                <a class="btn btn-outline feed-more" href="/?tab=@Model.Tab&amp;take=@(Math.Min(50, Model.Take + 10))@catQ">Load more posts</a>
+                <a class="btn full feed-more" href="/?tab=@Model.Tab&amp;take=@(Math.Min(50, Model.Take + 10))@catQ">Load more posts</a>
             }
             else if (Model.Posts.Count > 0)
             {
-                <p class="feed-end">@(Model.Posts.Count == 50 ? "Showing 50 posts" : "You’re all caught up")</p>
+                <p class="c sm dim bt pt4 mt4">@(Model.Posts.Count == 50 ? "Showing 50 posts" : "You’re all caught up")</p>
             }
         }
     </div>
+    <aside id="directory" tabindex="-1" aria-label="Discover on RiseUp">
+        @if (canInteract)
+        {
+            <section class="sect"><header><h3>@(actor.IsFounder ? "Your raise" : "Pitch inbox")</h3><a class="link sm" href="/dashboard">Dashboard</a></header>
+                <div class="ledger">
+                    @foreach (var stat in state.Stats) { <div><a class="link" href="@stat.Href">@stat.Label</a><b>@stat.Value</b></div> }
+                </div>
+                <a class="btn tiny mt3" href="@(actor.IsFounder ? "/pitches" : "/requests")">@(actor.IsFounder ? "Prepare a pitch" : "Review pitches")</a>
+            </section>
+            var affiliation = actor.IsInvestor && !state.Checks.AffiliationVerified;
+            <section class="sect" aria-label="Account checks"><header><h3>@(state.Checks.Identity == VerificationStatus.Pending ? "Identity in review" : !state.IsVerified ? "Review verification" : affiliation ? "Check affiliation" : "Account checks")</h3><a class="link sm" href="@(state.IsVerified && affiliation ? "/profile-evidence" : "/verification")">View requirements</a></header>
+                <partial name="_AccountChecks" />
+            </section>
+        }
+        @if (people.Count > 0)
+        {
+            <section class="sect"><header><h3>People to meet</h3><a class="link sm" href="/investors">See all</a></header><div class="rows">
+                @foreach (var person in people)
+                {
+                    <a class="row" href="/investors/@person.Id"><partial name="_Avatar" model="(person.Name, person.PhotoUrl, person.ColorIndex, 36)" /><span class="grow"><b class="sm">@person.Name</b><span class="sm dim clip" style="display:block">@person.Affiliation</span></span><partial name="_Icon" model='"right s"' /></a>
+                }
+            </div></section>
+        }
+        <section class="sect"><header><h3>@(weekly ? "Trending this week" : "Popular startups")</h3><a class="link sm" href="/startups">Browse all</a></header><ol class="rows">
+            @{ var rank = 0; }
+            @foreach (var s in Model.Trending.Where(s => !weekly || s.RecentViews > 0))
+            {
+                var views = weekly ? s.RecentViews : s.TotalViews;
+                rank++;
+                <li><a class="row" href="/startups/@s.Id"><span class="num dim">@rank</span><partial name="_Brand" model='(s.Name, s.ColorIndex, "z32", s.LogoUrl)' /><span class="grow"><b class="sm">@s.Name</b><span class="sm dim clip" style="display:block">@s.Industry · @s.Location</span></span><span class="sm dim nw" title="@(weekly ? "Startup profile views in the last seven days" : "Total startup profile views")">@views.ToString("N0") @(views == 1 ? "view" : "views")</span></a></li>
+            }
+            </ol>
+            @if (Model.Trending.Count == 0) { <p class="sm mut">No verified startups yet.</p> }
+        </section>
+        @if (canInteract)
+        {
+            <section class="sect"><header><h3>Quick links</h3></header><div class="rows sm">
+                <a class="row" href="/discover"><partial name="_Icon" model='"compass s"' /><span class="grow">Discover matches</span></a>
+                <a class="row" href="/discover/connected"><partial name="_Icon" model='"hand s"' /><span class="grow">Connections</span></a>
+                <a class="row" href="/library"><partial name="_Icon" model='"folder s"' /><span class="grow">Documents</span></a>
+            </div></section>
+        }
+        <p class="xs dim">RiseUp is not an investment adviser or broker. <a class="link" href="/about">About</a> · <a class="link" href="/legal/terms">Terms</a> · <a class="link" href="/legal/privacy">Privacy</a></p>
+    </aside>
+</div>
 </div>
 @section Scripts { <script src="~/js/pages/studio.js" type="module" asp-append-version="true"></script> }
