@@ -100,6 +100,9 @@ p.empty{color:var(--ink-2);max-width:none}
 .menu.open{opacity:1;visibility:visible;transform:none}.side .menu{width:248px}.me .grow{display:grid;gap:2px}.me b{font-weight:600}
 .sound-settings{padding:8px 10px;display:grid;gap:8px;font-size:var(--fs-14)}.sound-settings legend{font-size:var(--fs-12);color:var(--ink-3);margin-bottom:6px}.sound-settings label{justify-content:flex-start}
 .theme-picker{font-weight:500}
+.theme-picker::before{content:attr(aria-label)}
+.theme-picker::after{content:"Off";margin-left:auto;color:var(--ink-3)}
+.theme-picker[aria-checked=true]::after{content:"On";color:var(--link)}
 .tb-me.guest-actions .menu{z-index:60}
 .pub-top nav a[aria-current]{color:var(--link)}.pub-top .finder{width:min(300px,30vw)}.public>.tb{position:relative;z-index:30}
 .pub-main{padding-block:var(--s10) var(--s24)}
@@ -315,7 +318,7 @@ dialog.pitch-review{padding:var(--s6)}dialog.pitch-review[open]{display:grid;gap
 .tb-links{display:flex;gap:var(--s4);margin-right:var(--s3);font-size:var(--fs-14);font-weight:550;color:var(--ink-2)}.tb-links a:hover{color:var(--ink)}
 
 /* ---------- layout corrections found in the running app ---------- */
-:root:has(.devbar){--dev:28px}.devbar{position:sticky;top:0;z-index:45;height:28px;line-height:18px;overflow:hidden;white-space:nowrap}
+:root:has(.devbar){--dev:28px;scroll-padding-top:calc(80px + var(--dev))}.devbar{position:sticky;top:0;z-index:45;height:28px;line-height:18px;overflow:hidden;white-space:nowrap}
 .side{top:var(--dev,0px);height:calc(100dvh - var(--dev,0px))}.topbar{top:var(--dev,0px)}
 .side nav{scrollbar-color:transparent transparent}.side:hover nav,.side:focus-within nav{scrollbar-color:var(--line-2) transparent}
 .side nav a>span:not([class]),.side nav a>.shell-nav-label{min-width:0;overflow:hidden;text-overflow:ellipsis}

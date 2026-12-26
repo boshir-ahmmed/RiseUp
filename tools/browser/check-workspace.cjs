@@ -59,12 +59,20 @@ async function check() {
             if (width === 1440) {
                 await p.locator('.tb-mebtn').click();
                 assert.ok(await p.locator('#memenu').isVisible());
+                const theme = p.getByRole('switch', { name: 'Dark mode' });
+                await theme.click();
+                assert.equal(await p.locator('html').getAttribute('data-theme'), 'dark');
+                await theme.click();
+                assert.equal(await p.locator('html').getAttribute('data-theme'), 'light');
                 await p.keyboard.press('Escape');
-                assert.ok(await p.locator('#memenu').isHidden());
+                await p.locator('#memenu').waitFor({ state: 'hidden', timeout: 2000 });
                 assert.ok(await p.locator('.welcome a.btn').isVisible());
                 assert.equal(await p.locator('.feed-filters').count(), 1);
                 assert.ok(await p.locator('#feed-category').isVisible());
                 assert.ok(await p.locator('.composer a[href="/my-posts#compose-heading"]').last().isVisible());
+                await p.locator('#feed-category').selectOption('Hiring');
+                await p.waitForURL(url => url.searchParams.get('category') === 'Hiring');
+                assert.equal(await p.locator('#feed-category').inputValue(), 'Hiring');
                 await p.locator('.desktop-sidebar a[href="/pitches"]').click();
                 await p.waitForURL('**/pitches', { waitUntil: 'domcontentloaded' });
                 assert.equal(await p.locator('.studio-tabs a').count(), 4);
