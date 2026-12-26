@@ -566,7 +566,7 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     {
         var actor = Actor;
         var status = await verification.GetApplicantStatusAsync(actor, ct);
-        if (status.IsFailure) return Forbid();
+        if (status.IsFailure || status.Value is null) return Forbid();
         var founder = actor.IsFounder ? await evidence.ForFounderAsync(actor, startups, ct) : null;
         if (actor.IsFounder && founder is null) return Forbid();
         return View(new VerificationPageViewModel(status.Value, founder));
