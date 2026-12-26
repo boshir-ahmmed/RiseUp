@@ -1,4 +1,5 @@
 @{
+    var founder = (Model as VerificationPageViewModel)?.FounderEvidence;
     var actor = CurrentActor.From(User);
     var state = await Workspace.ReadAsync(Context);
     var c = state.Checks;
@@ -16,11 +17,11 @@
 @if (actor.IsFounder || actor.IsInvestor)
 {
     <nav class="check-links" aria-label="Verification and access">
-        <a href="@(returnId > 0 ? $"/verification?pitch={id}" : "/verification")"><strong>Identity</strong><span>@identity</span></a>
+        <a href="@(actor.IsFounder ? "/verification#personal-identity" : returnId > 0 ? $"/verification?pitch={id}" : "/verification")"><strong>Identity</strong><span>@identity</span></a>
         @if (actor.IsFounder)
         {
             <a href="/settings#publication"><strong>Startup page</strong><span>@(c.Published ? "Published" : "Review & publish")</span></a>
-            <a href="/profile-evidence"><strong>Business verification</strong><span>Review checklist</span></a>
+            <a href="@(founder is null ? "/profile-evidence" : "#business-verification")"><strong>Business verification</strong><span>@(founder is null ? "Review checklist" : founder.Business?.Status ?? "Unregistered")</span></a>
             <a href="/me/phone"><strong>Phone</strong><span>@(c.PhoneVerified ? "Verified · Change" : "Verify phone")</span></a>
         }
         else

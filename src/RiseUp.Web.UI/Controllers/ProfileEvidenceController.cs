@@ -76,10 +76,13 @@ public sealed class ProfileEvidenceController(IProfileEvidenceFacade evidence, I
     [HttpGet("/profile-evidence")]
     public async Task<IActionResult> Index(CancellationToken ct)
     {
+        if (Actor.IsFounder)
+        {
+            var founder = await evidence.ForFounderAsync(Actor, startups, ct);
+            return founder is null ? Forbid() : View(founder);
+        }
         var items = await evidence.ListAsync(Actor, ct);
-        var owner = Actor.IsFounder ? (await startups.GetDetailAsync(Actor, Actor.StartupId!.Value, Actor.ViewerKey, ct)).Value : null;
-        return View(new RiseUp.Web.UI.ViewModels.EvidencePageViewModel(items, await evidence.StartupNamesAsync(Actor, ct),
-            owner is null ? null : await evidence.BusinessStatusAsync(owner.Id, ct), owner?.LegalStructure));
+        return View(new EvidencePageViewModel(items, await evidence.StartupNamesAsync(Actor, ct), null, null));
     }
 
     [Authorize(Policy = Policies.ChatParticipant), HttpPost("/profile-evidence"), RequestSizeLimit(11 * 1024 * 1024)]

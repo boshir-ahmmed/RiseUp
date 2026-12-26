@@ -40,9 +40,10 @@
                 <label class="field"><span>City</span><input class="input" name="City" value="@s.City" maxlength="40" /></label>
                 <label class="field"><span>Product stage</span><select class="input" name="ProductStage"><option value="">Choose a stage</option>@foreach (var stage in Enum.GetValues<ProductStage>()) { <option value="@stage" selected="@(s.ProductStage == stage)">@stage.Label()</option> }</select></label>
                 <label class="field"><span>Publication</span><select class="input" id="publication" name="PublicationStatus">@foreach (var status in Enum.GetValues<PublicationStatus>()) { <option value="@status" selected="@(s.PublicationStatus == status)">@status</option> }</select></label>
-                <label class="field"><span>Legal structure</span><select class="input" name="LegalStructure">@foreach (var structure in Enum.GetValues<LegalStructure>()) { <option value="@structure" selected="@(s.LegalStructure == structure)">@Ui.Structure(structure)</option> }</select></label>
+                <label class="field"><span>Legal structure</span><select class="input" id="legal-structure" aria-describedby="structure-help" name="LegalStructure">@foreach (var structure in Enum.GetValues<LegalStructure>()) { <option value="@structure" selected="@(s.LegalStructure == structure)">@Ui.Structure(structure)</option> }</select></label>
                 <label class="check"><input type="checkbox" name="IsRaising" value="true" checked="@s.IsRaising" /> Currently raising</label>
             </div>
+            <p class="sm mut" id="structure-help">Changing your legal structure requires a fresh business review. Your personal identity status stays the same. <a class="link" href="/verification#business-verification">View current checks</a></p>
             <label class="field"><span>Business model</span><textarea class="input" name="BusinessModel" rows="2" maxlength="200" data-count="200">@s.BusinessModel</textarea></label>
             <label class="field"><span>Public tags</span><input class="input" name="Tags" maxlength="300" value="@string.Join(",", s.Tags)" /><small>Separate tags with commas.</small></label>
             <button class="btn pri" style="justify-self:start">Save profile</button>

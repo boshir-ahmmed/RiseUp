@@ -17,11 +17,11 @@
                     <progress value="@status.Approved" max="@status.Required" aria-label="Approved business checks"></progress>
                     <p>@status.Approved of @status.Required required checks verified</p>
                     @if (!status.ChecklistConfirmed) { <p class="sm mut">RiseUp must confirm which checks apply before publishing a percentage.</p> }
-                    <div class="bv-line mt4"><a href="/verification">Founder identity</a><strong>@(status.FounderVerified ? "Verified" : "Review")</strong></div>
+                    <div class="bv-line mt4"><a href="/verification#personal-identity">Founder identity</a><strong>@(status.FounderVerified ? "Verified" : "Review")</strong></div>
                 </div>
             </section>
             <a class="btn" href="/startups/@sid#business-verification">View public status</a>
-            <a class="link sm" href="/settings#startup-editor">Edit name or legal structure</a>
+            <a class="link sm" href="/settings#legal-structure">Change legal structure</a>
         </div>
         <section class="card">
             <div class="pad"><h2>Required checks</h2><p class="sm mut">Submit details first. Attach a document only if a reviewer requests it.</p></div>
@@ -45,8 +45,18 @@
         </section>
     </div>
 } else {
-    <section class="card pad mb4"><h2>Declare your business structure</h2>
-        <p>Choose your registered legal structure to see the checks that apply. Idea-stage startups can still publish and pitch after founder identity verification.</p>
-        <a class="btn pri mt4" href="/settings#startup-editor">Review legal structure</a>
-    </section>
+    <div class="bv-layout mb4">
+        <section class="card pad">
+            <h2>@Model.StartupNames.GetValueOrDefault(sid)</h2>
+            <span class="tag mt2">Unregistered</span>
+        </section>
+        <section class="card pad">
+            <h2>No business documents are required</h2>
+            <p class="mut mt2">You can publish and pitch once your founder identity is verified. If you’ve registered your business, save its legal structure in your startup profile to see the required checks here.</p>
+            <div class="row wrap mt4">
+                <a class="btn pri" href="/settings#legal-structure">Set legal structure</a>
+                <a class="btn" href="/verification#personal-identity">Review founder identity</a>
+            </div>
+        </section>
+    </div>
 }

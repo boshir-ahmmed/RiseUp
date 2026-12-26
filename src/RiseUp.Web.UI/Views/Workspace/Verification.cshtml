@@ -1,28 +1,47 @@
-@model ApplicantStatusDto
-@{ ViewData["Title"] = "Verification"; }
-<header class="head"><div><h1>Verification</h1><p>@(Model.IsStartup ? "Startup" : "Investor") identity verification</p></div></header>
-<div class="with-aside"><div class="stack g8">
+@model VerificationPageViewModel
+@{
+    ViewData["Title"] = "Verification";
+    var identity = Model.Identity;
+}
+<header class="head">
+    <div>
+        <h1>Verification</h1>
+        <p>@(identity.IsStartup ? "Manage your business checks and personal identity separately." : "Investor identity verification")</p>
+    </div>
+</header>
+@if (Model.FounderEvidence is { } founder)
+{
+    <partial name="_AccountChecks" />
+    <section id="business-verification" aria-labelledby="business-heading">
+        <header class="row wrap sb mb4">
+            <h2 id="business-heading">Business verification</h2>
+            <a class="link sm" href="/profile-evidence">View all business evidence <partial name="_Icon" model='"arrow s"' /></a>
+        </header>
+        <partial name="_BusinessDashboard" model="founder" />
+    </section>
+}
+<div class="with-aside @(identity.IsStartup ? "mt8" : "")" id="personal-identity"><div class="stack g8">
 <section class="sect identity-status">
     <div>
-        <header class="row sb"><h2>Personal identity</h2><span class="tag badge @Ui.StatusClass(Model.Status.ToString())">@Model.Status</span></header>
-        @if (Model.Status == VerificationStatus.Verified && Model.ValidUntil is DateTime until) { <p>Valid until @Ui.Dhaka(until).</p> }
-        @if (Model.AwaitingReview)
+        <header class="row sb"><h2>Personal identity</h2><span class="tag badge @Ui.StatusClass(identity.Status.ToString())">@identity.Status</span></header>
+        @if (identity.Status == VerificationStatus.Verified && identity.ValidUntil is DateTime until) { <p>Valid until @Ui.Dhaka(until).</p> }
+        @if (identity.AwaitingReview)
         {
-            <h3>Documents received</h3><p>A reviewer will check the documents you submitted @Ui.Dhaka(Model.SubmittedAt!.Value). You can follow the decision here.</p>
-            <ul class="stack g2 mt3">@foreach (var kind in Model.DocumentKinds) { <li class="row g2"><span class="ok-ink"><partial name="_Icon" model='"check s"' /></span>@(kind switch { "TradeLicence" => "Trade licence", "OwnershipProof" => "Proof of ownership", "Credential" => "Professional credential", _ => kind })</li> }</ul>
+            <h3>Documents received</h3><p>A reviewer will check the documents you submitted @Ui.Dhaka(identity.SubmittedAt!.Value). You can follow the decision here.</p>
+            <ul class="stack g2 mt3">@foreach (var kind in identity.DocumentKinds) { <li class="row g2"><span class="ok-ink"><partial name="_Icon" model='"check s"' /></span>@(kind switch { "TradeLicence" => "Trade licence", "OwnershipProof" => "Proof of ownership", "Credential" => "Professional credential", _ => kind })</li> }</ul>
         }
-        else if (Model.RejectionReason is not null) { <h3>Reviewer feedback</h3><p>@Model.RejectionReason</p> }
-        else if (Model.Status != VerificationStatus.Verified) { <p>Submit the documents below to start manual review.</p> }
-        @if (Model.Status == VerificationStatus.Verified && !Model.AwaitingReview)
+        else if (identity.RejectionReason is not null) { <h3>Reviewer feedback</h3><p>@identity.RejectionReason</p> }
+        else if (identity.Status != VerificationStatus.Verified) { <p>Submit the documents below to start manual review.</p> }
+        @if (identity.Status == VerificationStatus.Verified && !identity.AwaitingReview)
         {
             <p class="sm">Renew here when your documents change or your verification is due to expire.</p>
         }
     </div>
 </section>
-@if (!Model.AwaitingReview)
+@if (!identity.AwaitingReview)
 {
     <form class="sect stack identity-upload" id="evidence" method="post" action="/verification" enctype="multipart/form-data" asp-antiforgery="true">
-        <h2>@(Model.Status == VerificationStatus.Verified ? "Renew verification" : "Submit documents")</h2>
+        <h2>@(identity.Status == VerificationStatus.Verified ? "Renew verification" : "Submit documents")</h2>
         <p>A reviewer compares your government-issued ID with your uploaded selfie. Both files remain private.</p>
         <label class="field"><span>Identity document type</span><select class="input" name="identityKind"><option>NID</option><option>Passport</option></select></label>
         <div class="grid cols-2">
@@ -33,5 +52,9 @@
         <button class="btn pri" style="justify-self:start">Submit for manual review</button>
     </form>
 }
-</div><aside><section class="sect"><header><h3>All checks</h3></header><partial name="_AccountChecks" /></section>
+</div><aside>
+@if (Model.FounderEvidence is null)
+{
+    <section class="sect"><header><h3>All checks</h3></header><partial name="_AccountChecks" /></section>
+}
 <section class="sect"><header><h3>Who can see this</h3></header><p class="sm mut">Your files stay private. Verification Administrators open them only while they review your application, and RiseUp records who opened each one.</p></section></aside></div>

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using RiseUp.DataAccess;
 using RiseUp.DataAccess.Seed;
+using RiseUp.Entities.Common;
 
 namespace RiseUp.Web.SmokeTests;
 
@@ -86,6 +87,49 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.Equal(balance, await Balance());
     }
 
+    [Theory]
+    [InlineData(LegalStructure.Unregistered, "Unregistered", 0)]
+    [InlineData(LegalStructure.SoleProprietorship, "Sole proprietorship", 2)]
+    [InlineData(LegalStructure.Partnership, "Partnership", 3)]
+    [InlineData(LegalStructure.OnePersonCompany, "One person company", 4)]
+    [InlineData(LegalStructure.PrivateLimited, "Private limited", 5)]
+    [InlineData(LegalStructure.PublicLimited, "Public limited", 5)]
+    [InlineData(LegalStructure.ForeignEntity, "Foreign entity", 2)]
+    public async Task VerificationShowsCurrentBusinessStructureAndOnlyItsChecks(LegalStructure structure, string label, int count)
+    {
+        using var founder = await Login(Founder);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+            (await db.Startups.SingleAsync(s => s.Id == 1)).LegalStructure = structure;
+            await db.SaveChangesAsync();
+        }
+
+        var html = await founder.GetStringAsync("/verification");
+        Assert.Contains("id=\"business-verification\"", html);
+        Assert.Contains(label, html);
+        Assert.Contains("/settings#legal-structure", html);
+        Assert.Contains("id=\"evidence\"", html);
+        Assert.Equal(count, Regex.Count(html, @"href=""/profile-evidence/business/\d+"""));
+        Assert.Equal(structure == LegalStructure.Partnership, html.Contains("Partnership deed"));
+        Assert.Equal(structure == LegalStructure.ForeignEntity, html.Contains("Home-country registration certificate"));
+        Assert.Equal(count >= 4, html.Contains("RJSC registration"));
+        Assert.Equal(count == 0, html.Contains("No business documents are required"));
+        Assert.Equal(count > 0, html.Contains("Add VAT check"));
+    }
+
+    [Fact]
+    public async Task VerificationKeepsInvestorIdentitySeparateFromFounderForms()
+    {
+        using var investor = await Login(Investor);
+        var html = await investor.GetStringAsync("/verification");
+        Assert.Contains("Affiliation", html);
+        Assert.Contains("Personal identity", html);
+        Assert.DoesNotContain("id=\"business-verification\"", html);
+        Assert.DoesNotContain("/profile-evidence/business/", html);
+        Assert.DoesNotContain("/settings#legal-structure", html);
+    }
+
     [Fact]
     public async Task BusinessFormsKeepDraftsPrivateAndShowOnlyVerifiedOutcomesToInvestors()
     {
@@ -115,6 +159,9 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
             ["fields[date]"] = "2025-01-01", ["fields[expiry]"] = "2038-01-01"
         };
         await Submit(founder, form, path, data);
+        var overview = await founder.GetStringAsync("/verification");
+        Assert.Contains($"href=\"{path}\" aria-label=\"Continue · Trade licence", overview);
+        Assert.DoesNotContain("PRIVATE-TL", overview);
         Assert.DoesNotContain("PRIVATE-TL", await reviewer.GetStringAsync(path));
         Assert.Equal(HttpStatusCode.NotFound, (await investor.GetAsync(path)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await finance.GetAsync(path)).StatusCode);
@@ -148,6 +195,7 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
             new() { ["scopeFingerprint"] = Hidden(scopePage, "scopeFingerprint"), ["startupId"] = "1", ["confirm"] = "true", ["note"] = "Reviewed applicable trade and tax requirements." });
         var profile = await investor.GetStringAsync("/startups/1");
         Assert.Contains("1 of 2 checks verified", profile);
+        Assert.Contains("1 of 2 required checks verified", await founder.GetStringAsync("/verification"));
         Assert.DoesNotContain("PRIVATE-TL", profile);
         Assert.DoesNotContain("Corrected holder", profile);
         Assert.DoesNotContain("Private council registry", profile);
