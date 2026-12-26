@@ -2,7 +2,7 @@
 
 ## Walkthrough
 
-1. As a founder, select the registered legal structure in **Startup profile**. Go to **Verification → Business verification**. The checklist is also at `/profile-evidence`. An unregistered startup can continue its separate identity and pitching flows.
+1. As a founder, open **Verification**. The business panel at `/verification` shows the checks for your saved legal structure. If you are unregistered, you can continue with founder identity and pitching without business documents. Use **Set legal structure** or **Change legal structure** to open the field in **Startup profile**. Save the profile and return to **Verification** to see the updated checklist. Changing structure requires a fresh business review. The same checklist and optional evidence are available at `/profile-evidence`.
 2. Open a check. Save a draft or submit the fields without a file. For a Bangladesh private limited company, the baseline covers the trade licence, e-TIN, RJSC registration, constitution and ownership/authority. Add VAT/BIN when applicable for six checks. Other structures retain the [structure-specific baseline](legal-verification-audit-review.md).
 3. As a verification administrator or super administrator with MFA, open **Business and affiliation checks**. Select the company, verify local and sector applicability, and confirm scope. If more evidence categories apply, add them and reconfirm. Confirmation alone grants no approvals.
 4. Compare the submitted values with an authorized source outside RiseUp. Check each matching field, confirm the legal entity, enter the private source, and give the founder a message. A trade licence needs the printed valid-through date. A director listing by itself cannot establish signing authority.

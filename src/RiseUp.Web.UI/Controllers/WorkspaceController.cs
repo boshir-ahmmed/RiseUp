@@ -561,10 +561,15 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     public async Task<IActionResult> ReceivePitches(bool receive, CancellationToken ct) => Back(await investors.SetReceivePitchesAsync(Actor, receive, ct), nameof(Settings));
 
     [Authorize(Policy = Policies.FounderOrInvestor), HttpGet("/verification")]
-    public async Task<IActionResult> Verification(CancellationToken ct)
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Verification([FromServices] IProfileEvidenceFacade evidence, CancellationToken ct)
     {
-        var status = await verification.GetApplicantStatusAsync(Actor, ct);
-        return status.IsSuccess ? View(status.Value) : Forbid();
+        var actor = Actor;
+        var status = await verification.GetApplicantStatusAsync(actor, ct);
+        if (status.IsFailure || status.Value is null) return Forbid();
+        var founder = actor.IsFounder ? await evidence.ForFounderAsync(actor, startups, ct) : null;
+        if (actor.IsFounder && founder is null) return Forbid();
+        return View(new VerificationPageViewModel(status.Value, founder));
     }
 
     [Authorize(Policy = Policies.FounderOrInvestor), HttpPost("/verification")]

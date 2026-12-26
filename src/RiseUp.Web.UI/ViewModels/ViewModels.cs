@@ -128,6 +128,8 @@ public sealed record VerificationQueueViewModel(IReadOnlyList<ApplicationDto> Ap
 
 public sealed record NameChangesViewModel(IReadOnlyList<NameChangeDto> Requests);
 
+public sealed record VerificationPageViewModel(ApplicantStatusDto Identity, EvidencePageViewModel? FounderEvidence);
+
 public sealed record EvidencePageViewModel(IReadOnlyList<RiseUp.Entities.Verification.ProfileEvidence> Items,
     IReadOnlyDictionary<int, string> StartupNames, RiseUp.Facade.Verification.BusinessVerification? Business,
     RiseUp.Entities.Common.LegalStructure? OwnerStructure);
