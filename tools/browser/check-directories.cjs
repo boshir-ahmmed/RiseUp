@@ -12,7 +12,7 @@ async function checkRole(browser, role, login) {
     page.on('pageerror', e => errors.push(e.message));
     if (login) {
         await page.goto('/login');
-        assert.match(await page.locator('.devbar').innerText(), /SQLite/);
+        assert.equal(await page.locator('form[action="/login"]').getAttribute('data-local-demo'), 'true', 'Requires the local SQLite demo');
         await page.fill('#Identifier', login);
         await page.fill('#Password', 'Demo#2026pass');
         await page.click('form[action="/login"] button');

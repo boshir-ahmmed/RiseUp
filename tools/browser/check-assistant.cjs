@@ -13,7 +13,7 @@ assert.ok(['127.0.0.1', 'localhost'].includes(base.hostname));
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.goto('/login');
-    assert.match(await page.locator('.devbar').innerText(), /SQLite/);
+    assert.equal(await page.locator('form[action="/login"]').getAttribute('data-local-demo'), 'true', 'Requires the local SQLite demo');
     await page.fill('#Identifier', 'farhan@nodifreight.example');
     await page.fill('#Password', 'Demo#2026pass');
     await page.click('form[action="/login"] button');

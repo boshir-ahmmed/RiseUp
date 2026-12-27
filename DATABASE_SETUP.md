@@ -54,7 +54,7 @@ The database holds the records and media references. Media bytes live in **src/R
 
 ## Run and verify
 
-Choose the **RiseUp (SQL Server)** launch profile beside the green Run button and press **F5**. The development banner displays the provider. Sign in as founder **farhan@nodifreight.example** or investor **sadia@padmavc.example** using **Demo#2026pass**.
+Choose the **RiseUp (SQL Server)** launch profile beside the green Run button and press **F5**. Check the application startup log for the database provider. Sign in as founder **farhan@nodifreight.example** or investor **sadia@padmavc.example** using **Demo#2026pass**.
 
 - Open **Post & Reels** as the founder to see Nodi Freight's photo post and vertical reel. Visit **Reels** to see clips from the other demo startups.
 - Open the startup and investor directories for fictional accounts, and Pitch Studio for existing pitch and demo videos. Portraits and field photographs are synthetic. The four nine-second portrait reels are animated photo stories.

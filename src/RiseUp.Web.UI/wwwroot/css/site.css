@@ -339,8 +339,6 @@ a{text-decoration:none}
 h1,h2,h3,h4{margin-top:0}
 .field-validation-error,.validation-summary-errors{color:var(--danger);font-size:12.5px}
 .validation-summary-valid{display:none}
-.devbar{background:#7C2D12;color:#FED7AA;font-size:12.5px;padding:6px 0;text-align:center}
-.devbar code{background:rgba(0,0,0,.2);color:#fff}
 .inline{display:inline}
 
 .g-detail{grid-template-columns:2fr 1fr}
@@ -647,7 +645,6 @@ img.avatar{border-radius:50%}
 .msg-av{display:flex;gap:8px;align-items:flex-start}.msg-av .avatar{width:28px;height:28px;font-size:10px;flex:none}
 .cmt-row{display:flex;gap:10px;align-items:flex-start}.cmt-row .avatar{width:32px;height:32px;font-size:11px;flex:none}
 .empty-sm{padding:18px;text-align:center;color:var(--muted);font-size:14px}
-.devbar{position:relative;z-index:70}
 
 dialog.crop-dialog{border:0;border-radius:18px;padding:20px;width:min(560px,94vw);box-shadow:0 30px 80px rgba(15,23,42,.35)}
 dialog.crop-dialog::backdrop{background:rgba(15,23,42,.55)}
