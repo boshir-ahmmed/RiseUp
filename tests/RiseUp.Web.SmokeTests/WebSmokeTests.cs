@@ -116,11 +116,18 @@ public class WebSmokeTests(RiseUpFactory factory) : IClassFixture<RiseUpFactory>
         Assert.True(res.Headers.Contains("X-Correlation-ID"));
     }
 
+    private static void AssertNoDemoBanner(string html)
+    {
+        Assert.DoesNotContain("class=\"devbar\"", html);
+        Assert.DoesNotContain(DemoDataSeeder.DemoPassword, html);
+    }
+
     [Theory]
     [InlineData("/"), InlineData("/reels")]
     public async Task GuestFeedShellHasPublicNavigationAndNoMemberControls(string path)
     {
         var html = await Client().GetStringAsync(path);
+        AssertNoDemoBanner(html);
         Assert.Contains("aria-label=\"Primary\"", html);
         Assert.Contains("aria-label=\"Explore\"", html);
         Assert.Contains("action=\"/search\"", html);
@@ -151,13 +158,14 @@ public class WebSmokeTests(RiseUpFactory factory) : IClassFixture<RiseUpFactory>
     {
         var client = Client();
         var login = await client.GetStringAsync("/login");
+        AssertNoDemoBanner(login);
         var token = Regex.Match(login, "name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"").Groups[1].Value;
         Assert.False(string.IsNullOrEmpty(token));
         var res = await client.PostAsync("/login", new FormUrlEncodedContent(new Dictionary<string, string>
             { ["Identifier"] = "farhan@nodifreight.example", ["Password"] = "Demo#2026pass", ["__RequestVerificationToken"] = token }));
         Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
         Assert.Equal("/dashboard", res.Headers.Location!.ToString());
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/dashboard")).StatusCode);
+        AssertNoDemoBanner(await client.GetStringAsync("/dashboard"));
         Assert.Contains("value=\"72000000", await client.GetStringAsync("/settings"));   // owner sees own funding goal
         var admin = await client.GetAsync("/admin");
         Assert.True(admin.StatusCode is HttpStatusCode.Redirect or HttpStatusCode.Forbidden);

@@ -9,11 +9,11 @@ async function checkStickyHeader(page) {
     const search = await header.locator('.tb-search').boundingBox();
     const bar = await header.boundingBox();
     assert.ok(search.x >= bar.x && search.x + search.width <= bar.x + bar.width, 'Search should fit inside the header');
-    const banner = await page.locator('.devbar').boundingBox();
+    assert.equal(bar.y, 0, 'Desktop header should start at the top of the viewport');
     assert.deepEqual(await header.locator('.tb-nav .lbl:visible').allTextContents(), ['Messages', 'Alerts']);
     await page.evaluate(() => window.scrollTo({ top: innerHeight, behavior: 'instant' }));
     assert.ok(await page.evaluate(() => scrollY > 200), 'The page needs enough content to scroll');
-    assert.equal((await header.boundingBox()).y, banner.height, 'Desktop header scrolled out of reach');
+    assert.equal((await header.boundingBox()).y, 0, 'Desktop header scrolled out of reach');
     for (const selector of ['#tbq', '#ask-riseup', 'a[href="/pitches?tab=send"]', 'a[href="/conversations"]', 'a[href="/notifications"]', '.tb-mebtn']) {
         // Hit-test before clicking so Playwright cannot scroll a missing control back into view.
         assert.ok(await (selector === '.tb-mebtn' ? page.locator('.desktop-sidebar .tb-mebtn') : header.locator(selector)).evaluate(el => {
@@ -33,7 +33,7 @@ async function check() {
         p.on('pageerror', error => errors.push(error.message));
         await p.route('**/*', route => new URL(route.request().url()).origin === base.origin ? route.continue() : route.abort());
         await p.goto('/login');
-        assert.match(await p.locator('.devbar').innerText(), /SQLite/);
+        assert.equal(await p.locator('form[action="/login"]').getAttribute('data-local-demo'), 'true', 'Requires the local SQLite demo');
         await p.fill('#Identifier', 'farhan@nodifreight.example');
         await p.fill('#Password', 'Demo#2026pass');
         await p.click('form[action="/login"] button');
