@@ -49,10 +49,16 @@ public sealed class DirectoryController(IStartupFacade startups, IInvestorFacade
         View(new ProfileSearchViewModel(q?.Trim() ?? "", await FindProfiles(q, "all", null, null, 20, ct)));
 
     [HttpGet("/search/suggestions")]
-    public async Task<IActionResult> Suggestions(string? q, string scope, string? industry, FundingStage? stage, CancellationToken ct)
+    public async Task<IActionResult> Suggestions(string? q, string scope, string? industry, FundingStage? stage, CancellationToken ct, bool pitch = false)
     {
         if (scope is not ("all" or "startups" or "investors")) return BadRequest();
         var results = await FindProfiles(q, scope, industry, stage, scope == "all" ? 4 : 8, ct);
+        if (pitch && scope == "investors" && Actor.IsFounder)
+        {
+            var restrictions = await requests.PitchRestrictionsAsync(Actor, results.Select(i => i.Id).ToArray(), ct);
+            return Ok(results.Select(i => restrictions.TryGetValue(i.Id, out var status)
+                ? i with { Accepting = false, PitchStatus = status } : i));
+        }
         return Ok(results);
     }
 

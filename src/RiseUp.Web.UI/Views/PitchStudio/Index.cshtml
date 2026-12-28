@@ -156,11 +156,12 @@ else if (Model.Tab == "send")
                         <option value="">Choose an investor…</option>
                         @foreach (var i in Model.Investors)
                         {
-                            <option value="@i.Id" data-name="@i.Name" data-detail="@i.Affiliation" data-photo="@(i.PhotoUrl ?? Ui.DefaultAvatar)" data-accepting="@(i.ReceivePitches ? "true" : "false")" selected="@((Model.ToInvestorId ?? draft?.InvestorId) == i.Id)">@i.Name — @i.Affiliation@(i.ReceivePitches ? "" : " (not accepting pitches)")</option>
+                            var restriction = Model.PitchRestrictions.GetValueOrDefault(i.Id) ?? (i.ReceivePitches ? null : "Pitches paused");
+                            <option value="@i.Id" data-name="@i.Name" data-detail="@i.Affiliation" data-photo="@(i.PhotoUrl ?? Ui.DefaultAvatar)" data-accepting="@(restriction is null ? "true" : "false")" data-pitch-status="@restriction" selected="@((Model.ToInvestorId ?? draft?.InvestorId) == i.Id)">@i.Name — @i.Affiliation@(restriction is null ? "" : $" ({restriction})")</option>
                         }
                     </select>
                 </div>
-                <label class="field"><span>Your note to the investor</span><textarea class="input" name="text" rows="6" maxlength="3000" data-count="3000" required placeholder="Why this investor, and what you'd like from the conversation. Your videos, deck and ask are attached automatically.">@(Model.SubmittedNote ?? draft?.Text)</textarea></label>
+                <label class="field"><span>Your note to the investor (at least @BusinessRules.SubmissionMin characters)</span><textarea class="input" name="text" rows="6" minlength="@BusinessRules.SubmissionMin" maxlength="@BusinessRules.PitchMax" data-count="@BusinessRules.PitchMax" required placeholder="Why this investor, and what you'd like from the conversation. Your videos, deck and ask are attached automatically.">@(Model.SubmittedNote ?? draft?.Text)</textarea></label>
                 <div><span class="label">Attach pitch documents</span><p class="sm dim">Drafts save your recipient and note. Check the selected files again before sending.</p>
                     @foreach (var d in p.Documents) { <label class="check mt2"><input type="checkbox" name="documentIds" value="@d.Id" checked="@(d.Scan == ScanStatus.Clean && Model.SelectedDocuments?.Contains(d.Id) == true)" disabled="@(d.Scan != ScanStatus.Clean)" /> <span>@d.FileName <span class="sm dim">· @d.Label@(d.Scan != ScanStatus.Clean ? " · still scanning" : "")</span></span></label> }
                     @if (p.Documents.Count == 0) { <div class="sm dim mt2">No pitch documents in your package yet.</div> }</div>

@@ -13,8 +13,11 @@ using RiseUp.Entities.Wallets;
 
 namespace RiseUp.Entities.Abstractions;
 
+public sealed record PitchPairState(int InvestorId, bool Blocked, bool Connected, bool Pending, bool CoolingDown);
+
 public interface IConnectionRepository : IRepository<ConnectionRequest>
 {
+    Task<IReadOnlyList<PitchPairState>> PitchPairStatesAsync(int startupId, int[] investorIds, DateTime now, CancellationToken ct);
     Task<PitchActivity> GetPitchActivityAsync(int investorId, DateTime since, DateTime now, CancellationToken ct);
     Task<ConnectionRequest?> GetLatestForPairAsync(int startupId, int investorId, CancellationToken ct);
     Task ExpirePairAsync(int startupId, int investorId, DateTime now, CancellationToken ct);

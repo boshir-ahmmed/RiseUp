@@ -30,6 +30,21 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         return null;
     }
 
+    // Advisory only. SendPitchAsync still checks the pair before and after moderation.
+    public async Task<IReadOnlyDictionary<int, string>> PitchRestrictionsAsync(Actor actor, int[] investorIds, CancellationToken ct)
+    {
+        var restrictions = new Dictionary<int, string>();
+        if (investorIds.Length == 0 || actor.StartupId is not int sid || !await OwnsStartupAsync(actor, ct)) return restrictions;
+        foreach (var pair in await requests.PitchPairStatesAsync(sid, investorIds, clock.UtcNow, ct))
+        {
+            if (pair.Blocked) restrictions[pair.InvestorId] = "Unavailable for pitching";
+            else if (pair.Connected) restrictions[pair.InvestorId] = "Already connected. Use Messages";
+            else if (pair.Pending) restrictions[pair.InvestorId] = "Request pending. Check Requests";
+            else if (pair.CoolingDown) restrictions[pair.InvestorId] = "Previous pitch declined. Wait until the original 14-day window ends";
+        }
+        return restrictions;
+    }
+
     private async Task<Error?> PitchEligibilityAsync(Startup startup, InvestorProfile? investor, CancellationToken ct)
     {
         if (startup.IsSuspended) return new Error(ErrorCodes.AccountSuspended, "Your startup account is suspended.");
@@ -85,7 +100,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         // A retried POST for an already delivered pitch must never debit twice.
         var replayKey = $"pitch:{actor.StartupId}:{request.IdempotencyKey}";
         if (replayKey.Length > 100) return new Error(ErrorCodes.Validation, "Invalid pitch reference.");
-        if (await wallets.LedgerKeyExistsAsync(replayKey, ct)) return new Error(ErrorCodes.PendingRequestExists, "This pitch was already delivered.");
+        if (await wallets.LedgerKeyExistsAsync(replayKey, ct)) return new Error(ErrorCodes.PitchAlreadyDelivered, "This pitch was already delivered. Check Sent pitches before starting another.");
 
         var draftResult = await SaveDraftCoreAsync(actor, request.InvestorId, request.Text, request.DraftId, request.IdempotencyKey, ct);
         if (draftResult.IsFailure) return draftResult;

@@ -65,9 +65,10 @@ function enhanceSearch(root, index) {
   function setRecipient(option) {
     input.value = option.dataset.name;
     const accepting = option.dataset.accepting !== 'false';
+    const status = option.dataset.pitchStatus || (accepting ? 'Accepting pitches' : 'Pitches paused');
     selectedDetail.replaceChildren(avatar({ name: input.value, photo: option.dataset.photo }),
-      document.createTextNode([option.dataset.detail, accepting ? 'Accepting pitches' : 'Pitches paused'].filter(Boolean).join(' · ')));
-    input.setCustomValidity(accepting ? '' : 'This investor has paused pitches. Choose another investor to send.');
+      document.createTextNode([option.dataset.detail, status].filter(Boolean).join(' · ')));
+    input.setCustomValidity(accepting ? '' : status + '. Choose another investor to send.');
   }
   if (select?.value) setRecipient(select.selectedOptions[0]);
 
@@ -90,7 +91,7 @@ function enhanceSearch(root, index) {
       option = new Option(row.name + ' — ' + row.detail, String(row.id));
       select.add(option);
     }
-    Object.assign(option.dataset, { name: row.name, detail: row.detail, photo: row.photo ?? '', accepting: String(row.accepting) });
+    Object.assign(option.dataset, { name: row.name, detail: row.detail, photo: row.photo ?? '', accepting: String(row.accepting), pitchStatus: row.pitchStatus || '' });
     select.value = option.value;
     setRecipient(option);
     close();
@@ -119,7 +120,7 @@ function enhanceSearch(root, index) {
       const name = document.createElement('strong');
       name.textContent = row.name;
       const detail = document.createElement('small');
-      const context = select ? (row.accepting ? 'Accepting pitches' : 'Pitches paused') : (row.kind === 'investors' ? 'Verified investor' : 'Startup');
+      const context = select ? (row.pitchStatus || (row.accepting ? 'Accepting pitches' : 'Pitches paused')) : (row.kind === 'investors' ? 'Verified investor' : 'Startup');
       detail.textContent = [row.detail, context].filter(Boolean).join(' · ');
       copy.append(name, detail);
       const photo = avatar(row);
@@ -157,6 +158,7 @@ function enhanceSearch(root, index) {
       list.replaceChildren();
       show('Searching…');
       const params = new URLSearchParams({ q: term, scope: root.dataset.profiles });
+      if (select) params.set('pitch', 'true');
       if (root.dataset.profiles === 'startups') {
         for (const key of ['Industry', 'Stage']) {
           const value = form.elements.namedItem(key)?.value;

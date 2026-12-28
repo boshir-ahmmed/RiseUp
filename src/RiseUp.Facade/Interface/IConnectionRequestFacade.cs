@@ -15,6 +15,7 @@ namespace RiseUp.Facade.ConnectionRequests;
 
 public interface IConnectionRequestFacade
 {
+    Task<IReadOnlyDictionary<int, string>> PitchRestrictionsAsync(Actor actor, int[] investorIds, CancellationToken ct);
     Task<Result<int>> SendPitchAsync(Actor actor, SendPitchRequest request, CancellationToken ct = default);
     Task<Result<int>> SaveDraftAsync(Actor actor, int? investorId, string text, int? draftId, CancellationToken ct = default);
     Task<IReadOnlyList<DraftDto>> ListDraftsAsync(Actor actor, CancellationToken ct = default);

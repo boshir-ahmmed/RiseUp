@@ -244,6 +244,47 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task PitchRecipientsReflectConnectionsAndPendingInvitationsBeforeReview()
+    {
+        using var founder = await Login(Founder);
+        var form = await founder.GetStringAsync("/pitches?tab=send&to=1");
+        Assert.Matches("<option value=\"1\"[^>]*data-accepting=\"false\"[^>]*Already connected", form);
+        Assert.Matches("<option value=\"4\"[^>]*data-accepting=\"false\"[^>]*Request pending", form);
+        Assert.Matches("<option value=\"2\"[^>]*data-accepting=\"true\"", form);
+        var results = await founder.GetFromJsonAsync<System.Text.Json.JsonElement>("/search/suggestions?scope=investors&q=Sadia&pitch=true");
+        Assert.False(results[0].GetProperty("accepting").GetBoolean());
+        Assert.Contains("Already connected", results[0].GetProperty("pitchStatus").GetString());
+    }
+
+    [Fact]
+    public async Task PitchCanBeCorrectedAndRetriedWithoutLosingTheDraftOrChargingTwice()
+    {
+        using var founder = await Login(Founder);
+        var balance = await Balance();
+        var form = await founder.GetStringAsync("/pitches?tab=send&to=2");
+        var key = Hidden(form, "idempotencyKey");
+        var fields = new Dictionary<string, string>
+        {
+            ["investorId"] = "2", ["text"] = "Too short", ["idempotencyKey"] = key,
+            ["draftId"] = "", ["__RequestVerificationToken"] = Hidden(form, "__RequestVerificationToken")
+        };
+        using var declined = await founder.PostAsync("/pitches/send", new FormUrlEncodedContent(fields));
+        var retry = await declined.Content.ReadAsStringAsync();
+        Assert.Contains("at least 20 characters", retry);
+        Assert.Equal(balance, await Balance());
+        fields["draftId"] = Hidden(retry, "draftId");
+        fields["text"] = "We are expanding freight routes and seeking a seed partner for our next depot.";
+        Assert.Equal("/pitches?tab=sent", await Submit(founder, retry, "/pitches/send", fields));
+        var sent = await founder.GetStringAsync("/pitches?tab=sent");
+        Assert.Contains("Pitch delivered", sent);
+        Assert.Equal(balance - 1, await Balance());
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
+        Assert.False(await db.PitchDrafts.AnyAsync(d => d.SendKey == key));
+        Assert.Single(await db.ConnectionRequests.Where(r => r.IdempotencyKey == $"pitch:1:{key}").ToListAsync());
+    }
+
+    [Fact]
     public async Task PitchRetryChargesOnceAndInvestorCanReviewEachReplyBeforeConnecting()
     {
         using var founder = await Login(Founder);
@@ -259,7 +300,9 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.Equal("/pitches?tab=sent", await Submit(founder, form, "/pitches/send", pitch));
         using var retry = await founder.PostAsync("/pitches/send", new FormUrlEncodedContent(pitch));
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
-        Assert.Contains("already delivered", await retry.Content.ReadAsStringAsync());
+        var replay = await retry.Content.ReadAsStringAsync();
+        Assert.Contains("already delivered", replay);
+        Assert.NotEqual(key, Hidden(replay, "idempotencyKey"));
         Assert.Equal(balance - 1, await Balance());
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();

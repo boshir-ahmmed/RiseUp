@@ -25,6 +25,7 @@ public static class ErrorCodes
     public const string ConsentMissing = "consent_missing";
 
     public const string PitchDisabled = "pitch_disabled";
+    public const string PitchAlreadyDelivered = "pitch_already_delivered";
     public const string PendingRequestExists = "pending_request_exists";
     public const string AlreadyConnected = "already_connected";
     public const string CooldownActive = "cooldown_active";
