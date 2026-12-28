@@ -15,7 +15,7 @@ public sealed class FundingController(IFundingFacade funding, IInvestmentFacade 
     public async Task<IActionResult> Index(CancellationToken ct, string? order = null)
     {
         var result = await funding.ListAsync(Actor, ct);
-        if (!string.IsNullOrEmpty(order) && result.Value?.FirstOrDefault(e => e.Case.OrderNumber == order) is { } entry)
+        if (!string.IsNullOrEmpty(order) && result.Value?.FirstOrDefault(e => e.Case.Attempts.Any(a => a.OrderNumber == order)) is { } entry)
             return Redirect($"/funding/{entry.Case.Id}");
         return result.IsSuccess ? View(result.Value) : Forbid();
     }
@@ -103,10 +103,11 @@ public sealed class FundingController(IFundingFacade funding, IInvestmentFacade 
     }
 
     [Authorize(Policy = Policies.Investor), HttpPost("{id:int}/check"), EnableRateLimiting("requests")]
-    public async Task<IActionResult> Check(int id, CancellationToken ct)
+    public async Task<IActionResult> Check(int id, CancellationToken ct, [FromForm] string? order = null)
     {
         var room = await funding.GetAsync(Actor, id, ct);
-        if (room.Value?.Case.OrderNumber is not { } order) return NotFound();
+        order ??= room.Value?.Case.OrderNumber;
+        if (order is null || room.Value?.Case.Attempts.Any(a => a.OrderNumber == order) != true) return NotFound();
         Flash(await funding.ReconcileAsync(order, ct));
         return Redirect($"/funding/{id}");
     }

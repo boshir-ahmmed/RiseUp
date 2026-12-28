@@ -35,7 +35,7 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
         Pairs(now).SingleOrDefaultAsync(p => p.Id == connectionId, ct);
 
     public Task<List<FundingEntry>> ListAsync(int? founder, int? sender, DateTime now, CancellationToken ct) =>
-        (from f in Set.AsNoTracking()
+        (from f in Set.AsNoTracking().Include(f => f.Attempts)
          join p in Pairs(now) on f.ConnectionId equals p.Id
          where (founder == null || f.FounderId == founder) && (sender == null || f.SenderId == sender)
          orderby f.Active descending, f.UpdatedAtUtc ?? f.CreatedAtUtc descending, f.Id descending
@@ -67,10 +67,10 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
     }
 
     public Task<FundingCase?> LoadAsync(int id, CancellationToken ct) =>
-        Set.Include(f => f.Events).SingleOrDefaultAsync(f => f.Id == id, ct);
+        Set.Include(f => f.Events).Include(f => f.Attempts).AsSplitQuery().SingleOrDefaultAsync(f => f.Id == id, ct);
 
     public Task<FundingCase?> ByOrderAsync(string order, CancellationToken ct) =>
-        Set.SingleOrDefaultAsync(f => f.OrderNumber == order, ct);
+        Set.Include(f => f.Attempts).SingleOrDefaultAsync(f => f.Attempts.Any(a => a.OrderNumber == order), ct);
 
     public Task<long> PreviousAsync(int connectionId, CancellationToken ct) =>
         Set.Where(f => f.ConnectionId == connectionId && f.Stage == FundingStatus.Confirmed)
