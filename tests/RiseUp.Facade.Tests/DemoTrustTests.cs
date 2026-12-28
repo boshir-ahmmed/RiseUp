@@ -3,6 +3,8 @@ using RiseUp.DataAccess.Seed;
 using RiseUp.Entities.Common;
 using RiseUp.Entities.Connections;
 using RiseUp.Entities.Verification;
+using RiseUp.Facade.ConnectionRequests;
+using RiseUp.Facade.Investors;
 using RiseUp.Facade.Investments;
 using RiseUp.Facade.Verification;
 using RiseUp.Framework.Results;
@@ -11,6 +13,63 @@ namespace RiseUp.Facade.Tests;
 
 public class DemoTrustTests
 {
+    [Fact]
+    public async Task UpgradedDemoOpensVerifiedRecipientsAndPreservesSubsequentOptOuts()
+    {
+        await using var h = await TestHost.CreateAsync(new() { ["Seed:IncludeNetwork"] = "true" });
+        var founder = await h.Founder();
+        var imran = await h.Imran();
+        var nusrat = await h.Nusrat();
+        Task<IReadOnlyList<InvestorCardDto>> Cards() =>
+            h.Run<IInvestorFacade, IReadOnlyList<InvestorCardDto>>(f => f.ListAsync(founder));
+        Task Reseed() => h.Run<DemoDataSeeder, bool>(async seed => { await seed.SeedAsync(); return true; });
+
+        // Simulate the defaults added by the trust migration on a previously populated demo.
+        await h.Db(db => db.InvestorProfiles.ExecuteUpdateAsync(s => s
+            .SetProperty(i => i.AffiliationVerified, false)
+            .SetProperty(i => i.NoFeePledgeAcceptedAtUtc, (DateTime?)null)
+            .SetProperty(i => i.ReceivePitches, i => i.Id != nusrat.InvestorId)));
+        Assert.All(await Cards(), i => Assert.False(i.ReceivePitches));
+        await Reseed();
+        var recipients = await Cards();
+        Assert.Equal(125, recipients.Count);
+        Assert.All(recipients, i => Assert.True(i.ReceivePitches, i.Name));
+        var pitch = await h.Run<IConnectionRequestFacade, Result<int>>(f => f.SendPitchAsync(founder,
+            new(imran.InvestorId!.Value, "We are expanding freight routes and seeking a seed partner.", "demo-upgrade")));
+        Assert.True(pitch.IsSuccess, pitch.Error.Message);
+
+        Assert.True((await h.Run<IInvestorFacade, Result>(f => f.SetReceivePitchesAsync(nusrat, false))).IsSuccess);
+        await Reseed();
+        Assert.False((await Cards()).Single(i => i.Id == nusrat.InvestorId).ReceivePitches);
+    }
+
+    [Fact]
+    public async Task DemoUpgradeSkipsEditedProfilesAndAffiliationReviews()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var imran = await h.Imran();
+        var sadia = await h.Investor();
+        var nusrat = await h.Nusrat();
+        await h.Db(async db =>
+        {
+            await db.InvestorProfiles.Where(i => i.Id == imran.InvestorId || i.Id == sadia.InvestorId)
+                .ExecuteUpdateAsync(s => s.SetProperty(i => i.AffiliationVerified, false)
+                    .SetProperty(i => i.NoFeePledgeAcceptedAtUtc, (DateTime?)null));
+            (await db.InvestorProfiles.FindAsync(imran.InvestorId))!.Bio = "Edited profile";
+            db.Set<ProfileEvidence>().Add(new() { InvestorId = sadia.InvestorId, AccountId = sadia.AccountId, Label = "Review pending" });
+            // This fixture already had trust fields when it was originally seeded with intake off.
+            await db.InvestorProfiles.Where(i => i.Id == nusrat.InvestorId)
+                .ExecuteUpdateAsync(s => s.SetProperty(i => i.ReceivePitches, false));
+            return await db.SaveChangesAsync();
+        });
+
+        await h.Run<DemoDataSeeder, bool>(async seed => { await seed.SeedAsync(); return true; });
+        var cards = await h.Run<IInvestorFacade, IReadOnlyList<InvestorCardDto>>(f => f.ListAsync(imran));
+        Assert.False(cards.Single(i => i.Id == imran.InvestorId).ReceivePitches);
+        Assert.False(cards.Single(i => i.Id == sadia.InvestorId).ReceivePitches);
+        Assert.True(cards.Single(i => i.Id == nusrat.InvestorId).ReceivePitches);
+    }
+
     [Fact]
     public async Task FullDemoShowsBothSidesSupportsPendingReviewAndPreservesEditsOnRepeat()
     {

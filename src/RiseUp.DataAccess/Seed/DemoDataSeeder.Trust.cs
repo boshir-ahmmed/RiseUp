@@ -14,6 +14,49 @@ public sealed partial class DemoDataSeeder
     private const string TrustEdition = "seed:trust:v1";
     private sealed record DemoCompany(int Number, Startup Startup, UserAccount Founder);
 
+    // Older demo databases got false/null defaults when the profile trust columns were added.
+    // Only restore the original fictional fixtures. Never infer consent from verification alone.
+    private async Task UpgradeDemoPitchIntakeAsync(CancellationToken ct)
+    {
+        const string formerlyPaused = "NUSRAT@MEGHNACAP.EXAMPLE";
+        var fixtures = new Dictionary<string, (string Name, string Firm)>
+        {
+            ["SADIA@PADMAVC.EXAMPLE"] = ("Sadia Haque", "Padma Ventures (demo)"),
+            ["IMRAN@ANGEL.EXAMPLE"] = ("Imran Chowdhury", "Independent angel"),
+            [formerlyPaused] = ("Nusrat Jahan", "Meghna Capital (demo)"),
+            ["ARIF@BENGALANGELS.EXAMPLE"] = ("Arif Hossain", "Bengal Angels Network (demo)"),
+            ["TANVIR@DELTAGP.EXAMPLE"] = ("Tanvir Alam", "Delta Growth Partners (demo)")
+        };
+        for (var n = 0; n < InvestorCount; n++)
+            fixtures.Add(DemoEmail("investor", n).ToUpperInvariant(),
+                (PersonName(FounderCount + n), $"{Brands[n % Brands.Length]} Capital"));
+
+        var now = clock.UtcNow;
+        var candidates = await (from i in db.InvestorProfiles
+            join u in db.UserAccounts on i.AccountId equals u.Id
+            where u.PrimaryRole == PrimaryRole.Investor && !u.IsSuspended && u.DeletedAtUtc == null
+               && i.UpdatedAtUtc == null && !i.IsDeleted && !i.IsSuspended
+               && i.VerificationStatus == VerificationStatus.Verified && i.VerifiedUntilUtc > now
+               && ((!i.AffiliationVerified && i.NoFeePledgeAcceptedAtUtc == null) ||
+                   (!i.ReceivePitches && u.NormalizedEmail == formerlyPaused))
+               && !db.Set<ProfileEvidence>().Any(e => e.InvestorId == i.Id)
+            select new { Investor = i, u.NormalizedEmail, u.FullName }).ToListAsync(ct);
+
+        foreach (var row in candidates)
+        {
+            var i = row.Investor;
+            if (!fixtures.TryGetValue(row.NormalizedEmail, out var fixture) || row.FullName != fixture.Name ||
+                i.DisplayName != fixture.Name || i.Affiliation != fixture.Firm) continue;
+            if (!i.AffiliationVerified && i.NoFeePledgeAcceptedAtUtc == null)
+            {
+                i.AffiliationVerified = true;
+                i.NoFeePledgeAcceptedAtUtc = now;
+            }
+            if (row.NormalizedEmail == formerlyPaused && i.CanAcceptPitches) i.ReceivePitches = true;
+        }
+        if (candidates.Count > 0) await db.SaveChangesAsync(ct);
+    }
+
     private async Task SeedTrustExamplesAsync(CancellationToken ct)
     {
         // Separate edition for upgrading an already populated demo. Never reset a completed edition.

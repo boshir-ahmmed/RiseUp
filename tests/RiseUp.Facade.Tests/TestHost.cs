@@ -120,7 +120,7 @@ public sealed class TestHost : IAsyncDisposable
     public Task<Actor> PendingFounder() => SignIn("ayesha@krishicloud.example");  // Krishi Cloud (pending verification)
     public Task<Actor> Investor() => SignIn("sadia@padmavc.example");             // Sadia Haque (verified)
     public Task<Actor> Imran() => SignIn("imran@angel.example");                  // verified, receives pitches
-    public Task<Actor> Nusrat() => SignIn("nusrat@meghnacap.example");            // verified, Receive Pitches OFF
+    public Task<Actor> Nusrat() => SignIn("nusrat@meghnacap.example");            // verified, receives pitches
     public Task<Actor> Admin(string role) => SignIn($"{role}@riseup.example");
 
     public async ValueTask DisposeAsync()

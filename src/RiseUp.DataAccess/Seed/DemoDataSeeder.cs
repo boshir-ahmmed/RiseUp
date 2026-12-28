@@ -45,6 +45,10 @@ public sealed partial class DemoDataSeeder(RiseUpDbContext db, IPasswordHasher h
                 if (requireDemo) throw new InvalidOperationException("This database already contains accounts and is not a RiseUp demo. Select a new demo database.");
                 return;
             }
+            else
+            {
+                await UpgradeDemoPitchIntakeAsync(ct);
+            }
             await SeedGalleryAsync(ct);
             if (seedOptions.Value.IncludeNetwork)
             {
@@ -146,7 +150,7 @@ public sealed partial class DemoDataSeeder(RiseUpDbContext db, IPasswordHasher h
         {
             I(0, "Padma Ventures (demo)", "Venture fund", "Fintech,Logistics,E-commerce", "Seed,SeriesA", 6_000_000, 60_000_000, "Dhaka", true, true, "Partner focused on infrastructure for SME commerce."),
             I(1, "Independent angel", "Angel", "Agritech,Climate & Energy,Logistics", "PreSeed,Seed", 1_200_000, 12_000_000, "Chattogram", true, true, "Ex-operator in agri supply chains."),
-            I(2, "Meghna Capital (demo)", "Venture fund", "Healthtech,Edtech", "SeriesA", 30_000_000, 240_000_000, "Dhaka", true, false, "Invests in health and learning outcomes at scale."),
+            I(2, "Meghna Capital (demo)", "Venture fund", "Healthtech,Edtech", "SeriesA", 30_000_000, 240_000_000, "Dhaka", true, true, "Invests in health and learning outcomes at scale."),
             I(3, "Bengal Angels Network (demo)", "Angel network", "E-commerce,Logistics,SaaS", "PreSeed", 600_000, 6_000_000, "Sylhet", true, true, "Syndicate lead for early B2B commerce."),
             I(4, "Delta Growth Partners (demo)", "Venture fund", "Fintech,SaaS,Logistics", "SeriesA,SeriesB", 60_000_000, 600_000_000, "Singapore / Dhaka", true, true, "Growth-stage investor across South and Southeast Asia."),
             I(5, "Independent angel", "Angel", "Climate & Energy,Manufacturing", "PreSeed,Seed", 1_200_000, 18_000_000, "Dhaka", false, true, "Circular-economy angel."),
