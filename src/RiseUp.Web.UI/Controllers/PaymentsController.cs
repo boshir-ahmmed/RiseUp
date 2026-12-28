@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using RiseUp.Entities.Abstractions;
 using RiseUp.Facade.Payments;
 using RiseUp.Entities.Common;
@@ -30,10 +31,30 @@ public sealed class PaymentsController(IPaymentFacade payments, IPaymentGateway 
         return result.IsSuccess ? Ok() : StatusCode(ResultHttp.StatusFor(result.Error.Code));
     }
 
-    [AllowAnonymous, IgnoreAntiforgeryToken, HttpGet("/payments/return"), HttpPost("/payments/return")]
-    public IActionResult HostedReturn([ModelBinder(Name = "tran_id")] string? orderNumber) => ReturnToWallet(orderNumber);
+    [AllowAnonymous, HttpGet("/payments/return")]
+    public IActionResult HostedReturn([FromQuery(Name = "tran_id")] string? orderNumber) => ReturnToWallet(orderNumber);
 
-    private RedirectToActionResult ReturnToWallet(string? order) => RedirectToAction("Wallet", "Workspace", new { order }, "orders");
+    [AllowAnonymous, IgnoreAntiforgeryToken, EnableRateLimiting("requests"), RequestSizeLimit(32_768), HttpPost("/payments/return")]
+    public async Task<IActionResult> HostedPost([FromForm(Name = "tran_id")] string? orderNumber,
+        [FromForm(Name = "val_id")] string? validationId, CancellationToken ct)
+    {
+        // The posted status and amount are untrusted. Ask the sandbox itself before crediting.
+        if (gateway.Mode == PaymentMode.HostedTest && !string.IsNullOrWhiteSpace(orderNumber))
+            await payments.ConfirmHostedAsync(orderNumber, string.IsNullOrWhiteSpace(validationId) ? null : validationId, ct);
+        return ReturnToWallet(orderNumber);
+    }
+
+    [Authorize(Policy = Policies.Founder), EnableRateLimiting("requests"), HttpPost("/wallet/check-payment")]
+    public async Task<IActionResult> CheckPayment(string orderNumber, CancellationToken ct)
+    {
+        var result = await payments.CheckOwnOrderAsync(Actor, orderNumber, ct);
+        if (result.Error.Code == ErrorCodes.NotFound) return NotFound();
+        if (result.Error.Code == ErrorCodes.PaymentUnavailable) Flash(result);
+        return ReturnToWallet(orderNumber);
+    }
+
+    private RedirectToActionResult ReturnToWallet(string? order) => RedirectToAction("Wallet", "Workspace", new { order },
+        string.IsNullOrEmpty(order) ? "orders" : "payment-result");
 
     /// <summary>SANDBOX ONLY: a fake hosted checkout page. Unavailable when a real gateway is configured.</summary>
     [Authorize(Policy = Policies.Founder), HttpGet("/wallet/sandbox-checkout/{orderNumber}")]

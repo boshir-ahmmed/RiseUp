@@ -9,7 +9,7 @@ ASP.NET Core 10 MVC + Razor + C# + EF Core 10 + SQL Server, organised in the sam
 `CRM` solution (`Framework / Entities / DataAccess / Facade / Web.UI`) but with the architecture corrections required
 by the RiseUp master prompt (see `ARCHITECTURE.md`).
 
-> The demo uses fictional people and organisations, local content screening and simulated payments.
+> The demo uses fictional people and organisations, local content screening and the hosted SSLCOMMERZ sandbox.
 > Production needs an approved text moderation service to publish posts and deliver pitches.
 > See the [release audit and moderation setup](docs/release-audit-2026-12-14.md).
 
@@ -42,6 +42,15 @@ Open https://localhost:7180. Demo password for every account: `Demo#2026pass`.
 | Investor | `sadia@padmavc.example` (also `imran@angel.example`, `nusrat@meghnacap.example`) |
 | Team member (chat + own photo only) | `rafi.ops` |
 | Super / Verification / Moderator / Finance admin | `super@`, `verify@`, `moderator@`, `finance@riseup.example` — then any 6-digit code (Development only) |
+
+## Try a payment without spending money
+
+1. Start Development in Visual Studio, sign in as a verified founder and open **Wallet → Buy credits**. Look for the **Sandbox** label. Use a development database separate from live accounts.
+2. Choose a package and click **Open sandbox checkout**. Check that the hostname is **sandbox.sslcommerz.com**. RiseUp uses the public test store and fictional billing details.
+3. For the mobile demo, choose **Mobile Banking → bKash**, enter the [test OTP](https://sandbox.sslcommerz.com/docs#payment-process-environment) `111111` and choose **Success**. Use only the provider's test data, never a real PIN or card. The sandbox controls which logos and test options appear.
+4. When RiseUp returns, check the **Purchased credits** balance and **Credit history**. If the page closed or confirmation is delayed, use **Check payment** beside the pending order. A failed or cancelled test must leave the balance unchanged.
+
+Internet access is required. If you see the old simulator, check your local configuration overrides. See [sandbox setup](DEPLOYMENT.md#hosted-sandbox-on-a-development-pc).
 
 ## What's in v3 / v4
 

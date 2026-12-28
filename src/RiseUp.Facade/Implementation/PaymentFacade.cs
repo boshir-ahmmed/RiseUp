@@ -19,7 +19,7 @@ public sealed class PaymentFacade(IPaymentRepository payments, IWalletRepository
     public async Task<IReadOnlyList<PackageDto>> ListPackagesAsync(CancellationToken ct = default) =>
         (await payments.ListActivePackagesAsync(ct)).Select(p => new PackageDto(p.Id, p.Tokens, p.PriceBdt)).ToList();
 
-    public async Task<Result<CheckoutDto>> CreateOrderAsync(Actor actor, int packageId, BillingAddress? billing = null, CancellationToken ct = default)
+    public async Task<Result<CheckoutDto>> CreateOrderAsync(Actor actor, int packageId, BillingAddress? billing = null, Uri? localReturnOrigin = null, CancellationToken ct = default)
     {
         if (!actor.IsFounder || actor.StartupId is null) return Guard.Forbidden("Only the Main Startup Owner can buy credits.");
         if (Mode == PaymentMode.Disabled) return new Error(ErrorCodes.PaymentUnavailable, "Credit purchases are currently closed.");
@@ -30,7 +30,7 @@ public sealed class PaymentFacade(IPaymentRepository payments, IWalletRepository
         var buyer = await accounts.GetByIdAsync(startup.OwnerAccountId, ct);
         if (buyer is null || buyer.Id != actor.AccountId || buyer.DeletedAtUtc != null) return Guard.Forbidden();
         var phone = string.IsNullOrWhiteSpace(billing?.Phone) ? buyer.Phone : billing.Phone.Trim();
-        if (gateway is IHostedPaymentGateway && (billing is null ||
+        if (Mode == PaymentMode.Live && (billing is null ||
             new[] { billing.Address, billing.City, billing.Country }.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 50) ||
             string.IsNullOrWhiteSpace(billing.Postcode) || billing.Postcode.Length > 30 ||
             string.IsNullOrWhiteSpace(phone) || phone.Length > 20 || buyer.Email.Length > 50))
@@ -44,7 +44,11 @@ public sealed class PaymentFacade(IPaymentRepository payments, IWalletRepository
         await uow.SaveChangesAsync(ct);
         try
         {
-            var customer = new CheckoutCustomer(buyer.FullName[..Math.Min(50, buyer.FullName.Length)], buyer.Email, phone ?? "", billing);
+            // Never send a member's contact or billing details to a shared test store.
+            var customer = Mode == PaymentMode.HostedTest
+                ? new CheckoutCustomer("Demo Buyer", "buyer@example.com", "01700000000",
+                    new BillingAddress("Sample Road", "Dhaka", "1000", "Bangladesh"), localReturnOrigin)
+                : new CheckoutCustomer(buyer.FullName[..Math.Min(50, buyer.FullName.Length)], buyer.Email, phone ?? "", billing);
             var session = await gateway.CreateCheckoutAsync(order.OrderNumber, order.PriceBdtSnapshot, customer, ct);
             return Result.Success(new CheckoutDto(order.OrderNumber, session.RedirectUrl, session.IsSandbox));
         }
@@ -134,6 +138,19 @@ public sealed class PaymentFacade(IPaymentRepository payments, IWalletRepository
     public Task<IReadOnlyList<string>> DueForReconciliationAsync(CancellationToken ct = default) =>
         gateway is IHostedPaymentGateway ? payments.ListDueOrdersAsync(OrderPrefix, clock.UtcNow, ct) : Task.FromResult<IReadOnlyList<string>>([]);
 
+    public async Task<Result> CheckOwnOrderAsync(Actor actor, string orderNumber, CancellationToken ct = default)
+    {
+        if (gateway is not IHostedPaymentGateway || !actor.IsFounder || actor.StartupId is not int startupId ||
+            string.IsNullOrWhiteSpace(orderNumber) || orderNumber.Length > 30 || !orderNumber.StartsWith(OrderPrefix, StringComparison.Ordinal))
+            return Result.Failure(Guard.NotFound("Payment order"));
+        var order = await payments.GetByOrderNumberAsync(orderNumber, ct);
+        if (order?.StartupId != startupId || (await startups.GetByIdAsync(startupId, ct))?.OwnerAccountId != actor.AccountId)
+            return Result.Failure(Guard.NotFound("Payment order"));
+        if (order.CreditedAtUtc != null || order.Status != PaymentStatus.Pending)
+            return Result.Success("See the latest order status.");
+        return await ConfirmHostedAsync(orderNumber, null, ct);
+    }
+
     public async Task<Result> ConfirmHostedAsync(string orderNumber, string? validationId, CancellationToken ct = default)
     {
         if (gateway is not IHostedPaymentGateway hosted || string.IsNullOrWhiteSpace(orderNumber) || orderNumber.Length > 30 ||
@@ -198,7 +215,10 @@ public sealed class PaymentFacade(IPaymentRepository payments, IWalletRepository
         order.Status = PaymentStatus.Paid; order.ProviderTransactionId = txn; order.CreditedAtUtc = clock.UtcNow; order.Method = method;
         await wallets.AddLedgerAsync(new TokenLedgerEntry { StartupId = order.StartupId, Description = $"Credit purchase · {order.TokensSnapshot} credits (order {order.OrderNumber})", Bucket = TokenBucket.Purchased, Amount = order.TokensSnapshot, Reference = $"order:{order.OrderNumber}", IdempotencyKey = $"order:{txn}" }, ct);
         await payments.AddEventAsync(new PaymentProviderEvent { OrderId = order.Id, ProviderTransactionId = txn, SignatureValid = true, PayloadHash = payloadHash, Result = $"Credited {order.TokensSnapshot} Purchased" }, ct);
-        await activity.NotifyAccountAsync(startup.OwnerAccountId, $"Receipt {order.OrderNumber}: BDT {order.PriceBdtSnapshot:0.00} received for {order.TokensSnapshot} RiseUp Credits.", "/wallet", ct);
+        var receipt = Mode == PaymentMode.HostedTest
+            ? $"Sandbox payment {order.OrderNumber} confirmed. {order.TokensSnapshot} test credits added. No real charge."
+            : $"Receipt {order.OrderNumber}: BDT {order.PriceBdtSnapshot:0.00} received for {order.TokensSnapshot} RiseUp Credits.";
+        await activity.NotifyAccountAsync(startup.OwnerAccountId, receipt, "/wallet", ct);
         try
         {
             await uow.SaveChangesAsync(ct);

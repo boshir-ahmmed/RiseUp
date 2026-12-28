@@ -5,7 +5,7 @@
 |---|---|---|---|
 | `Database:Provider` | `SqliteDemo` (refused in Production) | `SqlServer` | `SqlServer` |
 | `Database:InitializeOnStartup` | true (EnsureCreated + demo seed) | true (migrations) | **false** — run migrations in the release pipeline |
-| `Payments:Gateway` | `Sandbox` simulator | `SSLCOMMERZ` test store | `Disabled` or `SSLCOMMERZ` live store |
+| `Payments:Gateway` | `SSLCOMMERZSandbox` hosted test store | `SSLCOMMERZ` test store | `Disabled` or `SSLCOMMERZ` live store |
 | `Registration:Enabled` | true by default | false by default | false by default |
 | `Scanning:Host` | optional with demo signatures | internal clamd hostname | internal clamd hostname |
 | `Mfa:AllowDemoCodes` | true | **false (enforced)** | **false (enforced)** |
@@ -34,11 +34,20 @@ Use ASP.NET Core runtime **10.0.16 or later** and the patched .NET package versi
 * Keep scheduled jobs enabled for verification expiry and physical erasure from primary storage. Super Admins can place or release a hold per document in the verification queue. Restore procedures must reapply account deletions and holds before serving restored files. Backup retention and the legal notice need owner approval before collecting real evidence.
 * Apply the ProtectVerificationEvidence migration before deployment. Older applications recorded with file extensions as document types need a corrected submission. Records already marked erased by older releases may have lost their storage keys. Reconcile these with backup records under controlled access before making erasure claims.
 
+## Hosted sandbox on a development PC
+
+The Development default, `Payments:Gateway=SSLCOMMERZSandbox`, uses the provider's [public example store](https://sandbox.sslcommerz.com/docs#initiate-payment) with fictional customer information. Only the selected amount, currency, generated test order reference, product details and callback URLs accompany this test identity. Keep sandbox databases separate from any live wallet. This mode pins the provider to `https://sandbox.sslcommerz.com` and is rejected in Production.
+
+* Use **localhost** or **127.0.0.1** for Visual Studio or the AI launcher. The server uses the browser's loopback scheme and port for the return. On a different host, configure `Site:PublicOrigin` as the exact public HTTPS origin of the app. A public origin takes precedence. Use the same host in the browser.
+* The browser posts back to `/payments/return`. RiseUp validates the transaction directly with SSLCOMMERZ. Loopback omits the IPN URL because the provider cannot reach the developer's PC. Public HTTPS hosts also receive notifications at `/payments/sslcommerz/ipn`. **Check payment** runs an authenticated order lookup. Only confirmed, low-risk, matching orders can add credits.
+* For your own [sandbox account](https://sandbox.sslcommerz.com/register), set both `Payments:SandboxStore:StoreId` and `Payments:SandboxStore:StorePassword` in **RiseUp.Web.UI → Manage User Secrets**. Leave both unset for the public test store. Live credentials are read separately. The old offline simulator requires an explicit `Payments:Gateway=Sandbox` and a separate nonempty `Payments:WebhookSecret` for automated tests.
+* The local wallet displays [SSLCOMMERZ](https://sslcommerz.com/wp-content/uploads/2021/11/logo.png) and [payment method artwork](https://sslcommerz.com/) from the provider's April 2024 asset collection. Brands belong to their respective owners. Available channels depend on the store.
+
 ## Enable credit purchases
 
 1. Obtain an SSLCOMMERZ merchant store and ask the provider to enable the desired Bangladesh channels, including bKash and Nagad. The hosted page displays the channels activated for that store. Confirm fees, settlement terms and wallet availability with the provider. [Payment channels and pricing](https://sslcommerz.com/pricing/)
 2. Apply the RiseUp migrations. On a new database, review and run `database/RiseUp_CreditPackages.sql` to install the existing BDT credit packages. It preserves an existing catalogue.
-3. In staging, configure `Site__PublicOrigin` with the public HTTPS origin, `Payments__Gateway=SSLCOMMERZ`, `Payments__SslCommerz__TestMode=true`, and the test store ID and password. Initiation supplies `/payments/sslcommerz/ipn` as the notification URL and `/payments/return` as the browser return. Keep both reachable through the reverse proxy. Keep query strings out of outbound HTTP tracing because the validation API uses merchant credentials in its query. [Provider integration guide](https://developer.sslcommerz.com/doc/v4/index.html)
+3. In staging, configure `Site__PublicOrigin` with the public HTTPS origin, `Payments__Gateway=SSLCOMMERZ`, `Payments__SslCommerz__TestMode=true`, and the test store ID and password. Initiation supplies `/payments/sslcommerz/ipn` as the notification URL and `/payments/return` as the browser return. Keep both reachable through the reverse proxy. Keep query strings out of outbound HTTP tracing because the validation API uses merchant credentials in its query. [Provider integration guide](https://sandbox.sslcommerz.com/docs)
 4. From a verified founder’s wallet, check the merchant’s enabled payment methods, receipt and BDT amount. Check a completed payment, cancellation, delayed notification and replay. Each bank transaction should produce exactly one Purchased ledger entry. Use the live store credentials and `TestMode=false` when ready. Keep the public origin and database separate for each environment.
 5. The worker checks uncredited pending orders and the previous 30 days of orders against the provider. Finance can rerun a lookup. `RequiresReview` flags mismatched amounts, currencies, high-risk results, missing or inconsistent credit entries and conflicting provider references. Investigate these and reconcile bank deposits, fees, refunds and chargebacks against the merchant settlement statement. Record any authorized compensating adjustment in Finance.
 

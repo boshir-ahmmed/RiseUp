@@ -20,11 +20,14 @@ public sealed class SslCommerzOptions
     public bool TestMode { get; set; } = true;
     public string PublicOrigin { get; set; } = "";
 
+    internal bool AllowLocalReturn { get; set; }
+
     public void Validate(bool production)
     {
         if (production && TestMode) throw new InvalidOperationException("Production requires a live SSLCOMMERZ store.");
         if (string.IsNullOrWhiteSpace(StoreId) || string.IsNullOrWhiteSpace(StorePassword))
             throw new InvalidOperationException("Configure SSLCOMMERZ merchant credentials in the secret store.");
+        if (TestMode && AllowLocalReturn && string.IsNullOrEmpty(PublicOrigin)) return;
         if (!Uri.TryCreate(PublicOrigin, UriKind.Absolute, out var origin) || origin.Scheme != "https" ||
             origin.UserInfo.Length != 0 || origin.PathAndQuery != "/" || origin.Fragment.Length != 0)
             throw new InvalidOperationException("Site:PublicOrigin must be the public HTTPS origin.");
@@ -40,12 +43,21 @@ public sealed class SslCommerzGateway(SslCommerzOptions settings, HttpClient htt
     public async Task<CheckoutSession> CreateCheckoutAsync(string orderNumber, decimal amountBdt, CheckoutCustomer customer, CancellationToken ct)
     {
         var origin = settings.PublicOrigin.TrimEnd('/');
+        if (settings.TestMode && settings.AllowLocalReturn && origin.Length == 0)
+        {
+            var local = customer.LocalReturnOrigin;
+            if (local is null || !local.IsLoopback || local.Scheme is not ("http" or "https") || local.UserInfo.Length != 0)
+                throw new InvalidDataException("Use localhost or configure the public HTTPS origin for checkout.");
+            origin = local.GetLeftPart(UriPartial.Authority);
+        }
         var data = Credentials();
         data["tran_id"] = orderNumber;
         data["total_amount"] = amountBdt.ToString("0.00", CultureInfo.InvariantCulture);
         data["currency"] = "BDT";
         data["success_url"] = data["cancel_url"] = data["fail_url"] = origin + "/payments/return";
-        data["ipn_url"] = origin + "/payments/sslcommerz/ipn";
+        // A provider cannot reach a developer's loopback address. Verify the browser return
+        // server-to-server and keep the order lookup available if the browser closes.
+        if (!new Uri(origin).IsLoopback) data["ipn_url"] = origin + "/payments/sslcommerz/ipn";
         data["cus_name"] = customer.Name;
         data["cus_email"] = customer.Email;
         data["cus_phone"] = customer.Phone;
@@ -106,7 +118,7 @@ public sealed class SslCommerzGateway(SslCommerzOptions settings, HttpClient htt
             return Empty(ProviderOutcome.Review);
         var status = Field(row, "status");
         if (status is "FAILED" or "CANCELLED") return Empty(ProviderOutcome.Failed);
-        if (status == "PENDING") return Empty(ProviderOutcome.Pending);
+        if (status is "PENDING" or "PROCESSING") return Empty(ProviderOutcome.Pending);
         if (status is not ("VALID" or "VALIDATED") || Field(row, "risk_level") != "0" ||
             Field(row, "currency_type") is not ("" or "BDT") || Field(row, "bank_tran_id").Length is 0 or > 100 ||
             !decimal.TryParse(Field(row, "amount"), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount))

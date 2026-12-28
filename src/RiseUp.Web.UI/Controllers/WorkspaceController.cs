@@ -519,7 +519,10 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     [Authorize(Policy = Policies.Founder), HttpPost("/wallet/buy")]
     public async Task<IActionResult> Buy(int packageId, BillingAddress? billing, CancellationToken ct)
     {
-        var result = await payments.CreateOrderAsync(Actor, packageId, billing, ct);
+        Uri? localOrigin = null;
+        if (payments.Mode == PaymentMode.HostedTest && Request.Host.Host is "localhost" or "127.0.0.1" or "[::1]")
+            localOrigin = new Uri($"{Request.Scheme}://{Request.Host}");
+        var result = await payments.CreateOrderAsync(Actor, packageId, billing, localOrigin, ct);
         if (result.IsFailure) { Flash(result); return RedirectToAction(nameof(Wallet)); }
         return payments.Mode == PaymentMode.Simulator ? LocalRedirect(result.Value!.RedirectUrl) : Redirect(result.Value!.RedirectUrl);
     }
