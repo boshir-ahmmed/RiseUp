@@ -145,6 +145,44 @@ namespace RiseUp.DataAccess.Migrations
                     b.ToTable("ConnectionRequests");
                 });
 
+            modelBuilder.Entity("RiseUp.Entities.Connections.FundingAgreement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("InvestmentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateOnly?>("PaymentDue")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Round")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<long>("TotalPaisa")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("FundingAgreements", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FundingAgreement_Total", "[TotalPaisa] BETWEEN 1 AND 99999999999");
+                        });
+                });
+
             modelBuilder.Entity("RiseUp.Entities.Connections.FundingCase", b =>
                 {
                     b.Property<int>("Id")
@@ -173,6 +211,9 @@ namespace RiseUp.DataAccess.Migrations
                         .HasColumnType("nvarchar(256)");
 
                     b.Property<int>("ConnectionId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ContractId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -237,6 +278,8 @@ namespace RiseUp.DataAccess.Migrations
                     b.HasIndex("ConnectionId")
                         .IsUnique()
                         .HasFilter("[Active] = 1");
+
+                    b.HasIndex("ContractId");
 
                     b.HasIndex("FounderId");
 
@@ -3154,6 +3197,11 @@ namespace RiseUp.DataAccess.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("RiseUp.Entities.Connections.FundingAgreement", "Contract")
+                        .WithMany("Transfers")
+                        .HasForeignKey("ContractId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("RiseUp.Entities.Identity.UserAccount", null)
                         .WithMany()
                         .HasForeignKey("FounderId")
@@ -3170,6 +3218,8 @@ namespace RiseUp.DataAccess.Migrations
                         .HasForeignKey("SenderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Contract");
                 });
 
             modelBuilder.Entity("RiseUp.Entities.Connections.FundingDocument", b =>
@@ -3595,6 +3645,11 @@ namespace RiseUp.DataAccess.Migrations
                         .HasForeignKey("StartupId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("RiseUp.Entities.Connections.FundingAgreement", b =>
+                {
+                    b.Navigation("Transfers");
                 });
 
             modelBuilder.Entity("RiseUp.Entities.Connections.FundingCase", b =>

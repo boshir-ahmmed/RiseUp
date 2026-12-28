@@ -50,6 +50,16 @@ internal static class SqliteFunding
             WHERE e.Action='Test checkout requested' AND e.Note LIKE 'RF-%'
                 AND NOT EXISTS (SELECT 1 FROM FundingPaymentAttempts a WHERE a.OrderNumber=e.Note);
             """);
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS FundingAgreements (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT, CreatedAtUtc TEXT NOT NULL, UpdatedAtUtc TEXT,
+                InvestmentType TEXT NOT NULL, Round TEXT NOT NULL, PaymentDue TEXT,
+                TotalPaisa INTEGER NOT NULL CHECK(TotalPaisa BETWEEN 1 AND 99999999999));
+            """);
+        var columns = await db.Database.SqlQueryRaw<string>("SELECT name AS Value FROM pragma_table_info('FundingCases')").ToListAsync();
+        if (!columns.Contains("ContractId"))
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE FundingCases ADD COLUMN ContractId INTEGER REFERENCES FundingAgreements(Id)");
+        await db.Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS IX_FundingCases_ContractId ON FundingCases(ContractId)");
         await tx.CommitAsync();
     }
 }

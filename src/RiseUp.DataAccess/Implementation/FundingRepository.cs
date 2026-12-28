@@ -35,7 +35,7 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
         Pairs(now).SingleOrDefaultAsync(p => p.Id == connectionId, ct);
 
     public Task<List<FundingEntry>> ListAsync(int? founder, int? sender, DateTime now, CancellationToken ct) =>
-        (from f in Set.AsNoTracking().Include(f => f.Attempts)
+        (from f in Set.AsNoTracking().Include(f => f.Contract).Include(f => f.Attempts)
          join p in Pairs(now) on f.ConnectionId equals p.Id
          where (founder == null || f.FounderId == founder) && (sender == null || f.SenderId == sender)
          orderby f.Active descending, f.UpdatedAtUtc ?? f.CreatedAtUtc descending, f.Id descending
@@ -84,7 +84,7 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
             (f.Stage == FundingStatus.Disputed || f.Stage == FundingStatus.Appealed), ct);
 
     public Task<FundingCase?> LoadAsync(int id, CancellationToken ct) =>
-        Set.Include(f => f.Events).Include(f => f.Attempts).AsSplitQuery().SingleOrDefaultAsync(f => f.Id == id, ct);
+        Set.Include(f => f.Contract).Include(f => f.Events).Include(f => f.Attempts).AsSplitQuery().SingleOrDefaultAsync(f => f.Id == id, ct);
 
     public Task<FundingCase?> ByOrderAsync(string order, CancellationToken ct) =>
         Set.Include(f => f.Attempts).SingleOrDefaultAsync(f => f.Attempts.Any(a => a.OrderNumber == order), ct);
@@ -96,7 +96,7 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
     public Task<bool> DuplicateAsync(int caseId, string reference, string? fingerprint, CancellationToken ct) =>
         (from e in Db.FundingEvents
          join f in Set on e.FundingCaseId equals f.Id
-         where f.Id != caseId && f.Stage != FundingStatus.Closed &&
+         where e.Action != "Terms proposed" && f.Id != caseId && f.Stage != FundingStatus.Closed &&
              (e.Reference == reference || fingerprint != null && e.Fingerprint == fingerprint) &&
              !Db.FundingEvents.Any(newer => newer.FundingCaseId == f.Id && newer.Action == e.Action && newer.Id > e.Id)
          select e.Id).AnyAsync(ct);

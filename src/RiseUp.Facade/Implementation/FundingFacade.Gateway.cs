@@ -17,7 +17,7 @@ public sealed partial class FundingFacade
             return Guard.Forbidden("Sandbox checkout is unavailable for these terms.");
         var f = room.Case;
         if (f.Version != version) return Stale;
-        if (f.DueUtc() <= clock.UtcNow) return Invalid("The payment deadline passed. Review funding activity.");
+        if (f.DueUtc() <= clock.UtcNow || f.Contract?.PaymentDue < Today) return Invalid("The payment deadline passed. Review funding activity.");
         var order = $"RF-{Guid.NewGuid():N}"[..29];
         f.OrderNumber = order;
         var attempt = new FundingPaymentAttempt { OrderNumber = order, AmountPaisa = f.AmountPaisa };
