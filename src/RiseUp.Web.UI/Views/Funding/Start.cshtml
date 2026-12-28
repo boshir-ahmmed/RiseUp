@@ -11,9 +11,23 @@
     <h1 class="mt5">Start funding</h1>
     <p class="mut">Enter the terms agreed with @Model.Startup outside RiseUp. Payment requires a verified business. Use fictional details only.</p>
     <div class="fund-grid mt6">
-        <form class="sect stack g5" method="post" action="/funding/start/@Model.StartupId/@Model.InvestorId" asp-antiforgery="true">
+        <form class="sect stack g5" method="post" enctype="multipart/form-data" action="/funding/start/@Model.StartupId/@Model.InvestorId" asp-antiforgery="true">
             <input type="hidden" name="RequestKey" value="@(draft?.RequestKey ?? Guid.NewGuid())" />
             <h2>Funding details</h2>
+            <div class="fund-fields">
+                <label class="field">Investment type
+                    <select class="input" name="InvestmentType" required>
+                        <option value="">Choose type</option>
+                        @foreach (var type in FundingAgreement.Types) { <option selected="@(type == draft?.InvestmentType)">@type</option> }
+                    </select>
+                </label>
+                <label class="field">Funding round
+                    <select class="input" name="Round" required>
+                        <option value="">Choose round</option>
+                        @foreach (var round in FundingAgreement.Rounds) { <option selected="@(round == draft?.Round)">@round</option> }
+                    </select>
+                </label>
+            </div>
             <label class="field"><span>Investment amount (BDT)</span>
                 <input class="input" type="number" name="Amount" id="fund-amount" min="0.01" step="0.01" max="999999999.99" required placeholder="0.00" value="@amount" data-cap="@Funding.Cap.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-hosted="@(Funding.Hosted ? 1 : 0)" />
             </label>
@@ -24,6 +38,13 @@
                 <label class="field"><span>Agreed on</span><input class="input" required type="date" max="@today" name="AgreedOn" value="@(draft?.AgreedOn.ToString("yyyy-MM-dd") ?? today)" /></label>
             </div>
             <label class="field"><span>Purpose</span><input class="input" required maxlength="160" name="Purpose" value="@draft?.Purpose" placeholder="e.g. Fleet expansion" /></label>
+            <label class="field">Payment deadline (optional, Dhaka time)
+                <input class="input" type="date" name="PaymentDue" min="@today" value="@draft?.PaymentDue?.ToString("yyyy-MM-dd")" />
+            </label>
+            <label class="field">Fictional agreement (optional PDF, up to 5 MB)
+                <input class="input" type="file" name="agreementPdf" accept="application/pdf,.pdf" />
+                <small>Both parties and the assigned reviewer can open the file. Withdraw unused terms and send a new proposal to revise them.</small>
+            </label>
             <label class="check"><input type="checkbox" name="Declared" value="true" required /> I confirm the founder and I agreed to these terms.</label>
             <div class="row g4"><button class="btn pri">Send for founder review</button><a class="link" href="/funding">Cancel</a></div>
         </form>

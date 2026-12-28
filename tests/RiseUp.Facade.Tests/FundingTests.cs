@@ -28,7 +28,7 @@ public class FundingTests
         var investor = await host.Investor();
         var founder = await host.Founder();
         var now = host.Clock.UtcNow;
-        var terms = new FundingTerms(10000m, "A-1", DateOnly.FromDateTime(now), "Fleet", Guid.NewGuid(), Declared: true);
+        var terms = new FundingTerms(10000m, "A-1", DateOnly.FromDateTime(now), "Fleet", Guid.NewGuid(), Declared: true, InvestmentType: "Equity", Round: "Seed");
         Task<T> Run<T>(Func<IFundingFacade, Task<T>> action) => host.Run(action);
         var id = (await Run(x => x.StartAsync(investor, 1, 1, terms, default))).Value;
         Task<FundingCase> Read() => host.Db(db => db.FundingCases.SingleAsync());
@@ -75,7 +75,7 @@ public class FundingTests
             host.Run<IInvestmentFacade, IReadOnlyList<PublishedInvestment>>(x => x.ForInvestorAsync(1, default));
         foreach (var amount in new[] { 300000, 1200000 })
         {
-            var terms = new FundingTerms(amount, "D-01", date, "Fleet", Guid.NewGuid(), Declared: true);
+            var terms = new FundingTerms(amount, "D-01", date, "Fleet", Guid.NewGuid(), Declared: true, InvestmentType: "Equity", Round: "Seed");
             var id = (await Run(x => x.StartAsync(investor, 1, 1, terms, default))).Value;
             async Task Act(Actor actor, string command)
             {
@@ -138,7 +138,7 @@ public class FundingTests
         var founder = await host.Founder();
         var finance = await host.Admin("finance");
         Task<T> Run<T>(Func<IFundingFacade, Task<T>> action) => host.Run(action);
-        var terms = new FundingTerms(500000, "D-01", DateOnly.FromDateTime(host.Clock.UtcNow), "Test", Guid.NewGuid(), Declared: true);
+        var terms = new FundingTerms(500000, "D-01", DateOnly.FromDateTime(host.Clock.UtcNow), "Test", Guid.NewGuid(), Declared: true, InvestmentType: "Equity", Round: "Seed");
         var id = (await Run(x => x.StartAsync(investor, 1, 1, terms, default))).Value;
         Task<FundingCase> Read() => host.Db(db => db.FundingCases.Include(x => x.Attempts).SingleAsync());
         async Task Act(Actor actor, string command)
@@ -184,7 +184,7 @@ public class FundingTests
         var founder = await host.Founder();
         var finance = await host.Admin("finance");
         Task<T> Run<T>(Func<IFundingFacade, Task<T>> action) => host.Run(action);
-        var terms = new FundingTerms(100m, "G1", DateOnly.FromDateTime(host.Clock.UtcNow), "Test", Guid.NewGuid(), true);
+        var terms = new FundingTerms(100m, "G1", DateOnly.FromDateTime(host.Clock.UtcNow), "Test", Guid.NewGuid(), true, InvestmentType: "Equity", Round: "Seed");
         async Task Tick() => await Run(async x => { await x.ProcessDeadlinesAsync(default); return true; });
         var id = (await Run(x => x.StartAsync(investor, 1, 1, terms, default))).Value;
         Task<FundingCase> Read() => host.Db(db => db.FundingCases.SingleAsync(x => x.Id == id));
@@ -263,7 +263,7 @@ public class FundingTests
         Task<T> Run<T>(Func<IFundingFacade, Task<T>> fn) => host.Run(fn);
         foreach (var amount in new[] { 10000.01m, 10000m })
         {
-            var terms = new FundingTerms(amount, "A-11", date, "Sample", Guid.NewGuid(), Declared: true);
+            var terms = new FundingTerms(amount, "A-11", date, "Sample", Guid.NewGuid(), Declared: true, InvestmentType: "Equity", Round: "Seed");
             var id = (await Run(f => f.StartAsync(investor, 1, 1, terms, default))).Value;
             Task<FundingCase> Read() => host.Db(db => db.FundingCases.SingleAsync(f => f.Id == id));
             var version = (await Read()).Version;
@@ -293,10 +293,12 @@ public class FundingTests
         var outsider = await host.Imran();
         var team = await host.Team();
         var date = DateOnly.FromDateTime(host.Clock.UtcNow);
-        var proposal = new FundingTerms(1200000, "D-01", date, "Expansion", Guid.NewGuid(), Declared: true);
+        var proposal = new FundingTerms(1200000, "D-01", date, "Expansion", Guid.NewGuid(), Declared: true, InvestmentType: "Equity", Round: "Seed");
         Task<T> Run<T>(Func<IFundingFacade, Task<T>> fn) => host.Run(fn);
         Task<Result<int>> Start(FundingTerms t) => Run(x => x.StartAsync(investor, 1, 1, t, default));
         Assert.False((await Start(proposal with { Amount = 0.001m })).IsSuccess);
+        Assert.False((await Start(proposal with { Round = "Invalid" })).IsSuccess);
+        Assert.False((await Start(proposal with { PaymentDue = date.AddDays(-1) })).IsSuccess);
         Assert.False((await Start(proposal with { Declared = false })).IsSuccess);
         var opened = await Start(proposal);
         Assert.True(opened.IsSuccess, opened.Error.Message);
@@ -367,7 +369,7 @@ public class FundingTests
         int existingOrders = await host.Db(db => db.PaymentOrders.CountAsync());
         foreach (var amount in new[] { 9.99m, 500000.01m, 500000m })
         {
-            var proposal = new FundingTerms(amount, "A-9", date, "Fleet", Guid.NewGuid(), Declared: true);
+            var proposal = new FundingTerms(amount, "A-9", date, "Fleet", Guid.NewGuid(), Declared: true, InvestmentType: "Equity", Round: "Seed");
             var id = (await Run(f => f.StartAsync(investor, 1, 1, proposal, default))).Value;
             Task<FundingCase> Read() => host.Db(db => db.FundingCases.SingleAsync(f => f.Id == id));
             var accept = new FundingAction((await Read()).Version, "accept", Declared: true);

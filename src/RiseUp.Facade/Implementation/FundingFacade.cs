@@ -49,7 +49,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             Finance(actor) && f.ReviewerId == actor.AccountId, Hosted, Cap, business?.Complete == true));
     }
 
-    public async Task<Result<int>> StartAsync(Actor a, int startup, int investor, FundingTerms t, CancellationToken ct)
+    public async Task<Result<int>> StartAsync(Actor a, int startup, int investor, FundingTerms t, CancellationToken ct, byte[]? agreementPdf = null)
     {
         if (!Enabled || !a.IsInvestor || a.InvestorId != investor) return Guard.Forbidden();
         if (!t.Declared) return Invalid("Confirm the agreed terms before sending.");
@@ -57,6 +57,12 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             string.IsNullOrWhiteSpace(t.Agreement) || t.Agreement.Length > 64 ||
             string.IsNullOrWhiteSpace(t.Purpose) || t.Purpose.Length > 160)
             return Invalid("Enter a positive amount up to ৳99,99,99,999 with up to two decimals, an agreement reference, purpose and valid date.");
+        if (t.InvestmentType == null || !FundingAgreement.Types.Contains(t.InvestmentType) ||
+            t.Round == null || !FundingAgreement.Rounds.Contains(t.Round) || t.PaymentDue < Today)
+            return Invalid("Choose an investment type, round and a payment deadline of today or later.");
+        var termsEvent = new FundingEvent { ActorId = a.AccountId, Action = "Terms proposed" };
+        if (agreementPdf != null && !await AttachAsync(termsEvent, agreementPdf, ct))
+            return Invalid("Choose a clean, fictional agreement PDF up to 5 MB.");
         await using var tx = await uow.BeginTransactionAsync(ct);
         var p = await repo.PairAsync(startup, investor, clock.UtcNow, ct);
         if (p is not { Accessible: true } || a.AccountId != p.SenderId) return Guard.Forbidden();
@@ -65,10 +71,15 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         var f = new FundingCase
         {
             ConnectionId = p.Id, FounderId = p.FounderId, SenderId = p.SenderId, Beneficiary = p.Company,
+            Contract = new FundingAgreement
+            {
+                InvestmentType = t.InvestmentType, Round = t.Round, PaymentDue = t.PaymentDue,
+                TotalPaisa = (long)(t.Amount * 100)
+            },
             RequestKey = t.RequestKey, Agreement = t.Agreement.Trim(), Purpose = t.Purpose.Trim(), AgreedOn = t.AgreedOn,
             AmountPaisa = (long)(t.Amount * 100), PriorPaisa = await repo.PreviousAsync(p.Id, ct)
         };
-        f.Events.Add(new() { ActorId = a.AccountId, Action = "Terms proposed" });
+        f.Events.Add(termsEvent);
         await DeclareAsync(a, f, "propose", f.RequestKey, ct);
         await repo.AddAsync(f, ct);
         await activity.NotifyAccountAsync(p.FounderId, "Review the proposed sandbox funding terms.", "/funding", ct);
@@ -141,6 +152,8 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         var investor = room.IsInvestor;
         var founder = room.IsFounder;
         var reviewer = room.Assigned;
+        if (input.Command is "accept" or "bank" or "receipt" && f.Contract?.PaymentDue < Today && f.Stage != CorrectInvestor)
+            return Result.Failure(Invalid("The agreed payment date has passed. Withdraw these terms and agree a new date."));
         var needsReason = input.Command is "resolve-attempts" or "issue" or "hold" or "fix-debit" or "fix-credit" or "reject"
             or "release" or "challenge" or "appeal" or "uphold" or "reverse" or "refund" or "resume";
         var note = needsReason ? input.Note?.Trim() : null;
@@ -248,6 +261,16 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         }
     }
 
+    private async Task<bool> AttachAsync(FundingEvent entry, byte[] pdf, CancellationToken ct)
+    {
+        using var stream = new MemoryStream(pdf, false);
+        if (pdf.Length is < 5 or > 5242880 || !pdf.AsSpan().StartsWith("%PDF-"u8) ||
+            await scanner.ScanAsync(stream, ct) != ScanVerdict.Clean) return false;
+        entry.Fingerprint = Convert.ToHexString(SHA256.HashData(pdf));
+        entry.Document = new FundingDocument { ProtectedPdf = protector.Protect(pdf) };
+        return true;
+    }
+
     private async Task<Result> SubmitProofAsync(FundingRoom room, Actor actor, FundingAction input, byte[]? pdf, CancellationToken ct)
     {
         var f = room.Case;
@@ -261,15 +284,8 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             Action = room.IsInvestor ? "Transfer receipt submitted" : "Deposit evidence submitted",
             Reference = reference, ValueDate = day, AmountPaisa = (long)(value * 100)
         };
-        if (pdf != null)
-        {
-            using var stream = new MemoryStream(pdf, false);
-            if (pdf.Length is < 5 or > 5242880 || !pdf.AsSpan().StartsWith("%PDF-"u8) ||
-                await scanner.ScanAsync(stream, ct) != ScanVerdict.Clean)
-                return Result.Failure(Invalid("Use a clean, redacted PDF up to 5 MB."));
-            e.Fingerprint = Convert.ToHexString(SHA256.HashData(pdf));
-            e.Document = new FundingDocument { ProtectedPdf = protector.Protect(pdf) };
-        }
+        if (pdf != null && !await AttachAsync(e, pdf, ct))
+            return Result.Failure(Invalid("Use a clean, redacted PDF up to 5 MB."));
         if (pdf != null && (await GetAsync(actor, f.Id, ct)).Value?.PaymentAllowed != true)
             return Result.Failure(Invalid("Verification changed. Review eligibility before submitting proof."));
         var other = room.IsInvestor ? room.Credit : room.Debit;
@@ -289,7 +305,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
     {
         var room = (await GetAsync(a, id, ct)).Value;
         var e = room?.Case.Events.SingleOrDefault(x => x.Id == eventId && x.Fingerprint != null);
-        if (room is null || e is null || (a.AccountId != e.ActorId && !room.Assigned)) return Guard.NotFound();
+        if (room is null || e is null || (a.AccountId != e.ActorId && !room.Assigned && !(room.IsFounder && e.Action == "Terms proposed"))) return Guard.NotFound();
         var bytes = await repo.DocumentAsync(eventId, ct);
         if (bytes is null) return Guard.NotFound();
         byte[] pdf;

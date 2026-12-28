@@ -6,7 +6,8 @@ using RiseUp.Framework.Results;
 namespace RiseUp.Facade.Investments;
 
 public sealed record FundingOptions(bool Enabled, decimal GatewayCap);
-public sealed record FundingTerms(decimal Amount, string? Agreement, DateOnly AgreedOn, string? Purpose, Guid RequestKey, bool Declared = false);
+public sealed record FundingTerms(decimal Amount, string? Agreement, DateOnly AgreedOn, string? Purpose, Guid RequestKey, bool Declared = false,
+    string? InvestmentType = null, string? Round = null, DateOnly? PaymentDue = null);
 public sealed record FundingAction(Guid Version, string? Command, string? Note = null, string? Reference = null,
     DateOnly? ValueDate = null, decimal? Amount = null, bool List = false, bool Disclose = false, bool Sample = false, bool Declared = false);
 public sealed record FundingRoom(FundingCase Case, FundingPair Pair, bool IsInvestor, bool IsFounder,
@@ -31,7 +32,7 @@ public interface IFundingFacade
     Task ProcessDeadlinesAsync(CancellationToken ct);
     Task<Result<List<FundingEntry>>> ListAsync(Actor actor, CancellationToken ct);
     Task<Result<FundingRoom>> GetAsync(Actor actor, int id, CancellationToken ct);
-    Task<Result<int>> StartAsync(Actor actor, int startup, int investor, FundingTerms terms, CancellationToken ct);
+    Task<Result<int>> StartAsync(Actor actor, int startup, int investor, FundingTerms terms, CancellationToken ct, byte[]? agreementPdf = null);
     Task<Result> ActAsync(Actor actor, int id, FundingAction action, byte[]? pdf, CancellationToken ct);
     Task<Result<byte[]>> OpenAsync(Actor actor, int id, int eventId, CancellationToken ct);
     Task<Result<string>> CheckoutAsync(Actor actor, int id, Guid version, Uri? origin, CancellationToken ct);

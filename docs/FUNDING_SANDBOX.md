@@ -17,7 +17,7 @@ For a new demo startup, declare its legal structure and complete **Verification*
 
 Use separate browser profiles for Sadia, Farhan and Kamal. Sign in with the seeded demo credentials. The Finance administrator also completes the demo MFA challenge.
 
-1. As Sadia Haque, open **Connections → Nodi Freight → Start funding**. Enter a fictional agreement reference, date, purpose and amount. Submit the terms.
+1. As Sadia Haque, open **Connections → Nodi Freight → Start funding**. Choose an investment type and funding round. Enter a fictional agreement reference, date, purpose and amount. Submit the terms.
 2. As Farhan Kabir, open **Funding activity → Needs action**. Compare the terms and demo account, then confirm. Either party can withdraw before a transfer is submitted.
 3. As Sadia, reopen the case in **Funding activity**. Try the two examples below in separate cases. The same connection may have one active case at a time.
 
@@ -38,6 +38,10 @@ Use ৳12,00,000. The gateway is unavailable above the cap. Select **View bank i
 3. As Kamal, open **Funding review → Review → Assign to me**. Inspect both entries. Ask for a correction if necessary. A hold requires a correction and fresh review or closure without confirmation. Only the uploader and the assigned Finance reviewer can download each original. File access is audited.
 4. Mark the entries matched. As Sadia, approve the proposed cumulative total. As Farhan, confirm the same total. Repeat with a different bank reference to demonstrate accumulation. The previous total includes only confirmed bank examples for this connection.
 5. Each party can choose listing and amount disclosure separately. Both accounts must save their choices for each confirmed transfer. Old preview choices remain private. The demo profiles group shared transfers by connection and display the combined amount only if both parties disclosed every listed transfer. The private funding dashboard includes all confirmed transfers. Disabling the sandbox removes simulated profile entries.
+
+## Agreements
+
+The investor may attach one fictional agreement PDF up to 5 MB. Both participants and the assigned reviewer can download it. Bank evidence stays restricted to the uploader and assigned reviewer. The optional payment date uses Dhaka time. It limits new submissions while allowing later review and corrections. To revise unused terms, withdraw them and create a replacement. Each version retains its own case reference, history and private file.
 
 ## Deadlines and disputes
 

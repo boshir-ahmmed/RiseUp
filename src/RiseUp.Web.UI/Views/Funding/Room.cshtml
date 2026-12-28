@@ -211,6 +211,15 @@
                 <dl class="fund-lines">
                     <div><dt>Business</dt><dd>@f.Beneficiary</dd></div>
                     <div><dt>Amount</dt><dd>@Ui.Bdt(Model.Amount)</dd></div>
+                    @if (f.Contract is { } agreement)
+                    {
+                        <div><dt>Investment</dt><dd>@agreement.InvestmentType · @agreement.Round</dd></div>
+                        @if (agreement.PaymentDue is { } deadline) { <div><dt>Payment due</dt><dd>@deadline.ToString("dd MMM yyyy")</dd></div> }
+                    }
+                    @if (f.Events.FirstOrDefault(x => x.Action == "Terms proposed" && x.Fingerprint != null) is { } file && (!Model.Finance || Model.Assigned))
+                    {
+                        <div><dt>Agreement file</dt><dd><a class="link" href="@url/file/@file.Id">View private PDF</a></dd></div>
+                    }
                     <div><dt>Agreement</dt><dd>@f.Agreement</dd></div>
                     <div><dt>Agreed</dt><dd>@f.AgreedOn.ToString("dd MMM yyyy")</dd></div>
                     <div><dt>Purpose</dt><dd>@f.Purpose</dd></div>

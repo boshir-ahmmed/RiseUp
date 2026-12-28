@@ -31,11 +31,24 @@ public sealed class FundingController(IFundingFacade funding, IInvestmentFacade 
         return pending != null ? Redirect($"/funding/{pending.Case.Id}") : View(room.Value);
     }
 
-    [Authorize(Policy = Policies.Investor), HttpPost("start/{startup:int}/{investor:int}")]
-    public async Task<IActionResult> Start(int startup, int investor, [FromForm] FundingTerms terms, CancellationToken ct)
+    [Authorize(Policy = Policies.Investor), HttpPost("start/{startup:int}/{investor:int}"), RequestSizeLimit(5 * 1024 * 1024 + 128 * 1024)]
+    public async Task<IActionResult> Start(int startup, int investor, [FromForm] FundingTerms terms, IFormFile? agreementPdf, CancellationToken ct)
     {
         if (!ModelState.IsValid) return BadRequest();
-        var result = await funding.StartAsync(Actor, startup, investor, terms, ct);
+        byte[]? pdf = null;
+        if (agreementPdf != null)
+        {
+            if (agreementPdf.Length > 5242880 || !await FileSignatures.LooksLikeAsync(agreementPdf, [".pdf"]))
+            {
+                Flash(Result.Failure(ErrorCodes.Validation, "Choose an agreement PDF up to 5 MB."));
+                ViewData["Draft"] = terms;
+                return await Start(startup, investor, ct);
+            }
+            using var stream = new MemoryStream();
+            await agreementPdf.CopyToAsync(stream, ct);
+            pdf = stream.ToArray();
+        }
+        var result = await funding.StartAsync(Actor, startup, investor, terms, ct, pdf);
         if (result.Error.Code == ErrorCodes.Forbidden) return Forbid();
         Flash(result);
         if (result.IsSuccess) return Redirect($"/funding/{result.Value}");

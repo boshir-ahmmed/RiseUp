@@ -5,7 +5,7 @@ using RiseUp.Entities.Identity;
 
 namespace RiseUp.DataAccess.Configurations;
 
-public sealed class FundingConfiguration : IEntityTypeConfiguration<FundingCase>, IEntityTypeConfiguration<FundingEvent>, IEntityTypeConfiguration<FundingPaymentAttempt>
+public sealed class FundingConfiguration : IEntityTypeConfiguration<FundingCase>, IEntityTypeConfiguration<FundingEvent>, IEntityTypeConfiguration<FundingPaymentAttempt>, IEntityTypeConfiguration<FundingAgreement>
 {
     public void Configure(EntityTypeBuilder<FundingCase> b)
     {
@@ -25,6 +25,15 @@ public sealed class FundingConfiguration : IEntityTypeConfiguration<FundingCase>
         b.Property(x => x.ProviderReference).HasMaxLength(100);
         b.Property(x => x.MatchedReference).HasMaxLength(64);
         b.ToTable(t => t.HasCheckConstraint("CK_Funding_Amount", "[AmountPaisa] BETWEEN 1 AND 99999999999 AND [PriorPaisa] >= 0"));
+    }
+
+    public void Configure(EntityTypeBuilder<FundingAgreement> b)
+    {
+        b.ToTable("FundingAgreements");
+        b.HasMany(a => a.Transfers).WithOne(f => f.Contract).HasForeignKey(f => f.ContractId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(a => a.InvestmentType).HasMaxLength(32);
+        b.Property(a => a.Round).HasMaxLength(32);
+        b.ToTable(t => t.HasCheckConstraint("CK_FundingAgreement_Total", "[TotalPaisa] BETWEEN 1 AND 99999999999"));
     }
 
     public void Configure(EntityTypeBuilder<FundingPaymentAttempt> b)

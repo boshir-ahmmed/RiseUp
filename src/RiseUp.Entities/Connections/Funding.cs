@@ -29,6 +29,8 @@ public sealed class FundingCase : BaseEntity, IConcurrencyAware
     public int FounderId { get; set; }
     public int SenderId { get; set; }
     public int? ReviewerId { get; set; }
+    public FundingAgreement? Contract { get; set; }
+    public int? ContractId { get; set; }
     public string Agreement { get; set; } = "";
     public string Purpose { get; set; } = "";
     public string Beneficiary { get; set; } = "";
@@ -78,4 +80,15 @@ public sealed class FundingPaymentAttempt : BaseEntity, IConcurrencyAware
     public DateTime? CheckedAtUtc { get; set; }
     public string? ProviderReference { get; set; }
     public Guid Version { get; set; }
+}
+
+public sealed class FundingAgreement : BaseEntity
+{
+    public static readonly IReadOnlyList<string> Types = ["Equity", "Convertible note", "SAFE", "Debt", "Grant"];
+    public static readonly IReadOnlyList<string> Rounds = ["Pre-seed", "Seed", "Series A", "Series B", "Series C", "Bridge", "Other"];
+    public string InvestmentType { get; set; } = "";
+    public string Round { get; set; } = "";
+    public long TotalPaisa { get; set; }
+    public DateOnly? PaymentDue { get; set; }
+    public List<FundingCase> Transfers { get; set; } = [];
 }
