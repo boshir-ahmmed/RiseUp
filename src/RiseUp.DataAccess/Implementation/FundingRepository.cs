@@ -7,8 +7,10 @@ namespace RiseUp.DataAccess.Repositories;
 
 public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCase>(db), IFundingRepository
 {
-    private IQueryable<FundingPair> Pairs(DateTime now) =>
-        from c in Db.Connections
+    private IQueryable<FundingPair> Pairs(DateTime now)
+    {
+        var unavailable = InvestorRepository.UnavailableAffiliations(Db, now);
+        return from c in Db.Connections
         join s in Db.Startups on c.StartupId equals s.Id
         join i in Db.InvestorProfiles on c.InvestorId equals i.Id
         join owner in Db.UserAccounts on s.OwnerAccountId equals owner.Id
@@ -19,11 +21,12 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
             SenderId = sender.Id, Company = s.Name, Investor = i.DisplayName,
             Eligible = s.PublicationStatus == PublicationStatus.Published && s.VerificationStatus == VerificationStatus.Verified &&
                 s.VerifiedUntilUtc > now && i.VerificationStatus == VerificationStatus.Verified && i.VerifiedUntilUtc > now &&
-                i.AffiliationVerified && !i.AffiliationUnavailable,
+                i.AffiliationVerified && !unavailable.Contains(i.Id),
             Accessible = !s.IsDeleted && !s.IsSuspended && !i.IsDeleted && !i.IsSuspended &&
                 owner.DeletedAtUtc == null && !owner.IsSuspended && sender.DeletedAtUtc == null && !sender.IsSuspended &&
                 !Db.Blocks.Any(b => b.StartupId == c.StartupId && b.InvestorId == c.InvestorId)
         };
+    }
 
     public Task<FundingPair?> PairAsync(int startupId, int investorId, DateTime now, CancellationToken ct) =>
         Pairs(now).SingleOrDefaultAsync(p => p.StartupId == startupId && p.InvestorId == investorId, ct);

@@ -20,6 +20,47 @@ public class FundingTests
             if (gateway != null) services.AddSingleton(gateway);
         });
 
+    [Fact]
+    public async Task PaymentRequiresCurrentBusinessAndAffiliationEvenAfterAcceptance()
+    {
+        var gateway = new Hosted();
+        await using var host = await Demo(gateway);
+        var investor = await host.Investor();
+        var founder = await host.Founder();
+        var now = host.Clock.UtcNow;
+        var terms = new FundingTerms(10000m, "A-1", DateOnly.FromDateTime(now), "Fleet", Guid.NewGuid());
+        Task<T> Run<T>(Func<IFundingFacade, Task<T>> action) => host.Run(action);
+        var id = (await Run(x => x.StartAsync(investor, 1, 1, terms, default))).Value;
+        Task<FundingCase> Read() => host.Db(db => db.FundingCases.SingleAsync());
+        var v = (await Read()).Version;
+        Assert.True((await Run(x => x.ActAsync(founder, id, new(v, "accept"), null, default))).IsSuccess);
+        v = (await Read()).Version;
+        async Task Denied()
+        {
+            Assert.False((await Run(x => x.CheckoutAsync(investor, id, v, null, default))).IsSuccess);
+            Assert.False((await Run(x => x.ActAsync(investor, id, new(v, "bank"), null, default))).IsSuccess);
+            Assert.Equal(v, (await Read()).Version);
+            Assert.Equal(0, gateway.Calls);
+        }
+        await Denied();
+        await host.Db(FundingFixture.VerifyAsync);
+        await host.Db(async db =>
+        {
+            var inv = await db.InvestorProfiles.SingleAsync(x => x.Id == 1);
+            db.Add(new RiseUp.Entities.Verification.ProfileEvidence
+            {
+                InvestorId = inv.Id, AccountId = inv.AccountId, Label = inv.Affiliation,
+                Approved = true, AwaitingReview = false, ApprovedAtUtc = now, ExpiresAtUtc = now.AddMinutes(1)
+            });
+            return await db.SaveChangesAsync();
+        });
+        Assert.True((await Run(x => x.GetAsync(investor, id, default))).Value!.GatewayAllowed);
+        host.Clock.Advance(TimeSpan.FromMinutes(1));
+        await Denied();
+        Assert.True((await Run(x => x.ActAsync(investor, id, new(v, "cancel"), null, default))).IsSuccess);
+        Assert.False((await Run(x => x.StartAsync(investor, 1, 1, terms with { RequestKey = Guid.NewGuid() }, default))).IsSuccess);
+    }
+
     private sealed class Hosted : IHostedPaymentGateway
     {
         public PaymentMode Mode { get; set; } = PaymentMode.HostedTest;
@@ -63,6 +104,7 @@ public class FundingTests
     {
         var gateway = new Hosted { Outcome = ProviderOutcome.Paid, Paid = 9999 };
         await using var host = await Demo(gateway, 10000);
+        await host.Db(FundingFixture.VerifyAsync);
         var investor = await host.Investor();
         var founder = await host.Founder();
         var date = DateOnly.FromDateTime(host.Clock.UtcNow);
@@ -92,6 +134,7 @@ public class FundingTests
     public async Task PrivateEvidenceCorrectionAndTwoApprovalsAreRequiredAndIsolated()
     {
         await using var host = await Demo();
+        await host.Db(FundingFixture.VerifyAsync);
         var investor = await host.Investor();
         var founder = await host.Founder();
         var finance = await host.Admin("finance");
@@ -157,6 +200,7 @@ public class FundingTests
     {
         var gateway = new Hosted();
         await using var host = await Demo(gateway);
+        await host.Db(FundingFixture.VerifyAsync);
         var investor = await host.Investor();
         var founder = await host.Founder();
         var date = DateOnly.FromDateTime(host.Clock.UtcNow);

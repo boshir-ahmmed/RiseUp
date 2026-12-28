@@ -9,7 +9,7 @@
 <div class="fund">
     <div class="fund-between"><a class="link" href="/investments/@Model.StartupId/@Model.InvestorId">← Investment record</a><span class="fund-test">Sandbox · No real funds</span></div>
     <h1 class="mt5">Start funding</h1>
-    <p class="mut">Enter the terms agreed with @Model.Startup outside RiseUp. Use fictional details only.</p>
+    <p class="mut">Enter the terms agreed with @Model.Startup outside RiseUp. Payment requires a verified business. Use fictional details only.</p>
     <div class="fund-grid mt6">
         <form class="sect stack g5" method="post" action="/funding/start/@Model.StartupId/@Model.InvestorId" asp-antiforgery="true">
             <input type="hidden" name="RequestKey" value="@(draft?.RequestKey ?? Guid.NewGuid())" />

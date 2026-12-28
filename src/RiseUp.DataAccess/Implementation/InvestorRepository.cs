@@ -19,12 +19,11 @@ public sealed class InvestorRepository(RiseUpDbContext db, RiseUp.Framework.Time
 {
     // Preserve already reviewed profiles without evidence history (including demo data).
     // Once submitted, only the latest claim can support the stored review decision.
-    private IQueryable<int> UnavailableAffiliations()
+    internal static IQueryable<int> UnavailableAffiliations(RiseUpDbContext db, DateTime now)
     {
-        var now = clock.UtcNow;
-        var claims = Db.Set<ProfileEvidence>();
+        var claims = db.Set<ProfileEvidence>();
         return from claim in claims
-               join investor in Set on claim.InvestorId equals investor.Id
+               join investor in db.InvestorProfiles on claim.InvestorId equals investor.Id
                where !claims.Any(next => next.InvestorId == claim.InvestorId && next.Id > claim.Id)
                   && (!claim.Approved || claim.AwaitingReview || claim.ExpiresAtUtc <= now ||
                       claim.AccountId != investor.AccountId || claim.Label != investor.Affiliation)
@@ -33,7 +32,7 @@ public sealed class InvestorRepository(RiseUpDbContext db, RiseUp.Framework.Time
 
     private async Task<IReadOnlyList<InvestorProfile>> LoadAsync(IQueryable<InvestorProfile> query, CancellationToken ct)
     {
-        var unavailable = UnavailableAffiliations();
+        var unavailable = UnavailableAffiliations(Db, clock.UtcNow);
         var rows = await query.Select(i => new { Investor = i, Unavailable = unavailable.Contains(i.Id) }).ToListAsync(ct);
         foreach (var row in rows) row.Investor.AffiliationUnavailable = row.Unavailable;
         return rows.Select(row => row.Investor).ToList();
@@ -65,7 +64,7 @@ public sealed class InvestorRepository(RiseUpDbContext db, RiseUp.Framework.Time
             return await LoadAsync(visible.OrderBy(i => i.Id).Take(take), ct);
         var term = DirectorySearchPattern.Literal(query);
         var contains = $"%{term}%";
-        var unavailable = UnavailableAffiliations();
+        var unavailable = UnavailableAffiliations(Db, clock.UtcNow);
         return await LoadAsync(visible.Where(i => EF.Functions.Like(i.DisplayName, contains, "~") || (i.AffiliationVerified && !unavailable.Contains(i.Id) && EF.Functions.Like(i.Affiliation, contains, "~")))
             .OrderByDescending(i => EF.Functions.Like(i.DisplayName, term, "~"))
             .ThenByDescending(i => EF.Functions.Like(i.DisplayName, term + "%", "~"))

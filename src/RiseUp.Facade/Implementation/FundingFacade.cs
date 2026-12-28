@@ -12,7 +12,7 @@ namespace RiseUp.Facade.Investments;
 
 public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork uow, ActivityRecorder activity,
     IClock clock, FundingOptions options, IPaymentGateway gateway, IMalwareScanner scanner,
-    IFundingProtector protector) : IFundingFacade
+    IFundingProtector protector, Verification.IProfileEvidenceFacade verification) : IFundingFacade
 {
     public bool Enabled => options.Enabled;
     public decimal Cap => Math.Clamp(options.GatewayCap, 0m, 500000m);
@@ -44,8 +44,9 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         var p = await repo.PairAsync(f.ConnectionId, clock.UtcNow, ct);
         if (p is null || !(Member(actor, p, f) || CanReview(actor, f))) return Guard.Forbidden();
         f.Events.Sort((x, y) => x.Id.CompareTo(y.Id));
+        var business = await verification.BusinessStatusAsync(p.StartupId, ct);
         return Result.Success(new FundingRoom(f, p, actor.IsInvestor, actor.IsFounder,
-            Finance(actor) && f.ReviewerId == actor.AccountId, Hosted, Cap));
+            Finance(actor) && f.ReviewerId == actor.AccountId, Hosted, Cap, business?.Complete == true));
     }
 
     public async Task<Result<int>> StartAsync(Actor a, int startup, int investor, FundingTerms t, CancellationToken ct)
@@ -105,8 +106,10 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         if (input.Command is "issue" or "hold" or "fix-debit" or "fix-credit" or "reject" && string.IsNullOrEmpty(note))
             return Result.Failure(Invalid("Give a short reason without including sensitive account details."));
         if (input.Command is "accept" or "bank" or "receipt" or "deposit" or "match" or "agree" or "confirm" &&
-            (!room.Pair.Eligible || !room.Pair.Accessible || f.Beneficiary != room.Pair.Company))
+            !room.TermsAllowed)
             return Result.Failure(Invalid("Eligibility or the receiving business changed. Resolve verification or close this case before continuing."));
+        if (input.Command is "bank" or "receipt" or "deposit" or "match" or "agree" or "confirm" && !room.BusinessVerified)
+            return Result.Failure(Invalid("Complete business verification before proceeding with payment."));
         Task<Result> Move(FundingStatus next, string action) =>
             MoveAsync(f, next, a, new() { Action = action, Note = note }, ct);
 
@@ -180,6 +183,8 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             e.Fingerprint = Convert.ToHexString(SHA256.HashData(pdf));
             e.Document = new FundingDocument { ProtectedPdf = protector.Protect(pdf) };
         }
+        if (pdf != null && (await GetAsync(actor, f.Id, ct)).Value?.PaymentAllowed != true)
+            return Result.Failure(Invalid("Verification changed. Review eligibility before submitting proof."));
         var other = room.IsInvestor ? room.Credit : room.Debit;
         var next = other == null ? Deposit : Review;
         if (await repo.DuplicateAsync(f.Id, reference, e.Fingerprint, ct) ||

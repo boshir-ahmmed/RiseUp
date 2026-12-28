@@ -422,6 +422,10 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
             Assert.Equal(url, next);
         }
         await Act(founder, "accept");
+        Assert.Contains("Complete business verification", await founder.GetStringAsync(url));
+        Assert.DoesNotContain("value=\"bank\"", await investor.GetStringAsync(url));
+        using (var scope = factory.Services.CreateScope())
+            await FundingFixture.VerifyAsync(scope.ServiceProvider.GetRequiredService<RiseUpDbContext>());
         Assert.Contains("Bank transfer only", await investor.GetStringAsync(url));
         await Act(investor, "bank");
         await Act(investor, "receipt");
