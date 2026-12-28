@@ -39,7 +39,7 @@ else
     {
         <form class="sect stack g4" method="post" action="@url/act" asp-antiforgery="true">
             <input type="hidden" name="Version" value="@f.Version" />
-            <label class="check"><input type="checkbox" required /> I compared both entries and checked the amount, parties, reference and account.</label>
+            <label class="check"><input type="checkbox" name="Declared" value="true" required /> I compared both entries and checked the amount, parties, reference and account.</label>
             <p class="mut sm">A match records Finance’s review. The investor and founder still need to confirm the total.</p>
             <div><button class="btn pri" name="Command" value="match">Mark evidence matched</button></div>
         </form>

@@ -404,7 +404,7 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         var date = DateTime.UtcNow.ToString("yyyy-MM-dd");
         var url = await Submit(investor, html, start, new()
         {
-            ["Amount"] = "1200000", ["Agreement"] = "DEMO", ["AgreedOn"] = date,
+            ["Declared"] = "true", ["Amount"] = "1200000", ["Agreement"] = "DEMO", ["AgreedOn"] = date,
             ["Purpose"] = "Fleet", ["RequestKey"] = Hidden(html, "RequestKey")
         });
         Assert.StartsWith("/funding/", url);
@@ -417,7 +417,7 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
             var next = await Submit(browser, page, url + "/act", new()
             {
                 ["Version"] = Hidden(page, "Version"), ["Command"] = command, ["Reference"] = "TEST-123",
-                ["List"] = list.ToString(), ["Disclose"] = disclose.ToString(),
+                ["Declared"] = "true", ["List"] = list.ToString(), ["Disclose"] = disclose.ToString(),
                 ["Amount"] = "1200000", ["ValueDate"] = date, ["Sample"] = "true"
             });
             Assert.Equal(url, next);
@@ -430,6 +430,9 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.Contains("Bank transfer only", await investor.GetStringAsync(url));
         await Act(investor, "bank");
         await Act(investor, "receipt");
+        var creditPage = await founder.GetStringAsync(url);
+        Assert.DoesNotContain("TEST-123", creditPage);
+        Assert.Contains("name=\"Declared\"", creditPage);
         await Act(founder, "deposit");
         Assert.Contains("Funding review", await finance.GetStringAsync("/funding"));
         await Act(finance, "claim");

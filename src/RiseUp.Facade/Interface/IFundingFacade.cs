@@ -6,9 +6,9 @@ using RiseUp.Framework.Results;
 namespace RiseUp.Facade.Investments;
 
 public sealed record FundingOptions(bool Enabled, decimal GatewayCap);
-public sealed record FundingTerms(decimal Amount, string? Agreement, DateOnly AgreedOn, string? Purpose, Guid RequestKey);
+public sealed record FundingTerms(decimal Amount, string? Agreement, DateOnly AgreedOn, string? Purpose, Guid RequestKey, bool Declared = false);
 public sealed record FundingAction(Guid Version, string? Command, string? Note = null, string? Reference = null,
-    DateOnly? ValueDate = null, decimal? Amount = null, bool List = false, bool Disclose = false, bool Sample = false);
+    DateOnly? ValueDate = null, decimal? Amount = null, bool List = false, bool Disclose = false, bool Sample = false, bool Declared = false);
 public sealed record FundingRoom(FundingCase Case, FundingPair Pair, bool IsInvestor, bool IsFounder,
     bool Assigned, bool Hosted, decimal Cap, bool BusinessVerified)
 {
