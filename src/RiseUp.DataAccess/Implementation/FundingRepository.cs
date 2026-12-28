@@ -89,6 +89,11 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
     public Task<FundingCase?> ByOrderAsync(string order, CancellationToken ct) =>
         Set.Include(f => f.Attempts).SingleOrDefaultAsync(f => f.Attempts.Any(a => a.OrderNumber == order), ct);
 
+    // Refunds and reversals remain allocated to their original contract. A replacement needs fresh terms.
+    public Task<long> AllocatedAsync(int contractId, CancellationToken ct) =>
+        Set.Where(f => f.ContractId == contractId && f.Stage != FundingStatus.Closed && f.Stage != FundingStatus.TestValidated)
+            .SumAsync(f => f.AmountPaisa, ct);
+
     public Task<long> PreviousAsync(int connectionId, CancellationToken ct) =>
         Set.Where(f => f.ConnectionId == connectionId && f.Stage == FundingStatus.Confirmed)
             .SumAsync(f => f.AmountPaisa, ct);

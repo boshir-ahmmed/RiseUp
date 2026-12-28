@@ -43,6 +43,8 @@ Use ৳12,00,000. The gateway is unavailable above the cap. Select **View bank i
 
 The investor may attach one fictional agreement PDF up to 5 MB. Both participants and the assigned reviewer can download it. Bank evidence stays restricted to the uploader and assigned reviewer. The optional payment date uses Dhaka time. It limits new submissions while allowing later review and corrections. To revise unused terms, withdraw them and create a replacement. Each version retains its own case reference, history and private file.
 
+For installments, enter the amount of the first transfer and a larger agreement total. After confirmation open the same case and select **Propose another installment**. Each subsequent transfer has its own evidence, confirmation and disclosure preferences. Unused cancelled proposals and test receipts release their allocation. A refunded or reversed transfer still uses its original allocation. Use a separate agreement for replacements or new rounds.
+
 ## Deadlines and disputes
 
 The demo uses elapsed time from the most recent case action. Unused terms expire after seven days. A pending checkout escalates after 24 hours. Missing credit evidence and Finance reviews escalate after three calendar days. Corrections and final confirmations escalate after seven days. A hold never implies receipt or refund. Finance can release a case with a reason. Overdue assigned holds and disputes return to the queue for another reviewer.
