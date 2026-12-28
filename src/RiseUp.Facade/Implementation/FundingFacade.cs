@@ -46,10 +46,31 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         f.Events.Sort((x, y) => x.Id.CompareTo(y.Id));
         var business = await verification.BusinessStatusAsync(p.StartupId, ct);
         return Result.Success(new FundingRoom(f, p, actor.IsInvestor, actor.IsFounder,
-            Finance(actor) && f.ReviewerId == actor.AccountId, Hosted, Cap, business?.Complete == true));
+            Finance(actor) && f.ReviewerId == actor.AccountId, Hosted, Cap, business?.Complete == true,
+            f.ContractId is int contract ? await repo.AllocatedAsync(contract, ct) : 0));
     }
 
-    public async Task<Result<int>> StartAsync(Actor a, int startup, int investor, FundingTerms t, CancellationToken ct, byte[]? agreementPdf = null)
+    public async Task<Result<int>> InstallmentAsync(Actor actor, int id, decimal amount, Guid key, bool declared, CancellationToken ct)
+    {
+        if (!Enabled || !actor.IsInvestor) return Guard.Forbidden();
+        await using var tx = await uow.BeginTransactionAsync(ct);
+        var room = (await GetAsync(actor, id, ct)).Value;
+        if (room is not { IsInvestor: true, TermsAllowed: true, Case.Stage: Confirmed } || room.Case.Contract is not { } agreement)
+            return Guard.Forbidden();
+        if (amount > room.Remaining) return Invalid("The amount exceeds the unallocated agreement balance.");
+        var f = room.Case;
+        var terms = new FundingTerms(amount, f.Agreement, f.AgreedOn, f.Purpose, key, declared,
+            agreement.InvestmentType, agreement.Round, agreement.PaymentDue, agreement.TotalPaisa / 100m);
+        var result = await ProposeAsync(actor, room.Pair.StartupId, room.Pair.InvestorId, terms, ct, null, agreement);
+        if (result.IsSuccess) await tx.CommitAsync(ct);
+        return result;
+    }
+
+    public Task<Result<int>> StartAsync(Actor a, int startup, int investor, FundingTerms t, CancellationToken ct, byte[]? agreementPdf = null) =>
+        ProposeAsync(a, startup, investor, t, ct, agreementPdf, null);
+
+    private async Task<Result<int>> ProposeAsync(Actor a, int startup, int investor, FundingTerms t, CancellationToken ct,
+        byte[]? agreementPdf, FundingAgreement? existing)
     {
         if (!Enabled || !a.IsInvestor || a.InvestorId != investor) return Guard.Forbidden();
         if (!t.Declared) return Invalid("Confirm the agreed terms before sending.");
@@ -60,6 +81,8 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         if (t.InvestmentType == null || !FundingAgreement.Types.Contains(t.InvestmentType) ||
             t.Round == null || !FundingAgreement.Rounds.Contains(t.Round) || t.PaymentDue < Today)
             return Invalid("Choose an investment type, round and a payment deadline of today or later.");
+        if (t.AgreementTotal is decimal total && (!Valid(total) || total < t.Amount))
+            return Invalid("The agreement total must cover this transfer and have at most two decimals.");
         var termsEvent = new FundingEvent { ActorId = a.AccountId, Action = "Terms proposed" };
         if (agreementPdf != null && !await AttachAsync(termsEvent, agreementPdf, ct))
             return Invalid("Choose a clean, fictional agreement PDF up to 5 MB.");
@@ -71,10 +94,10 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         var f = new FundingCase
         {
             ConnectionId = p.Id, FounderId = p.FounderId, SenderId = p.SenderId, Beneficiary = p.Company,
-            Contract = new FundingAgreement
+            Contract = existing ?? new FundingAgreement
             {
                 InvestmentType = t.InvestmentType, Round = t.Round, PaymentDue = t.PaymentDue,
-                TotalPaisa = (long)(t.Amount * 100)
+                TotalPaisa = (long)((t.AgreementTotal ?? t.Amount) * 100)
             },
             RequestKey = t.RequestKey, Agreement = t.Agreement.Trim(), Purpose = t.Purpose.Trim(), AgreedOn = t.AgreedOn,
             AmountPaisa = (long)(t.Amount * 100), PriorPaisa = await repo.PreviousAsync(p.Id, ct)

@@ -57,6 +57,16 @@ public sealed class FundingController(IFundingFacade funding, IInvestmentFacade 
         return await Start(startup, investor, ct);
     }
 
+    [Authorize(Policy = Policies.Investor), HttpPost("{id:int}/installment")]
+    public async Task<IActionResult> Installment(int id, decimal amount, Guid key, bool declared, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return BadRequest();
+        var result = await funding.InstallmentAsync(Actor, id, amount, key, declared, ct);
+        if (result.Error.Code == ErrorCodes.Forbidden) return Forbid();
+        Flash(result);
+        return Redirect(result.IsSuccess ? $"/funding/{result.Value}" : $"/funding/{id}");
+    }
+
     [HttpGet("{id:int}")]
     public async Task<IActionResult> Room(int id, CancellationToken ct)
     {

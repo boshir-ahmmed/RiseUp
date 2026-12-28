@@ -28,8 +28,12 @@
                     </select>
                 </label>
             </div>
-            <label class="field"><span>Investment amount (BDT)</span>
+            <label class="field"><span>This transfer (BDT)</span>
                 <input class="input" type="number" name="Amount" id="fund-amount" min="0.01" step="0.01" max="999999999.99" required placeholder="0.00" value="@amount" data-cap="@Funding.Cap.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-hosted="@(Funding.Hosted ? 1 : 0)" />
+            </label>
+            <label class="field">Total agreement amount (BDT, optional)
+                <input class="input" type="number" name="AgreementTotal" step="0.01" min="0.01" max="999999999.99" value="@draft?.AgreementTotal?.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                <small>Leave blank for a single transfer. Enter a larger total to propose installments after this transfer is confirmed.</small>
             </label>
             <div class="row g2">@foreach(var n in new[]{250000,500000,1200000}) { <button class="btn tiny" type="button" data-amount="@n">@Ui.Bdt(n)</button> }</div>
             <div class="fund-note" id="fund-route" aria-live="polite">Choose an amount to preview eligible payment methods.</div>

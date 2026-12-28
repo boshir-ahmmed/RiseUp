@@ -73,10 +73,33 @@ public class FundingTests
         Task<T> Run<T>(Func<IFundingFacade, Task<T>> action) => host.Run(action);
         Task<IReadOnlyList<PublishedInvestment>> Portfolio() =>
             host.Run<IInvestmentFacade, IReadOnlyList<PublishedInvestment>>(x => x.ForInvestorAsync(1, default));
+        var originalId = 0;
         foreach (var amount in new[] { 300000, 1200000 })
         {
             var terms = new FundingTerms(amount, "D-01", date, "Fleet", Guid.NewGuid(), Declared: true, InvestmentType: "Equity", Round: "Seed");
-            var id = (await Run(x => x.StartAsync(investor, 1, 1, terms, default))).Value;
+            int id;
+            if (originalId == 0)
+            {
+                var invalid = await Run(x => x.StartAsync(investor, 1, 1, terms with { AgreementTotal = 10m }, default));
+                Assert.False(invalid.IsSuccess);
+                var file = "%PDF-1.7 fictional agreement"u8.ToArray();
+                id = originalId = (await Run(x => x.StartAsync(investor, 1, 1, terms with { AgreementTotal = 1500000m }, default, file))).Value;
+                var pdf = await host.Db(db => db.FundingEvents.Where(e => e.FundingCaseId == id && e.Fingerprint != null).Select(e => e.Id).SingleAsync());
+                Assert.Equal(file, (await Run(x => x.OpenAsync(founder, id, pdf, default))).Value);
+                Assert.False((await Run(x => x.OpenAsync(finance, id, pdf, default))).IsSuccess);
+            }
+            else
+            {
+                var key = Guid.NewGuid();
+                Task<Result<int>> Next(Actor who, decimal bdt) => Run(x => x.InstallmentAsync(who, originalId, bdt, key, true, default));
+                Assert.False((await Next(founder, amount)).IsSuccess);
+                Assert.False((await Next(investor, amount + 0.01m)).IsSuccess);
+                var result = await Next(investor, amount);
+                Assert.True(result.IsSuccess, result.Error.Message);
+                id = result.Value;
+                Assert.False((await Next(investor, amount)).IsSuccess);
+                Assert.Equal(0, (await Run(x => x.GetAsync(investor, id, default))).Value!.Remaining);
+            }
             async Task Act(Actor actor, string command)
             {
                 var v = await host.Db(db => db.FundingCases.Where(x => x.Id == id).Select(x => x.Version).SingleAsync());

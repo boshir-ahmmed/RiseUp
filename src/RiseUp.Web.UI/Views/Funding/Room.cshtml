@@ -200,6 +200,17 @@
                 <div><button class="btn" name="Command" value="@(f.Stage == Confirmed ? "challenge" : "appeal")">Send to Finance</button></div>
             </form>
         }
+        @if (investor && f.Stage == Confirmed && Model.Remaining > 0)
+        {
+            <form method="post" action="@url/installment" asp-antiforgery="true" class="sect stack g3">
+                <h2>Propose another installment</h2>
+                <p>@Ui.Bdt(Model.Remaining) available under @f.Agreement. Each installment needs fresh approval and its own evidence.</p>
+                <input type="hidden" name="key" value="@Guid.NewGuid()" />
+                <label class="field">Next transfer (BDT)<input class="input" type="number" name="amount" min="0.01" max="@Model.Remaining.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="0.01" required /></label>
+                <label class="check"><input type="checkbox" name="declared" value="true" required /> I confirm this installment under the same terms.</label>
+                <div><button class="btn pri">Send installment for review</button></div>
+            </form>
+        }
         @if (!f.Active && investor && f.Stage is not (Disputed or Appealed))
         {
             <a class="link" href="/funding/start/@Model.Pair.StartupId/@Model.Pair.InvestorId">Start another funding case →</a>
@@ -213,6 +224,8 @@
                     <div><dt>Amount</dt><dd>@Ui.Bdt(Model.Amount)</dd></div>
                     @if (f.Contract is { } agreement)
                     {
+                        <div><dt>Agreement total</dt><dd>@Ui.Bdt(agreement.TotalPaisa / 100m)</dd></div>
+                        <div><dt>Unallocated</dt><dd>@Ui.Bdt(Model.Remaining)</dd></div>
                         <div><dt>Investment</dt><dd>@agreement.InvestmentType · @agreement.Round</dd></div>
                         @if (agreement.PaymentDue is { } deadline) { <div><dt>Payment due</dt><dd>@deadline.ToString("dd MMM yyyy")</dd></div> }
                     }
