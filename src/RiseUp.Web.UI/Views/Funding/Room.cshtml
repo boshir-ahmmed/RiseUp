@@ -106,7 +106,7 @@
         else if (f.Stage is InvestorTotal or FounderTotal or Confirmed)
         {
             <div class="weave fund-sum">
-                <span>@(f.Stage == Confirmed ? "Confirmed demo total" : "Proposed demo total")</span>
+                <span>@(f.Stage == Confirmed ? "Demo total at confirmation" : "Proposed demo total")</span>
                 <strong>@Ui.Bdt(Model.Total)</strong>
                 <span>@f.Beneficiary · @Model.Pair.Investor</span>
                 <small>@(Model.Debit?.Fingerprint != null && Model.Credit?.Fingerprint != null ? "Two documents reviewed" : "Includes sample evidence") · Simulation only</small>

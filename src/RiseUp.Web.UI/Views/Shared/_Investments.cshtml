@@ -15,7 +15,6 @@
             }
             @if (demo.Count > 0)
             {
-                <span class="tag badge">Simulated · @demo.Sum(r => r.SimulatedTransfers) @(demo.Sum(r => r.SimulatedTransfers) == 1 ? "transfer" : "transfers")</span>
                 @if (demo.All(r => r.AmountBdt.HasValue)) { <span>Demo total · <strong>@Ui.Bdt(demo.Sum(r => r.AmountBdt))</strong></span> }
             }
             @if (Model.Rows.Any(r => r.DocumentReviewed)) {

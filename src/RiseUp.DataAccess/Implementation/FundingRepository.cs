@@ -56,13 +56,15 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
                             {
                                 p.StartupId, p.InvestorId, p.Company, p.Investor,
                                 Amount = f.FounderDiscloses && f.SenderDiscloses ? (long?)f.AmountPaisa : null,
-                                Date = f.Events.Where(e => e.Action == "Deposit evidence submitted").Max(e => e.ValueDate)
+                                Date = f.Events.Where(e => e.Action == "Deposit evidence submitted")
+                                    .OrderByDescending(e => e.Id).Select(e => e.ValueDate).FirstOrDefault()
                             }).ToListAsync(ct);
         return shared.Where(x => x.Date.HasValue)
             .GroupBy(x => new { x.StartupId, x.InvestorId, x.Company, x.Investor })
             .Select(g => new PublishedInvestment(g.Key.StartupId, g.Key.Company, g.Key.InvestorId, g.Key.Investor,
                 g.All(x => x.Amount.HasValue) ? g.Sum(x => x.Amount) / 100m : null,
-                g.Max(x => x.Date!.Value), false, g.Count()))
+                g.Max(x => x.Date!.Value), false, g.Count(),
+                g.OrderByDescending(x => x.Date).Select(x => new SharedTransfer(x.Date!.Value, x.Amount / 100m)).ToList()))
             .OrderByDescending(x => x.AsOf).ToList();
     }
 

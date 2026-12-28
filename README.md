@@ -45,7 +45,7 @@ Open https://localhost:7180. Demo password for every account: `Demo#2026pass`.
 
 ## Practise investor funding
 
-In Development, open **Connections → Start funding** as an investor. Follow the [three-role funding walkthrough](docs/FUNDING_SANDBOX.md) for hosted test checkout, fictional bank evidence, Finance review and mutual confirmation. The sandbox never moves money or publishes demo amounts.
+In Development, open **Connections → Start funding** as an investor. Follow the [three-role funding walkthrough](docs/FUNDING_SANDBOX.md) for hosted test checkout, fictional bank evidence, Finance review and mutual confirmation. No real money moves. Confirmed bank examples can appear on both Development profiles when both parties grant fresh listing consent. Amount sharing requires separate consent from both people.
 
 ## Try a payment without spending money
 

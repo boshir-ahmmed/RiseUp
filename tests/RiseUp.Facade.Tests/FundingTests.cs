@@ -128,6 +128,8 @@ public class FundingTests
         }
         var shared = Assert.Single(await Portfolio());
         Assert.Equal(2, shared.SimulatedTransfers);
+        Assert.Equal(2, shared.History!.Count);
+        Assert.Equal(1500000m, shared.History.Sum(x => x.AmountBdt));
         Assert.Equal(1500000m, shared.AmountBdt);
         var last = await host.Db(db => db.FundingCases.MaxAsync(f => f.Id));
         async Task Decide(Actor who, string cmd)

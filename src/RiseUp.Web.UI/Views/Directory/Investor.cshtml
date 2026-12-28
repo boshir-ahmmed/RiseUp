@@ -9,7 +9,9 @@
     ViewData["Title"] = i.Name;
     var verified = detail.Status == VerificationStatus.Verified;
     var request = Model.Profile.Request;
-    var confirmed = detail.Claims.Count(c => c.Confirmed);
+    var history = Model.Investments.Where(r => r.History != null)
+        .SelectMany(r => r.History!.Select(t => new { r.StartupId, r.StartupName, t.ValueDate, t.AmountBdt }))
+        .OrderByDescending(t => t.ValueDate).ToList();
     var ticket = i.TicketMinBdt is null ? "Verified founders only" : i.TicketMaxBdt > 0 ? $"{Ui.Bdt(i.TicketMinBdt)} – {Ui.Bdt(i.TicketMaxBdt)}" : "Not listed";
     var stages = i.Stages.Count > 0 ? string.Join(" · ", i.Stages.Select(Ui.Stage)) : "Not listed";
 }
@@ -41,7 +43,7 @@
     <dl class="stats">
         <div class="stat"><dt class="sm mut">Ticket range</dt><dd><b class="long">@ticket</b></dd></div>
         <div class="stat"><dt class="sm mut">Investment stages</dt><dd><b class="long">@(i.AnyStage ? "Any stage" : stages)</b></dd></div>
-        <div class="stat"><dt class="sm mut">Confirmed portfolio</dt><dd><b class="long"><a href="#confirmed-investments">@portfolioCount @(portfolioCount == 1 ? "startup" : "startups")</a>@if (simulated) { <small class="sm mut"> · Includes simulations</small> }</b></dd></div>
+        <div class="stat"><dt class="sm mut">Confirmed portfolio</dt><dd><b class="long"><a href="#confirmed-investments">@portfolioCount @(portfolioCount == 1 ? "startup" : "startups")</a>@if (simulated) { <small class="sm mut">Includes simulations</small> }</b></dd></div>
         <div class="stat"><dt class="sm mut">Based in</dt><dd><b class="long">@(string.IsNullOrWhiteSpace(i.Location) ? "Not listed" : i.Location)</b></dd></div>
     </dl>
     <nav class="tabs mt6 page-tabs" aria-label="On this investor profile">
@@ -81,8 +83,23 @@
             }
             <partial name="_Investments" model="(Model.Investments, false)" />
             <section id="investments" class="sect">
-                <header><h2>Additional investment claims</h2><span class="sm mut">@confirmed confirmed</span></header>
-                @if (detail.Claims.Count == 0) { <p class="mut">No additional investment claims listed.</p> }
+                <header><h2>Investment history</h2></header>
+                @if (history.Count == 0 && detail.Claims.Count == 0)
+                {
+                    <p class="sm mut">No shared transfers or additional investment claims.</p>
+                }
+                @foreach (var transfer in history)
+                {
+                    <div class="dossier-investment">
+                        <span class="dossier-monogram" aria-hidden="true">@Ui.Initials(transfer.StartupName)</span>
+                        <div>
+                            <a href="/startups/@transfer.StartupId"><strong>@transfer.StartupName</strong></a>
+                            <small>Simulated transfer · @transfer.ValueDate.ToString("dd MMM yyyy")</small>
+                        </div>
+                        <strong>@(transfer.AmountBdt.HasValue ? Ui.Bdt(transfer.AmountBdt) : "Amount private")</strong>
+                    </div>
+                }
+                @if (detail.Claims.Count > 0) { <h3 class="mt4">Additional investment claims</h3> }
                 <div class="rows">
                 @foreach (var claim in detail.Claims.OrderByDescending(c => c.Year).ThenBy(c => c.Startup))
                 {
