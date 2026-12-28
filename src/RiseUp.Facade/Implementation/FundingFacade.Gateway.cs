@@ -17,6 +17,7 @@ public sealed partial class FundingFacade
             return Guard.Forbidden("Sandbox checkout is unavailable for these terms.");
         var f = room.Case;
         if (f.Version != version) return Stale;
+        if (f.DueUtc() <= clock.UtcNow) return Invalid("The payment deadline passed. Review funding activity.");
         var order = $"RF-{Guid.NewGuid():N}"[..29];
         f.OrderNumber = order;
         var attempt = new FundingPaymentAttempt { OrderNumber = order, AmountPaisa = f.AmountPaisa };
@@ -69,7 +70,7 @@ public sealed partial class FundingFacade
             result.Amount == attempt.AmountPaisa / 100m && result.Currency == "BDT" &&
             !string.IsNullOrWhiteSpace(attempt.ProviderReference);
         var pair = await repo.PairAsync(f.ConnectionId, clock.UtcNow, ct);
-        if (!current || !matched || pair is not { Accessible: true, Eligible: true } || pair.Company != f.Beneficiary ||
+        if (!current || !matched || f.DueUtc() <= clock.UtcNow || pair is not { Accessible: true, Eligible: true } || pair.Company != f.Beneficiary ||
             pair.SenderId != f.SenderId || pair.FounderId != f.FounderId ||
             (await verification.BusinessStatusAsync(pair.StartupId, ct))?.Complete != true)
         {

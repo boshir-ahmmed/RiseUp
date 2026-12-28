@@ -25,7 +25,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
     private static bool Member(Actor a, FundingPair p, FundingCase f) => p.Accessible && p.FounderId == f.FounderId &&
         p.SenderId == f.SenderId && (a.IsFounder && a.StartupId == p.StartupId && a.AccountId == p.FounderId ||
         a.IsInvestor && a.InvestorId == p.InvestorId && a.AccountId == p.SenderId);
-    private static bool InQueue(FundingCase f) => f.Stage is Review or Hold || f.ReviewerId.HasValue || f.Attempts.Any(x => x.Status == AttemptStatus.Review);
+    private static bool InQueue(FundingCase f) => f.Stage is Review or Hold or Disputed or Appealed || f.ReviewerId.HasValue || f.Attempts.Any(x => x.Status == AttemptStatus.Review);
     private static bool CanReview(Actor a, FundingCase f) => Finance(a) && InQueue(f) &&
         (f.ReviewerId is null || f.ReviewerId == a.AccountId);
 
@@ -60,6 +60,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         await using var tx = await uow.BeginTransactionAsync(ct);
         var p = await repo.PairAsync(startup, investor, clock.UtcNow, ct);
         if (p is not { Accessible: true } || a.AccountId != p.SenderId) return Guard.Forbidden();
+        if (await repo.UnresolvedAsync(p.Id, ct)) return Invalid("Resolve the existing investment dispute before proposing new terms.");
         if (!p.Eligible) return Invalid("Check investor verification and affiliation, founder verification and startup publication before funding.");
         var f = new FundingCase
         {
@@ -83,7 +84,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
     private async Task<Result> MoveAsync(FundingCase f, FundingStatus next, Actor a, FundingEvent e, CancellationToken ct)
     {
         f.Stage = next;
-        f.Active = next is not (Closed or Confirmed or TestValidated);
+        f.Active = next is not (Closed or Confirmed or TestValidated or Disputed or Reversed or Refunded or Appealed);
         f.Version = Guid.NewGuid();
         e.ActorId = a.AccountId;
         f.Events.Add(e);
@@ -98,20 +99,53 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         return Result.Success(e.Action + ".");
     }
 
+    public async Task ProcessDeadlinesAsync(CancellationToken ct)
+    {
+        if (!Enabled) return;
+        foreach (var id in await repo.DueAsync(clock.UtcNow, ct))
+        {
+            var f = await repo.LoadAsync(id, ct);
+            if (f != null && f.DueUtc() <= clock.UtcNow && !(await TimeoutAsync(f, ct)).IsSuccess)
+                break; // Discard this scope after a concurrent update. The next tick retries.
+        }
+    }
+
+    private Task<Result> TimeoutAsync(FundingCase f, CancellationToken ct)
+    {
+        var unused = f.Stage is Terms or Choose or BankProof or GatewayFailed;
+        var reassignment = f.Stage is Hold or Disputed or Appealed;
+        f.ReviewerId = null;
+        return MoveAsync(f, unused ? Closed : reassignment ? f.Stage : Hold, Actor.System,
+            new() { Action = unused ? "Unused proposal expired" : reassignment ? "Overdue review returned to queue" : "Deadline reached · Finance review required" }, ct);
+    }
+
     public async Task<Result> ActAsync(Actor a, int id, FundingAction input, byte[]? pdf, CancellationToken ct)
+    {
+        await using var transaction = input.Command is "agree" or "confirm" or "challenge" or "uphold" or "refund" or "reverse" or "appeal"
+            ? await uow.BeginTransactionAsync(ct) : null;
+        var result = await ApplyAsync(a, id, input, pdf, ct);
+        if (transaction != null && result.IsSuccess) await transaction.CommitAsync(ct);
+        return result;
+    }
+
+    private async Task<Result> ApplyAsync(Actor a, int id, FundingAction input, byte[]? pdf, CancellationToken ct)
     {
         var r = await GetAsync(a, id, ct);
         if (r.Value is not { } room) return Result.Failure(r.Error);
         var f = room.Case;
         if (input.Version != f.Version) return Result.Failure(Stale);
+        if (f.DueUtc() <= clock.UtcNow)
+            return await TimeoutAsync(f, ct);
         if (input.Command is "accept" or "receipt" or "deposit" or "match" or "agree" or "confirm" && !input.Declared)
             return Result.Failure(Invalid("Accept the declaration for this step to continue."));
         var investor = room.IsInvestor;
         var founder = room.IsFounder;
         var reviewer = room.Assigned;
-        var note = input.Command is "resolve-attempts" or "issue" or "hold" or "fix-debit" or "fix-credit" or "reject" ? input.Note?.Trim() : null;
+        var needsReason = input.Command is "resolve-attempts" or "issue" or "hold" or "fix-debit" or "fix-credit" or "reject"
+            or "release" or "challenge" or "appeal" or "uphold" or "reverse" or "refund" or "resume";
+        var note = needsReason ? input.Note?.Trim() : null;
         if (note?.Length > 400) return Result.Failure(Invalid("Keep notes under 400 characters."));
-        if (input.Command is "resolve-attempts" or "issue" or "hold" or "fix-debit" or "fix-credit" or "reject" && string.IsNullOrEmpty(note))
+        if (needsReason && string.IsNullOrEmpty(note))
             return Result.Failure(Invalid("Give a short reason without including sensitive account details."));
         if (input.Command is "accept" or "bank" or "receipt" or "deposit" or "match" or "agree" or "confirm" &&
             !room.TermsAllowed)
@@ -123,6 +157,19 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             if (input.Command is "accept" or "match" or "agree" or "confirm")
                 await DeclareAsync(a, f, input.Command, input.Version, ct);
             return await MoveAsync(f, next, a, new() { Action = action, Note = note }, ct);
+        }
+
+        if ((input.Command == "agree" && investor && f.Stage == InvestorTotal) ||
+            (input.Command == "confirm" && founder && f.Stage == FounderTotal))
+        {
+            if (await repo.UnresolvedAsync(f.ConnectionId, ct))
+                return Result.Failure(Invalid("Resolve the open dispute before confirming another transfer."));
+            var previous = await repo.PreviousAsync(f.ConnectionId, ct);
+            if (f.PriorPaisa != previous)
+            {
+                f.PriorPaisa = previous;
+                return await MoveAsync(f, InvestorTotal, a, new() { Action = "Prior balance changed · approve the updated total" }, ct);
+            }
         }
 
         switch (input.Command)
@@ -141,7 +188,27 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
                 return await SubmitProofAsync(room, a, input, pdf, ct);
             case "issue" when (investor || founder) && f.Stage is GatewayPending or Deposit or Review or CorrectInvestor or CorrectFounder or InvestorTotal or FounderTotal:
                 return await Move(Hold, "Transfer disputed");
-            case "claim" when room.Finance && f.ReviewerId is null && (f.Stage is Review or Hold || room.NeedsReconciliation):
+            case "challenge" when (investor || founder) && f.Stage == Confirmed:
+                f.ReviewerId = null;
+                f.SenderLists = f.FounderLists = f.SenderDiscloses = f.FounderDiscloses = false;
+                return await Move(Disputed, "Confirmed transfer disputed");
+            case "appeal" when (investor || founder) && f.Stage is Refunded or Reversed &&
+                !f.Events.Any(e => e.Action == "Decision appealed"):
+                f.ReviewerId = null;
+                return await Move(Appealed, "Decision appealed");
+            case "release" when reviewer && (f.Stage is Review or Hold or Disputed or Appealed || room.NeedsReconciliation):
+                f.ReviewerId = null;
+                return await Move(f.Stage, "Reviewer released assignment");
+            case "uphold" when reviewer && f.Stage is Disputed or Appealed && room.PaymentAllowed:
+                return await Move(Confirmed, "Finance upheld the confirmed transfer");
+            case "refund" when reviewer && f.Stage is Disputed or Appealed:
+                return await Move(Refunded, "Simulated full refund recorded");
+            case "reverse" when reviewer && f.Stage is Disputed or Appealed:
+                return await Move(Reversed, "Simulated reversal recorded");
+            case "resume" when reviewer && f.Stage == Hold && room.Debit != null && room.Credit != null &&
+                f.OrderNumber == null && !room.NeedsReconciliation:
+                return await Move(Review, "Finance reopened evidence review");
+            case "claim" when room.Finance && f.ReviewerId is null && (f.Stage is Review or Hold or Disputed or Appealed || room.NeedsReconciliation):
                 f.ReviewerId = a.AccountId;
                 return await Move(f.Stage, "Finance reviewer assigned");
             case "resolve-attempts" when reviewer && room.NeedsReconciliation:
@@ -163,6 +230,10 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
                 foreach (var entry in new[] { d, c })
                     if (entry.Fingerprint != null && !await repo.OpenedAsync(a.AccountId!.Value, $"funding:{id}/file:{entry.Id}", ct))
                         return Result.Failure(Invalid("Open both current PDF attachments before matching evidence."));
+                if (await repo.DuplicateAsync(f.Id, d.Reference, d.Fingerprint, ct) ||
+                    await repo.DuplicateAsync(f.Id, d.Reference, c.Fingerprint, ct) ||
+                    d.Fingerprint != null && d.Fingerprint == c.Fingerprint)
+                    return Result.Failure(Invalid("Resolve duplicate proof before matching."));
                 f.MatchedReference = d.Reference;
                 return await Move(InvestorTotal, "Finance matched the evidence");
             case "agree" when investor && f.Stage == InvestorTotal:

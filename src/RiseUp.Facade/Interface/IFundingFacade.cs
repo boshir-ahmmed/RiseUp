@@ -28,6 +28,7 @@ public interface IFundingFacade
     bool Enabled { get; }
     decimal Cap { get; }
     bool Hosted { get; }
+    Task ProcessDeadlinesAsync(CancellationToken ct);
     Task<Result<List<FundingEntry>>> ListAsync(Actor actor, CancellationToken ct);
     Task<Result<FundingRoom>> GetAsync(Actor actor, int id, CancellationToken ct);
     Task<Result<int>> StartAsync(Actor actor, int startup, int investor, FundingTerms terms, CancellationToken ct);

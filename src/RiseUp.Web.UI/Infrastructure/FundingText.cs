@@ -11,6 +11,7 @@ public static class FundingText
         GatewayFailed => "Declined or cancelled", TestValidated => "Test validated", BankProof => "Proof needed",
         Deposit => "Check deposit", Review => "Finance review", CorrectFounder => "Replace credit advice",
         CorrectInvestor => "Replace receipt", Hold => "On hold", InvestorTotal => "Investor confirmation",
+        Disputed => "Disputed", Appealed => "Appeal in review", Reversed => "Reversed", Refunded => "Refunded",
         FounderTotal => "Founder confirmation", Confirmed => "Confirmed", Closed => "Closed", _ => "Pending"
     };
 }

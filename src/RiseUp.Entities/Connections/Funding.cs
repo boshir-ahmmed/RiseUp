@@ -6,11 +6,21 @@ namespace RiseUp.Entities.Connections;
 public enum FundingStatus
 {
     Terms, Choose, GatewayPending, GatewayFailed, TestValidated, BankProof, Deposit,
-    Review, CorrectInvestor, CorrectFounder, Hold, InvestorTotal, FounderTotal, Confirmed, Closed
+    Review, CorrectInvestor, CorrectFounder, Hold, InvestorTotal, FounderTotal, Confirmed, Closed, Disputed, Reversed, Refunded, Appealed
 }
 
 public sealed class FundingCase : BaseEntity, IConcurrencyAware
 {
+    public DateTime? DueUtc() => Stage switch
+    {
+        FundingStatus.GatewayPending => (UpdatedAtUtc ?? CreatedAtUtc).AddHours(24),
+        FundingStatus.Deposit or FundingStatus.Review => (UpdatedAtUtc ?? CreatedAtUtc).AddDays(3),
+        FundingStatus.Hold or FundingStatus.Disputed or FundingStatus.Appealed when ReviewerId.HasValue =>
+            (UpdatedAtUtc ?? CreatedAtUtc).AddDays(3),
+        FundingStatus.Hold or FundingStatus.Disputed or FundingStatus.Appealed => null,
+        _ when Active => (UpdatedAtUtc ?? CreatedAtUtc).AddDays(7),
+        _ => null
+    };
     public const string SharingDecision = "Demo profile sharing updated";
     public bool SharedBy(int accountId) => Events.Any(e => e.ActorId == accountId && e.Action == SharingDecision);
     public Guid Version { get; set; }
