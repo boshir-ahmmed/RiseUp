@@ -148,15 +148,39 @@ if (ask) {
 const send = document.querySelector('[data-review-pitch]');
 if (send) {
   const dialog = document.querySelector('.pitch-review');
+  const note = send.form.elements.text;
+  const label = send.textContent;
   let reviewed = false;
+  let sending = false;
+  function markSending() {
+    sending = true;
+    send.disabled = true;
+    send.textContent = 'Checking and sending…';
+  }
+  window.addEventListener('pageshow', () => {
+    if (!sending) return;
+    sending = false;
+    send.disabled = false;
+    send.textContent = label;
+  });
+  note.addEventListener('input', () => note.setCustomValidity(''));
   send.form.addEventListener('submit', event => {
-    if (reviewed || event.submitter?.hasAttribute('formnovalidate')) return;
+    if (sending) { event.preventDefault(); return; }
+    if (event.submitter?.hasAttribute('formnovalidate')) return;
+    if (note.value.trim().length < note.minLength) {
+      event.preventDefault();
+      note.setCustomValidity('Write at least ' + note.minLength + ' characters explaining the opportunity.');
+      note.reportValidity();
+      return;
+    }
+    if (reviewed) { markSending(); return; }
     const recipient = send.form.querySelector('#pitch-investor').selectedOptions[0];
     const files = [...send.form.querySelectorAll('[name=documentIds]:checked')].map(el => el.closest('label').innerText.trim());
     if (!desktop.matches || !dialog?.showModal) {
       const message = ['Send to ' + recipient.textContent.trim() + '?', 'Documents: ' + (files.join(', ') || 'None'),
         'One credit will be spent on delivery. This cannot be undone.'];
-      if (!window.confirm(message.join('\n\n'))) event.preventDefault();
+      if (window.confirm(message.join('\n\n'))) markSending();
+      else event.preventDefault();
       return;
     }
     event.preventDefault();

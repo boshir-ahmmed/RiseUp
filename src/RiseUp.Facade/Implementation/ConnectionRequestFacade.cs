@@ -128,6 +128,8 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         // Moderation runs without database locks. Re-read the submitted draft inside the
         // serializable transaction before applying any result, including a rejection.
         await using var tx = await uow.BeginTransactionAsync(ct);
+        // Serialize competing debits before either sender takes shared locks on the same draft or pair.
+        var wallet = safety.Outcome == SafetyOutcome.Approve ? await wallets.GetForDebitAsync(startup.Id, ct) : null;
         var latest = await requests.ReadDraftSnapshotAsync(draft.Id, ct);
         if (latest is null || latest.StartupId != startup.Id || latest.SendKey != request.IdempotencyKey ||
             latest.InvestorId != request.InvestorId || latest.Text != request.Text)
@@ -169,7 +171,8 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         }
 
         await requests.ExpirePairAsync(startup.Id, request.InvestorId, clock.UtcNow, ct);
-        var wallet = (await wallets.GetByStartupAsync(startup.Id, ct))!;
+        if (wallet is null || (wallet.WelcomeBalance <= 0 && wallet.PurchasedBalance <= 0))
+            return new Error(ErrorCodes.InsufficientTokens, "You have no credits left. Your pitch is saved as a draft.");
         var bucket = wallet.WelcomeBalance > 0 ? TokenBucket.Welcome : TokenBucket.Purchased;   // FR-125
         if (bucket == TokenBucket.Welcome) wallet.WelcomeBalance--; else wallet.PurchasedBalance--;
         var now = clock.UtcNow;
