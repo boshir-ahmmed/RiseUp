@@ -1,0 +1,58 @@
+@model List<FundingEntry>
+@{
+    var actor = CurrentActor.From(User);
+    var finance = actor.IsAnyAdmin;
+    var title = finance ? "Funding review" : actor.IsFounder ? "Incoming funding" : "Funding activity";
+    ViewData["Title"] = title;
+    var tab = Context.Request.Query["tab"].ToString();
+    bool NeedsAction(FundingCase f) => finance ? f.Stage is Review or Hold : actor.IsInvestor ?
+        f.Stage is Choose or GatewayPending or GatewayFailed or BankProof or CorrectInvestor or InvestorTotal :
+        f.Stage is Terms or Deposit or CorrectFounder or FounderTotal;
+    var selected = Model.Where(x => tab switch {
+        "action" => NeedsAction(x.Case), "hold" => x.Case.Stage == Hold,
+        "complete" => !x.Case.Active, "gateway" => x.Case.OrderNumber != null, _ => true
+    }).ToList();
+}
+<div class="fund">
+    <div class="fund-between"><span class="fund-test">Sandbox · No real funds</span>
+        @if (!finance) { <a class="link" href="/discover/connected">Connections →</a> }
+        else { <a class="link" href="/admin/finance">Payments &amp; ledger →</a> }
+    </div>
+    <header class="fund-between mt5">
+        <div><h1>@title</h1><p class="mut">@(finance ? "Claim an unassigned case to review both sides of a transfer." : "Follow each practice transfer from agreed terms to confirmation.")</p></div>
+        @if (actor.IsInvestor) { <a class="btn pri" href="/discover/connected"><partial name="_Icon" model='"plus"' /> Start funding</a> }
+    </header>
+    <nav class="tabs mt6" aria-label="Funding filters">
+        @foreach (var (key, text) in new[] { ("", "All cases"), ("action", $"Needs action ({Model.Count(x => NeedsAction(x.Case))})"), ("hold","On hold"), ("gateway", "Gateway tests"), ("complete", "Completed & closed") })
+        {
+            <a href="/funding?tab=@key" aria-current="@(tab == key ? "page" : null)" class="@(tab == key ? "active" : "")">@text</a>
+        }
+    </nav>
+    @if (selected.Count == 0)
+    {
+        <section class="empty"><h2>@(Model.Count == 0 ? "No transfers yet" : "No transfers in this view")</h2>
+        @if (Model.Count > 0) { <a class="link" href="/funding">Show all cases</a> }
+        else if (actor.IsInvestor) { <p>Choose a connected startup and select Start funding.</p><a class="btn pri" href="/discover/connected">Choose a startup</a> }
+        else { <p>@(finance ? "New cases appear here when both parties submit evidence or a transfer needs investigation." : "When a connected investor proposes terms, review them here.")</p> }
+        </section>
+    }
+    else
+    {
+        <table class="tbl mt5">
+            <thead><tr><th>Case</th><th>Startup &amp; investor</th><th>Amount</th><th>Status</th><th>Updated</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var item in selected)
+            {
+                var f = item.Case;
+                <tr><td><a class="link" href="/funding/@f.Id">RF-@f.Id</a></td>
+                <td><b>@f.Beneficiary</b><div class="sm mut">@item.Pair.Investor</div></td>
+                <td>@Ui.Bdt(f.AmountPaisa/100m)</td>
+                <td><span class="fund-status @(f.Stage == Hold ? "issue" : NeedsAction(f) ? "todo" : "")">@FundingText.Label(f.Stage)</span></td>
+                <td class="sm mut">@Ui.Dhaka(f.UpdatedAtUtc ?? f.CreatedAtUtc)</td>
+                <td><a class="btn tiny" href="/funding/@f.Id">@(NeedsAction(f) ? "Review" : "Details") →</a></td></tr>
+            }
+            </tbody>
+        </table>
+    }
+    <p class="fund-note mt6">These simulations never change wallet credits, public profiles or recorded investments. Use fictional information only.</p>
+</div>

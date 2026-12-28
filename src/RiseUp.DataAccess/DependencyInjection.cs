@@ -42,6 +42,7 @@ public static class DependencyInjection
         services.AddSingleton<IPdfWatermarker, PdfWatermarker>();
         services.AddSingleton<IPdfPageRenderer, PdfPageRenderer>();
         services.AddScoped<IInvestorRepository, InvestorRepository>();
+        services.AddScoped<IFundingRepository, FundingRepository>();
         services.AddScoped<IInvestmentRepository, InvestmentRepository>();
         services.AddScoped<IConnectionRepository, ConnectionRepository>();
         services.AddScoped<IConversationRepository, ConversationRepository>();

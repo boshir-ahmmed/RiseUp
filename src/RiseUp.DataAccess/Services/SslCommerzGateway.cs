@@ -50,14 +50,17 @@ public sealed class SslCommerzGateway(SslCommerzOptions settings, HttpClient htt
                 throw new InvalidDataException("Use localhost or configure the public HTTPS origin for checkout.");
             origin = local.GetLeftPart(UriPartial.Authority);
         }
+        var funding = orderNumber.StartsWith("RF-", StringComparison.Ordinal);
+        if (funding && !settings.TestMode) throw new InvalidOperationException("Funding is sandbox only.");
+        var callback = origin + (funding ? "/funding" : "/payments");
         var data = Credentials();
         data["tran_id"] = orderNumber;
         data["total_amount"] = amountBdt.ToString("0.00", CultureInfo.InvariantCulture);
         data["currency"] = "BDT";
-        data["success_url"] = data["cancel_url"] = data["fail_url"] = origin + "/payments/return";
+        data["success_url"] = data["cancel_url"] = data["fail_url"] = callback + "/return";
         // A provider cannot reach a developer's loopback address. Verify the browser return
         // server-to-server and keep the order lookup available if the browser closes.
-        if (!new Uri(origin).IsLoopback) data["ipn_url"] = origin + "/payments/sslcommerz/ipn";
+        if (!new Uri(origin).IsLoopback) data["ipn_url"] = callback + "/sslcommerz/ipn";
         data["cus_name"] = customer.Name;
         data["cus_email"] = customer.Email;
         data["cus_phone"] = customer.Phone;
@@ -67,7 +70,7 @@ public sealed class SslCommerzGateway(SslCommerzOptions settings, HttpClient htt
         data["cus_country"] = customer.Billing.Country;
         data["shipping_method"] = "NO";
         data["num_of_item"] = "1";
-        data["product_name"] = "RiseUp Credits";
+        data["product_name"] = funding ? "RiseUp funding simulation" : "RiseUp Credits";
         data["product_category"] = "Digital services";
         data["product_profile"] = "non-physical-goods";
         data["emi_option"] = "0";

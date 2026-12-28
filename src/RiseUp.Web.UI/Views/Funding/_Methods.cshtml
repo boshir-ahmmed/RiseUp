@@ -1,0 +1,42 @@
+@model FundingRoom
+@{
+    var f = Model.Case;
+    var fee = decimal.Round(Model.Amount * 0.025m, 2, MidpointRounding.AwayFromZero);
+}
+@if (f.Stage == GatewayFailed)
+{
+    <p class="fund-note alert">No test payment was validated. Check your previous attempt before trying again.</p>
+}
+@if (Model.GatewayAllowed)
+{
+    <section class="sect stack g4">
+        <div class="fund-between"><h2>SSLCOMMERZ sandbox</h2><img width="125" src="/brand/payments/sslcommerz.png" alt="SSLCOMMERZ" /></div>
+        <p>Choose a payment method on the hosted test page. Use test details only. A channel may have a lower limit.</p>
+        <div class="fund-brands">
+            @foreach (var logo in new[]{"bkash", "nagad", "rocket", "upay", "visa", "mastercard"})
+            { <img src="/brand/payments/@(logo).svg" alt="@logo" /> }
+        </div>
+        <dl class="fund-lines">
+            <div><dt>Illustrative fee · 2.5%</dt><dd>@Ui.Bdt(fee)</dd></div>
+            <div><dt>Illustrative net after fee</dt><dd>@Ui.Bdt(Model.Amount - fee)</dd></div>
+        </dl>
+        <p class="sm mut">Actual fees vary by agreement. A validated checkout creates a test receipt only.</p>
+        <a class="link sm" href="https://sandbox.sslcommerz.com/docs#payment-process-environment" target="_blank" rel="noopener noreferrer">View SSLCOMMERZ test cards and OTPs ↗</a>
+        <form method="post" action="/funding/@f.Id/checkout" asp-antiforgery="true">
+            <input type="hidden" name="Version" value="@f.Version" />
+            <button class="btn pri"><partial name="_Icon" model='"lock"' /> Open sandbox checkout · @Ui.Bdt(Model.Amount)</button>
+        </form>
+    </section>
+}
+else
+{
+    <p class="fund-note alert"><b>Bank transfer only.</b>
+    @if (Model.Hosted && Model.Cap >= 10) { <span>Test checkout accepts ৳10 through @Ui.Bdt(Model.Cap). Do not split the amount to bypass this limit.</span> }
+    else { <span>Hosted test checkout is unavailable.</span> }</p>
+}
+<form class="sect stack g4" method="post" action="/funding/@f.Id/act" asp-antiforgery="true">
+    <input type="hidden" name="Version" value="@f.Version" />
+    <h2>Direct bank transfer</h2>
+    <p>Practise a transfer to the startup’s sample account. Attach a fictional receipt and ask the founder to check the credit independently.</p>
+    <div><button class="btn @(!Model.GatewayAllowed ? "pri" : "")" name="Command" value="bank"><partial name="_Icon" model='"bank"' /> View bank instructions</button></div>
+</form>

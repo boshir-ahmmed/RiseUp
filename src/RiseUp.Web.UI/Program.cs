@@ -32,6 +32,10 @@ builder.Services.AddDataAccess(builder.Configuration, builder.Environment.IsProd
 builder.Services.AddAi(builder.Configuration, builder.Environment.IsProduction());
 builder.Services.AddSingleton<RiseUp.Entities.Abstractions.IBusinessFieldProtection, BusinessFieldProtection>();
 builder.Services.AddFacade();
+builder.Services.AddSingleton<RiseUp.Facade.Investments.IFundingProtector, RiseUp.Web.UI.Infrastructure.FundingProtector>();
+builder.Services.AddSingleton(new RiseUp.Facade.Investments.FundingOptions(
+    builder.Environment.IsDevelopment() && builder.Configuration.GetValue("Funding:Enabled", true),
+    builder.Configuration.GetValue("Funding:GatewayCapBdt", 500000m)));
 builder.Services.AddScoped<WorkspaceSession>();
 if (!builder.Environment.IsDevelopment())
     builder.Services.PostConfigure<RiseUp.DataAccess.Services.MfaOptions>(options => options.AllowDemoCodes = false);

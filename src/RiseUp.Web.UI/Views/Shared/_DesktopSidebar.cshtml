@@ -1,5 +1,6 @@
 @using RiseUp.Web.UI.Components
 @model ShellModel
+@inject FundingOptions Funding
 @{
     var a = Model.Actor;
     var s = Model.Shell;
@@ -29,6 +30,8 @@
                 "/profile-evidence" => "file",
                 _ => "shield"
             }, n.Badge)).ToArray()));
+        if (Funding.Enabled && a.IsAdmin(AdminRole.FinanceAdmin))
+            groups.Add(("Funding", [new("/funding", "Funding review", "bank")]));
     }
     else if (member)
     {
@@ -39,6 +42,7 @@
                 new("/pitches", "Pitch Studio", "pitch"),
                 new("/requests", "Requests", "inbox", s.PendingBadge),
                 new("/discover/connected", "Connections", "hand"),
+                new("/funding", "Funding activity", "bank"),
                 new("/conversations", "Messages", "msg", s.UnreadMessages)
             ]));
             groups.Add(("My startup", [
@@ -55,6 +59,7 @@
                 new("/requests", "Pitches", "inbox", s.PendingBadge),
                 new("/shortlist", "Shortlist", "star"),
                 new("/discover/connected", "Connections", "hand"),
+                new("/funding", "Funding activity", "bank"),
                 new("/conversations", "Messages", "msg", s.UnreadMessages)
             ]));
             groups.Add(("Account", [
@@ -90,6 +95,7 @@
             <h2 id="sidebar-group-@i" class="@(i == 0 ? "sr" : null)">@group.Title</h2>
             @foreach (var item in group.Links)
             {
+                if (item.Href == "/funding" && !Funding.Enabled) continue;
                 var active = item.Href switch
                 {
                     "/verification" => Model.IsOn("/verification") || member && Model.IsOn("/profile-evidence"),

@@ -1,0 +1,61 @@
+@model FundingRoom
+@{
+    var f = Model.Case;
+    var url = $"/funding/{f.Id}";
+    var d = Model.Debit;
+    var c = Model.Credit;
+}
+@if (!Model.Assigned)
+{
+    <form class="card pad stack g4" method="post" action="@url/act" asp-antiforgery="true">
+        <h2>Unassigned case</h2>
+        <p>Claim this case to compare the original evidence. RiseUp logs each document you open.</p>
+        <input type="hidden" name="Version" value="@f.Version" />
+        <div><button class="btn pri" name="Command" value="claim">Assign to me</button></div>
+    </form>
+}
+else
+{
+    @if (d != null)
+    {
+        <table class="tbl">
+            <thead><tr><th>Field</th><th>Investor receipt</th><th>Founder credit</th></tr></thead>
+            <tbody>
+                <tr><td>Amount</td><td>@Ui.Bdt(d.AmountPaisa/100m)</td><td>@Ui.Bdt(c?.AmountPaisa/100m)</td></tr>
+                <tr><td>Value date</td><td>@d.ValueDate?.ToString("dd MMM yyyy")</td><td>@c?.ValueDate?.ToString("dd MMM yyyy")</td></tr>
+                <tr><td>Bank reference</td><td>@d.Reference</td><td>@c?.Reference</td></tr>
+                <tr><td>Evidence</td>
+                    @foreach (var item in new[]{ d, c })
+                    {
+                        <td>@if (item == null) { <span>Missing</span> }
+                            else if (item.Fingerprint == null) { <span>Sample entry</span> }
+                            else { <a class="link" href="@url/file/@item.Id">Open PDF</a> }</td>
+                    }
+                </tr>
+            </tbody>
+        </table>
+    }
+    @if (f.Stage == Review)
+    {
+        <form class="sect stack g4" method="post" action="@url/act" asp-antiforgery="true">
+            <input type="hidden" name="Version" value="@f.Version" />
+            <label class="check"><input type="checkbox" required /> I compared both entries and checked the amount, parties, reference and account.</label>
+            <p class="mut sm">A match records Finance’s review. The investor and founder still need to confirm the total.</p>
+            <div><button class="btn pri" name="Command" value="match">Mark evidence matched</button></div>
+        </form>
+    }
+    <form class="sect stack g4" method="post" action="@url/act" asp-antiforgery="true">
+        <input type="hidden" name="Version" value="@f.Version" />
+        <h2>Resolve an issue</h2>
+        <label class="field"><span>Reason visible to both parties</span><textarea class="input" name="Note" maxlength="400" required placeholder="Explain what needs to change. Omit private account details."></textarea></label>
+        <div class="row g3">
+            @if (f.OrderNumber == null)
+            {
+                <button class="btn" name="Command" value="fix-debit">Request investor correction</button>
+                <button class="btn" name="Command" value="fix-credit">Request founder correction</button>
+            }
+            @if (f.Stage != Hold) { <button class="btn" name="Command" value="hold">Place on hold</button> }
+            <button class="btn" name="Command" value="reject">Close without confirmation</button>
+        </div>
+    </form>
+}

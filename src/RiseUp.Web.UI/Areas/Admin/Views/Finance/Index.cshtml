@@ -1,6 +1,11 @@
 @model FinanceOrdersViewModel
+@inject RiseUp.Facade.Investments.FundingOptions Funding
 @{ ViewData["Title"] = "Payments & ledger"; }
 <header class="head"><div><h1>Payments &amp; ledger</h1><p>Find a credit purchase, check settlement or record an adjustment.</p></div></header>
+@if (Funding.Enabled && CurrentActor.From(User).IsAdmin(AdminRole.FinanceAdmin))
+{
+    <p class="mt4"><a class="btn" href="/funding">Review sandbox funding →</a></p>
+}
 <form method="get" action="/admin/finance" class="toolbar">
     <label class="field"><span>Search all orders</span><input class="input" type="search" name="q" value="@Model.Query" placeholder="Order number or provider reference" /></label>
     <label class="field"><span>Payment status</span><select class="input" name="status"><option value="">All statuses</option>

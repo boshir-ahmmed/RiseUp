@@ -1,0 +1,39 @@
+using RiseUp.Entities.Abstractions;
+using RiseUp.Entities.Connections;
+using RiseUp.Facade.Common;
+using RiseUp.Framework.Results;
+
+namespace RiseUp.Facade.Investments;
+
+public sealed record FundingOptions(bool Enabled, decimal GatewayCap);
+public sealed record FundingTerms(decimal Amount, string? Agreement, DateOnly AgreedOn, string? Purpose, Guid RequestKey);
+public sealed record FundingAction(Guid Version, string? Command, string? Note = null, string? Reference = null,
+    DateOnly? ValueDate = null, decimal? Amount = null, bool List = false, bool Disclose = false, bool Sample = false);
+public sealed record FundingRoom(FundingCase Case, FundingPair Pair, bool IsInvestor, bool IsFounder,
+    bool Assigned, bool Hosted, decimal Cap)
+{
+    public decimal Amount => Case.AmountPaisa / 100m;
+    public decimal Total => Case.PriorPaisa / 100m + Amount;
+    public bool GatewayAllowed => Hosted && Amount >= 10 && Amount <= Cap;
+    public bool Finance => !IsInvestor && !IsFounder;
+    public FundingEvent? Debit => Case.Events.LastOrDefault(e => e.Action == "Transfer receipt submitted");
+    public FundingEvent? Credit => Case.Events.LastOrDefault(e => e.Action == "Deposit evidence submitted");
+}
+public interface IFundingFacade
+{
+    bool Enabled { get; }
+    decimal Cap { get; }
+    bool Hosted { get; }
+    Task<Result<List<FundingEntry>>> ListAsync(Actor actor, CancellationToken ct);
+    Task<Result<FundingRoom>> GetAsync(Actor actor, int id, CancellationToken ct);
+    Task<Result<int>> StartAsync(Actor actor, int startup, int investor, FundingTerms terms, CancellationToken ct);
+    Task<Result> ActAsync(Actor actor, int id, FundingAction action, byte[]? pdf, CancellationToken ct);
+    Task<Result<byte[]>> OpenAsync(Actor actor, int id, int eventId, CancellationToken ct);
+    Task<Result<string>> CheckoutAsync(Actor actor, int id, Guid version, Uri? origin, CancellationToken ct);
+    Task<Result> ReconcileAsync(string order, CancellationToken ct);
+}
+public interface IFundingProtector
+{
+    byte[] Protect(byte[] pdf);
+    byte[] Unprotect(byte[] pdf);
+}

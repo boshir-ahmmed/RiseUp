@@ -1,0 +1,42 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace RiseUp.DataAccess.Migrations;
+
+internal static class SqliteFunding
+{
+    internal static async Task UpgradeAsync(RiseUpDbContext db)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS FundingCases (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT, CreatedAtUtc TEXT NOT NULL, UpdatedAtUtc TEXT,
+                Version TEXT NOT NULL, RequestKey TEXT NOT NULL, ConnectionId INTEGER NOT NULL REFERENCES Connections(Id),
+                FounderId INTEGER NOT NULL REFERENCES UserAccounts(Id), SenderId INTEGER NOT NULL REFERENCES UserAccounts(Id),
+                ReviewerId INTEGER REFERENCES UserAccounts(Id), Agreement TEXT NOT NULL, Purpose TEXT NOT NULL,
+                Beneficiary TEXT NOT NULL, AgreedOn TEXT NOT NULL, AmountPaisa INTEGER NOT NULL, PriorPaisa INTEGER NOT NULL,
+                Stage INTEGER NOT NULL, Active INTEGER NOT NULL, OrderNumber TEXT, ProviderReference TEXT, MatchedReference TEXT,
+                SenderLists INTEGER NOT NULL, SenderDiscloses INTEGER NOT NULL, FounderLists INTEGER NOT NULL, FounderDiscloses INTEGER NOT NULL,
+                CONSTRAINT CK_Funding_Amount CHECK(AmountPaisa BETWEEN 1 AND 99999999999 AND PriorPaisa >= 0));
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_FundingCases_ConnectionId ON FundingCases(ConnectionId) WHERE Active = 1;
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_FundingCases_RequestKey ON FundingCases(RequestKey);
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_FundingCases_OrderNumber ON FundingCases(OrderNumber) WHERE OrderNumber IS NOT NULL;
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_FundingCases_ProviderReference ON FundingCases(ProviderReference) WHERE ProviderReference IS NOT NULL;
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_FundingCases_MatchedReference ON FundingCases(MatchedReference) WHERE MatchedReference IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS IX_FundingCases_FounderId ON FundingCases(FounderId);
+            CREATE INDEX IF NOT EXISTS IX_FundingCases_SenderId ON FundingCases(SenderId);
+            CREATE INDEX IF NOT EXISTS IX_FundingCases_ReviewerId ON FundingCases(ReviewerId);
+            CREATE TABLE IF NOT EXISTS FundingEvents (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT, CreatedAtUtc TEXT NOT NULL, UpdatedAtUtc TEXT,
+                FundingCaseId INTEGER NOT NULL REFERENCES FundingCases(Id) ON DELETE CASCADE, ActorId INTEGER,
+                Action TEXT NOT NULL, Note TEXT, Reference TEXT, AmountPaisa INTEGER, ValueDate TEXT, Fingerprint TEXT);
+            CREATE INDEX IF NOT EXISTS IX_FundingEvents_Reference ON FundingEvents(Reference);
+            CREATE INDEX IF NOT EXISTS IX_FundingEvents_Fingerprint ON FundingEvents(Fingerprint);
+            CREATE INDEX IF NOT EXISTS IX_FundingEvents_FundingCaseId ON FundingEvents(FundingCaseId);
+            CREATE TABLE IF NOT EXISTS FundingDocuments (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT, CreatedAtUtc TEXT NOT NULL, UpdatedAtUtc TEXT,
+                FundingEventId INTEGER NOT NULL REFERENCES FundingEvents(Id) ON DELETE CASCADE, ProtectedPdf BLOB NOT NULL);
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_FundingDocuments_FundingEventId ON FundingDocuments(FundingEventId);
+            """);
+        await tx.CommitAsync();
+    }
+}
