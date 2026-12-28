@@ -235,6 +235,27 @@ public class FundingTests
         Assert.True((await Read()).Active);
     }
 
+    [Fact]
+    public void FundingSummaryExcludesReceiptsDisputesAndRefundsFromProgress()
+    {
+        FundingCase Transfer(FundingStatus stage, long amount) => new() { Stage = stage, AmountPaisa = amount * 100, ConnectionId = 1 };
+        var summary = FundingSummary.From([
+            Transfer(FundingStatus.Confirmed, 300000), Transfer(FundingStatus.Confirmed, 1200000),
+            Transfer(FundingStatus.Refunded, 100000), Transfer(FundingStatus.Reversed, 100000),
+            Transfer(FundingStatus.TestValidated, 500000), Transfer(FundingStatus.Disputed, 250000),
+            Transfer(FundingStatus.Choose, 450000), Transfer(FundingStatus.Review, 10000)
+        ], 5000000);
+        Assert.Equal(1500000m, summary.Net);
+        Assert.Equal(3500000m, summary.Remaining);
+        Assert.Equal(30m, summary.Percent);
+        Assert.Equal(1, summary.Partners);
+        Assert.Equal(2, summary.Confirmations);
+        Assert.Equal(200000m, summary.Returned);
+        Assert.Equal(250000m, summary.DisputedAmount);
+        Assert.Equal(450000m, summary.Committed);
+        Assert.Equal(10000m, summary.Pending);
+    }
+
     private sealed class Hosted : IHostedPaymentGateway
     {
         public PaymentMode Mode { get; set; } = PaymentMode.HostedTest;

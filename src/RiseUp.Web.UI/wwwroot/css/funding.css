@@ -40,3 +40,12 @@
 .fund-history li:before{content:"";position:absolute;left:-6px;top:4px;width:11px;height:11px;border-radius:50%;background:var(--line-2)}
 .fund-history li:first-child:before{background:var(--leaf);box-shadow:0 0 0 4px var(--leaf-tint)}
 @media(max-width:1020px){.fund-grid{grid-template-columns:1fr}}
+
+.fund-overview{padding:24px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface,#fff)}
+.fund-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.fund-metrics>div{display:grid;gap:6px;font-size:var(--fs-13);padding:12px;border-left:2px solid var(--line)}
+.fund-metrics>div:first-child{background:var(--leaf-tint);color:var(--leaf-ink);border-color:currentColor}
+.fund-metrics strong{font:650 var(--fs-20)/1.3 var(--display)}
+.fund-overview progress{display:block;width:100%;height:14px;accent-color:var(--leaf-ink);margin-top:8px}
+.fund-partner{border-top:1px solid var(--line);padding:12px 0}
+.fund-partner a{margin-right:auto}

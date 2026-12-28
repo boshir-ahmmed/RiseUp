@@ -51,6 +51,10 @@ The demo uses elapsed time from the most recent case action. Unused terms expire
 
 Either participant may dispute a completed bank example. It leaves the profile and confirmed total immediately. Finance can uphold it, record a full simulated refund or record a reversal. Participants can appeal a refund or reversal once. Reinstated transfers need new sharing consent. A changed prior balance requires fresh approval of the next total.
 
+## Funding dashboards
+
+Open Funding activity from the sidebar or dashboard to see the private totals for accessible cases. Agreed unpaid amounts are accepted transfers awaiting a payment method or evidence. Pending includes unresolved checkouts and reviews. Net raised or invested sums each currently confirmed transfer once. A reversal or refund leaves that sum immediately. Shared startup progress uses only jointly disclosed simulated amounts and is visible only when the viewer can see the funding goal.
+
 ## Engineering notes
 
 - The feature is enabled only in Development. Set `Funding:Enabled` to false to hide it. `Funding:GatewayCapBdt` defaults to 500000. The effective ceiling cannot exceed that number. A configured lower limit wins. The gateway minimum is ৳10. Actual provider and bank restrictions still apply.
