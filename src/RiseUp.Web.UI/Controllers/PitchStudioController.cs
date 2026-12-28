@@ -42,9 +42,13 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
             var recipient = await investors.GetDetailAsync(Actor, id, ct);
             if (recipient.IsSuccess) recipients = [.. recipients, recipient.Value!.Card];
         }
+        var activeTab = tab is "send" or "sent" or "guide" ? tab : to is not null || draft is not null ? "send" : "package";
         return View("Index", new PitchStudioViewModel
         {
-            Tab = tab is "send" or "sent" or "guide" ? tab : to is not null || draft is not null ? "send" : "package",
+            Tab = activeTab,
+            PitchRestrictions = activeTab == "send"
+                ? await requests.PitchRestrictionsAsync(Actor, recipients.Select(i => i.Id).ToArray(), ct)
+                : new Dictionary<int, string>(),
             Package = p.Value!, Investors = recipients, Drafts = drafts,
             StartupGoalBdt = detail?.FundingGoalBdt ?? 0,
             StartupPublished = detail?.PublicationStatus == PublicationStatus.Published,
@@ -64,6 +68,7 @@ public sealed class PitchStudioController(IPitchPackageFacade package, IPitchRoo
             : Result.Failure<int>(ErrorCodes.Validation, "Check the investor, note and selected documents. No credit was charged.");
         Flash(result);
         if (result.IsSuccess) return Redirect("/pitches?tab=sent");
+        if (result.Error.Code == ErrorCodes.PitchAlreadyDelivered) return await Studio("send", null, null, ct);
         if (result.Error.Code == ErrorCodes.Conflict) return await Studio("send", null, draftId, ct, sendKey: idempotencyKey);
         return await Studio("send", investorId, draftId, ct, text ?? "", documentIds ?? [], idempotencyKey);
     }

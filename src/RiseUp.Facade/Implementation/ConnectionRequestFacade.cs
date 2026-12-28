@@ -30,6 +30,21 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         return null;
     }
 
+    // Advisory only. SendPitchAsync still checks the pair before and after moderation.
+    public async Task<IReadOnlyDictionary<int, string>> PitchRestrictionsAsync(Actor actor, int[] investorIds, CancellationToken ct)
+    {
+        var restrictions = new Dictionary<int, string>();
+        if (investorIds.Length == 0 || actor.StartupId is not int sid || !await OwnsStartupAsync(actor, ct)) return restrictions;
+        foreach (var pair in await requests.PitchPairStatesAsync(sid, investorIds, clock.UtcNow, ct))
+        {
+            if (pair.Blocked) restrictions[pair.InvestorId] = "Unavailable for pitching";
+            else if (pair.Connected) restrictions[pair.InvestorId] = "Already connected. Use Messages";
+            else if (pair.Pending) restrictions[pair.InvestorId] = "Request pending. Check Requests";
+            else if (pair.CoolingDown) restrictions[pair.InvestorId] = "Previous pitch declined. Wait until the original 14-day window ends";
+        }
+        return restrictions;
+    }
+
     private async Task<Error?> PitchEligibilityAsync(Startup startup, InvestorProfile? investor, CancellationToken ct)
     {
         if (startup.IsSuspended) return new Error(ErrorCodes.AccountSuspended, "Your startup account is suspended.");
@@ -85,7 +100,7 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         // A retried POST for an already delivered pitch must never debit twice.
         var replayKey = $"pitch:{actor.StartupId}:{request.IdempotencyKey}";
         if (replayKey.Length > 100) return new Error(ErrorCodes.Validation, "Invalid pitch reference.");
-        if (await wallets.LedgerKeyExistsAsync(replayKey, ct)) return new Error(ErrorCodes.PendingRequestExists, "This pitch was already delivered.");
+        if (await wallets.LedgerKeyExistsAsync(replayKey, ct)) return new Error(ErrorCodes.PitchAlreadyDelivered, "This pitch was already delivered. Check Sent pitches before starting another.");
 
         var draftResult = await SaveDraftCoreAsync(actor, request.InvestorId, request.Text, request.DraftId, request.IdempotencyKey, ct);
         if (draftResult.IsFailure) return draftResult;
@@ -113,6 +128,8 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         // Moderation runs without database locks. Re-read the submitted draft inside the
         // serializable transaction before applying any result, including a rejection.
         await using var tx = await uow.BeginTransactionAsync(ct);
+        // Serialize competing debits before either sender takes shared locks on the same draft or pair.
+        var wallet = safety.Outcome == SafetyOutcome.Approve ? await wallets.GetForDebitAsync(startup.Id, ct) : null;
         var latest = await requests.ReadDraftSnapshotAsync(draft.Id, ct);
         if (latest is null || latest.StartupId != startup.Id || latest.SendKey != request.IdempotencyKey ||
             latest.InvestorId != request.InvestorId || latest.Text != request.Text)
@@ -154,7 +171,8 @@ public sealed class ConnectionRequestFacade(IConnectionRepository requests, ISta
         }
 
         await requests.ExpirePairAsync(startup.Id, request.InvestorId, clock.UtcNow, ct);
-        var wallet = (await wallets.GetByStartupAsync(startup.Id, ct))!;
+        if (wallet is null || (wallet.WelcomeBalance <= 0 && wallet.PurchasedBalance <= 0))
+            return new Error(ErrorCodes.InsufficientTokens, "You have no credits left. Your pitch is saved as a draft.");
         var bucket = wallet.WelcomeBalance > 0 ? TokenBucket.Welcome : TokenBucket.Purchased;   // FR-125
         if (bucket == TokenBucket.Welcome) wallet.WelcomeBalance--; else wallet.PurchasedBalance--;
         var now = clock.UtcNow;

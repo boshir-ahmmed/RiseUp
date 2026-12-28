@@ -46,7 +46,7 @@
                     @if (match is not null)
                     {
                         @if (match.Reasons.Count > 0) { <details open><summary>Why you matched</summary><ul>@foreach (var reason in match.Reasons) { <li>@reason</li> }</ul></details> }
-                        <a class="investor-action" href="/pitches?to=@id">Prepare pitch</a>
+                        @if (detail.ViewerCanDraft) { <a class="investor-action" href="/pitches?to=@id">Prepare pitch</a> }
                     }
                     else if (connection is not null)
                     {

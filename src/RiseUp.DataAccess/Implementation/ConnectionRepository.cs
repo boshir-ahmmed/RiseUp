@@ -17,6 +17,16 @@ namespace RiseUp.DataAccess.Repositories;
 
 public sealed class ConnectionRepository(RiseUpDbContext db, RiseUp.Framework.Time.IClock clock) : Repository<ConnectionRequest>(db), IConnectionRepository
 {
+    public async Task<IReadOnlyList<PitchPairState>> PitchPairStatesAsync(int startupId, int[] investorIds, DateTime now, CancellationToken ct) =>
+        await Db.InvestorProfiles.Where(i => investorIds.Contains(i.Id))
+            .Select(i => new PitchPairState(i.Id,
+                Db.Blocks.Any(b => b.StartupId == startupId && b.InvestorId == i.Id),
+                Db.Connections.Any(c => c.StartupId == startupId && c.InvestorId == i.Id),
+                Set.Any(r => r.StartupId == startupId && r.InvestorId == i.Id && r.Status == RequestStatus.Pending && r.ExpiresAtUtc > now),
+                Set.Any(r => r.StartupId == startupId && r.InvestorId == i.Id && r.Type == RequestType.Pitch &&
+                    r.Status == RequestStatus.Rejected && r.ExpiresAtUtc > now)))
+            .ToListAsync(ct);
+
     public Task<ConnectionRequest?> GetLatestForPairAsync(int startupId, int investorId, CancellationToken ct) =>
         Set.AsNoTracking().Where(r => r.StartupId == startupId && r.InvestorId == investorId)
             .OrderByDescending(r => r.SentAtUtc).ThenByDescending(r => r.Id).FirstOrDefaultAsync(ct);

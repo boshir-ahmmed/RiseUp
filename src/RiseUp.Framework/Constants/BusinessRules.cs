@@ -23,6 +23,7 @@ public static class BusinessRules
     public const int CommentMax = 1000;                       // FR-119
     public const int MaxCommentDepth = 3;                     // FR-119
     public const int MessageMax = 2000;                       // FR-098
+    public const int SubmissionMin = 20;
     public const int PitchMax = 3000;                         // implementation default
 
     public const long LogoMaxBytes = 2 * 1024 * 1024;         // FR-029

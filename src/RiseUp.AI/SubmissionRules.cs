@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using RiseUp.Framework.Constants;
 
 namespace RiseUp.AI;
 
@@ -12,7 +13,7 @@ internal static partial class SubmissionRules
 
     internal static string? Reason(string text)
     {
-        if (string.IsNullOrWhiteSpace(text) || text.Trim().Length < 20) return "insufficient_content";
+        if (string.IsNullOrWhiteSpace(text) || text.Trim().Length < BusinessRules.SubmissionMin) return "insufficient_content";
         return Misleading().IsMatch(text) || ObfuscatedClaim().IsMatch(string.Concat(text.Normalize().Where(char.IsLetterOrDigit)))
             ? "misleading_financial_claim" : null;
     }

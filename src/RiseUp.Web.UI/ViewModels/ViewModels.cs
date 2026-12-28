@@ -1,5 +1,6 @@
 using RiseUp.Entities.Connections;
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using RiseUp.Entities.Common;
 using RiseUp.Facade.ConfidentialDocuments;
 using RiseUp.Facade.ConnectionRequests;
@@ -55,6 +56,8 @@ public sealed record FeedViewModel(IReadOnlyList<FeedItemDto> Posts, IReadOnlyLi
     MatchList? Recommended, string Tab, PostCategory? Category, int Take, IReadOnlyList<SpotlightDto> Spotlight, IReadOnlyList<FeedItemDto> Reels);
 public sealed record ProfileSuggestion(int Id, string Kind, string Name, string Detail, string? Photo, bool? Accepting)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PitchStatus { get; init; }
     public string Href => $"/{Kind}/{Id}";
 }
 public sealed record ProfileSearchViewModel(string Query, IReadOnlyList<ProfileSuggestion> Results);
@@ -82,6 +85,7 @@ public sealed record DiscoverViewModel(string Query, bool UsedFallback, IReadOnl
 
 public sealed class PitchStudioViewModel
 {
+    public IReadOnlyDictionary<int, string> PitchRestrictions { get; init; } = new Dictionary<int, string>();
     public IReadOnlyDictionary<string, string[]> SubmittedFields { get; set; } = new Dictionary<string, string[]>();
     public decimal StartupGoalBdt { get; set; }
     public bool StartupPublished { get; set; }
