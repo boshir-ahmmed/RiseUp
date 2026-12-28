@@ -1,0 +1,86 @@
+@model CheckoutViewModel
+@{
+    ViewData["Title"] = "Review purchase";
+    ViewData["WalletPage"] = true;
+    var pack = Model.Package;
+    var current = Model.Wallet.WelcomeBalance + Model.Wallet.PurchasedBalance;
+    var back = $"/wallet?packageId={pack.Id}#buy";
+    var owner = (await Workspace.ReadAsync(Context)).Name;
+}
+<div class="pay-page">
+    <a class="pay-back" href="@back"><partial name="_Icon" model='"left s"' /> Back to wallet</a>
+    <div class="pay-title">
+        <h1>Review purchase</h1>
+        @if (Model.Sandbox) { <span class="pay-test">Sandbox · No real charge</span> }
+    </div>
+    <form class="pay-grid" method="post" action="/wallet/buy" asp-antiforgery="true" data-checkout>
+        <input type="hidden" name="packageId" value="@pack.Id" />
+        <input type="hidden" name="review" value="@Model.Review" />
+        <div>
+            <section class="pay-pack weave" aria-label="Selected package">
+                <div>
+                    <h2>@pack.Tokens RiseUp credits</h2>
+                    <p>For pitches and promotions. Credits never expire.</p>
+                    <a href="@back">Change package</a>
+                </div>
+                <img src="~/brand/credits.svg" width="168" height="132" alt="" />
+            </section>
+            <section class="pay-methods">
+                <div class="row sb wrap g2">
+                    <h2>Payment methods</h2>
+                    <img class="pay-logo" src="~/brand/payments/sslcommerz.png" width="133" height="29" alt="SSLCOMMERZ" />
+                </div>
+                <p class="mut">Choose from the available methods on the SSLCOMMERZ page.</p>
+                @foreach (var group in new[] {
+                    (Title: "Mobile banking", Brands: new[] { "bKash", "Nagad", "Rocket", "Upay" }),
+                    (Title: "Cards", Brands: new[] { "Visa", "Mastercard" }) })
+                {
+                    <div class="pay-channel">
+                        <h3>@group.Title</h3>
+                        <div>
+                            @foreach (var brand in group.Brands)
+                            {
+                                <img src="~/brand/payments/@(brand.ToLowerInvariant()).svg" width="64" height="64" alt="@brand" />
+                            }
+                        </div>
+                    </div>
+                }
+            </section>
+            @if (Model.Sandbox)
+            {
+                <div class="pay-tip">
+                    <partial name="_Icon" model='"info"' />
+                    <div>
+                        <strong>Try a bKash test payment</strong>
+                        <p>Choose <b>Mobile Banking → bKash</b>, enter test OTP <b>111111</b> and select <b>Success</b>. Use test details only.</p>
+                        <a class="link" href="https://sandbox.sslcommerz.com/docs#payment-process-environment" target="_blank" rel="noopener noreferrer">View test cards and OTPs</a>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <fieldset class="pay-billing">
+                    <legend>Billing details</legend>
+                    <label class="field"><span>Billing address</span><input class="input" name="billing.Address" value="@Model.Billing?.Address" autocomplete="street-address" maxlength="50" required /></label>
+                    <label class="field"><span>Phone (if missing or different)</span><input class="input" type="tel" name="billing.Phone" value="@Model.Billing?.Phone" autocomplete="tel" maxlength="20" /></label>
+                    <label class="field"><span>City</span><input class="input" name="billing.City" value="@Model.Billing?.City" autocomplete="address-level2" maxlength="50" required /></label>
+                    <label class="field"><span>Postal code</span><input class="input" name="billing.Postcode" value="@Model.Billing?.Postcode" autocomplete="postal-code" maxlength="30" required /></label>
+                    <label class="field"><span>Country</span><input class="input" name="billing.Country" autocomplete="country-name" maxlength="50" value="@(Model.Billing?.Country ?? "Bangladesh")" required /></label>
+                </fieldset>
+            }
+        </div>
+        <aside class="pay-summary">
+            <h2>Order summary</h2>
+            <p class="pay-owner"><partial name="_Icon" model='"wallet"' /> @owner</p>
+            <dl class="pay-lines">
+                <div><dt>Available now</dt><dd>@current credits</dd></div>
+                <div><dt>This purchase</dt><dd class="ok-ink">+@pack.Tokens credits</dd></div>
+                <div class="pay-after"><dt>After payment</dt><dd>@(current + pack.Tokens) credits</dd></div>
+            </dl>
+            <dl class="pay-total"><dt>@(Model.Sandbox ? "Test total" : "Total due") <small>BDT</small></dt><dd>@Ui.Bdt(pack.PriceBdt)</dd></dl>
+            <button type="submit" class="btn pri big full"><partial name="_Icon" model='"lock"' /> <span>@(Model.Sandbox ? "Open sandbox checkout" : "Pay with SSLCOMMERZ")</span></button>
+            <p class="sm mut pay-fine">SSLCOMMERZ will open in this tab. You’ll return to RiseUp for your payment result.</p>
+        </aside>
+    </form>
+</div>
+@section Scripts { <script src="~/js/pages/checkout.js" asp-append-version="true" defer></script> }

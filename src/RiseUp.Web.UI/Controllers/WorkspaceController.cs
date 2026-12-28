@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -30,7 +33,7 @@ namespace RiseUp.Web.UI.Controllers;
 [Authorize]
 public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatchingFacade matching, IConversationFacade conversations,
     ITeamAccountFacade team, IDocumentFacade documents, IPostFacade posts, IPromotionFacade promotions, IWalletFacade wallets,
-    IPaymentFacade payments, IStartupFacade startups, IInvestorFacade investors, IVerificationFacade verification,
+    IDataProtectionProvider protection, IPaymentFacade payments, IStartupFacade startups, IInvestorFacade investors, IVerificationFacade verification,
     INotificationFacade notifications, IHubContext<Hubs.ChatHub> chatHub, ILogger<WorkspaceController> logger, IFileStorage storage, IMeetingFacade meetings, IPitchPackageFacade pitchPackage, RiseUp.Facade.Profiles.IProfileFacade profiles) : AppController
 {
     [HttpGet("/" + UrlRewrite.Dashboard)]
@@ -510,20 +513,73 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
 
     // ------------------------------------------------------------ wallet & payments (owner)
     [Authorize(Policy = Policies.Founder), HttpGet("/" + UrlRewrite.Wallet)]
-    public async Task<IActionResult> Wallet(CancellationToken ct)
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Wallet(string? order, CancellationToken ct)
     {
         var w = await wallets.GetAsync(Actor, ct);
+        if (w.IsFailure) return Forbid();
+        if (!string.IsNullOrWhiteSpace(order))
+        {
+            var own = await payments.GetOwnOrderAsync(Actor, order, ct);
+            if (own == null) return NotFound();
+            return View("Receipt", new ReceiptViewModel(w.Value!, own, payments.Mode));
+        }
         return View(new WalletViewModel(w.Value!, await payments.ListPackagesAsync(ct), await payments.ListOrdersAsync(Actor, ct: ct), payments.Mode));
     }
 
-    [Authorize(Policy = Policies.Founder), HttpPost("/wallet/buy")]
-    public async Task<IActionResult> Buy(int packageId, BillingAddress? billing, CancellationToken ct)
+    private ITimeLimitedDataProtector ReviewProtector => protection
+        .CreateProtector($"RiseUp.Checkout.v1/{Actor.AccountId}/{Actor.StartupId}/{payments.Mode}")
+        .ToTimeLimitedDataProtector();
+
+    [Authorize(Policy = Policies.Founder), HttpGet("/wallet/checkout")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Checkout(int packageId, CancellationToken ct)
     {
+        if (payments.Mode is not (PaymentMode.HostedTest or PaymentMode.Live)) return NotFound();
+        var result = await payments.ReviewAsync(Actor, packageId, ct);
+        if (result.IsFailure) { Flash(result); return RedirectToAction(nameof(Wallet)); }
+        var review = ReviewProtector.Protect(JsonSerializer.Serialize(result.Value), TimeSpan.FromMinutes(20));
+        return await CheckoutPage(result.Value!.Package, review, null, ct);
+    }
+
+    private async Task<IActionResult> CheckoutPage(PackageDto package, string review, BillingAddress? billing, CancellationToken ct)
+    {
+        var wallet = await wallets.GetAsync(Actor, ct);
+        if (wallet.IsFailure) return Forbid();
+        return View("Checkout", new CheckoutViewModel(wallet.Value!, package, review, payments.Mode == PaymentMode.HostedTest, billing));
+    }
+
+    [Authorize(Policy = Policies.Founder), HttpPost("/wallet/buy")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Buy([FromForm] int packageId, [FromForm] string? review, BillingAddress? billing, CancellationToken ct)
+    {
+        CheckoutReview? confirmed = null;
+        if (payments.Mode is PaymentMode.HostedTest or PaymentMode.Live)
+        {
+            if (string.IsNullOrEmpty(review) || review.Length > 2048) return BadRequest();
+            try { confirmed = JsonSerializer.Deserialize<CheckoutReview>(ReviewProtector.Unprotect(review)); }
+            catch (CryptographicException)
+            {
+                Flash(Result.Failure(ErrorCodes.Validation, "This checkout is no longer valid. Choose a package to review it again."));
+                return RedirectToAction(nameof(Wallet));
+            }
+            if (confirmed == null || confirmed.Package.Id != packageId) return BadRequest();
+            if (await payments.GetOwnOrderAsync(Actor, confirmed.OrderNumber, ct) != null)
+                return RedirectToAction(nameof(Wallet), new { order = confirmed.OrderNumber });
+        }
         Uri? localOrigin = null;
         if (payments.Mode == PaymentMode.HostedTest && Request.Host.Host is "localhost" or "127.0.0.1" or "[::1]")
             localOrigin = new Uri($"{Request.Scheme}://{Request.Host}");
-        var result = await payments.CreateOrderAsync(Actor, packageId, billing, localOrigin, ct);
-        if (result.IsFailure) { Flash(result); return RedirectToAction(nameof(Wallet)); }
+        var result = await payments.CreateOrderAsync(Actor, packageId, billing, localOrigin, confirmed, ct);
+        if (result.IsFailure)
+        {
+            Flash(result);
+            if (confirmed != null && result.Error.Code == ErrorCodes.Validation)
+                return await CheckoutPage(confirmed.Package, review!, billing, ct);
+            if (confirmed != null && await payments.GetOwnOrderAsync(Actor, confirmed.OrderNumber, ct) != null)
+                return RedirectToAction(nameof(Wallet), new { order = confirmed.OrderNumber });
+            return RedirectToAction(nameof(Wallet));
+        }
         return payments.Mode == PaymentMode.Simulator ? LocalRedirect(result.Value!.RedirectUrl) : Redirect(result.Value!.RedirectUrl);
     }
 

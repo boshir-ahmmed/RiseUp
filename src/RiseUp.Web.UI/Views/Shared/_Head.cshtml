@@ -13,3 +13,8 @@
 <link rel="stylesheet" href="~/css/riseup.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/screens.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/razor.css" asp-append-version="true" />
+
+@if (ViewData["WalletPage"] is true)
+{
+    <link rel="stylesheet" href="~/css/checkout.css" asp-append-version="true" />
+}

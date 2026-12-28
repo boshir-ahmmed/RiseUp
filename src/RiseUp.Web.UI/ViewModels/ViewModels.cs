@@ -2,6 +2,7 @@ using RiseUp.Entities.Connections;
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using RiseUp.Entities.Common;
+using RiseUp.Entities.Abstractions;
 using RiseUp.Facade.ConfidentialDocuments;
 using RiseUp.Facade.ConnectionRequests;
 using RiseUp.Facade.Conversations;
@@ -119,6 +120,8 @@ public sealed record MyPostsViewModel(IReadOnlyList<OwnPostDto> Posts, IReadOnly
 public sealed record ReelsViewModel(IReadOnlyList<FeedItemDto> Reels, IReadOnlyList<SpotlightDto> Teasers);
 public sealed record FinanceOrdersViewModel(IReadOnlyList<OrderDto> Orders, string Query, PaymentStatus? Status, bool IsSimulator);
 
+public sealed record CheckoutViewModel(WalletDto Wallet, PackageDto Package, string Review, bool Sandbox, BillingAddress? Billing);
+public sealed record ReceiptViewModel(WalletDto Wallet, OrderDto Order, RiseUp.Entities.Abstractions.PaymentMode Mode);
 public sealed record WalletViewModel(WalletDto Wallet, IReadOnlyList<PackageDto> Packages, IReadOnlyList<OrderDto> Orders, RiseUp.Entities.Abstractions.PaymentMode Mode);
 
 public sealed class SettingsViewModel

@@ -46,9 +46,9 @@ Open https://localhost:7180. Demo password for every account: `Demo#2026pass`.
 ## Try a payment without spending money
 
 1. Start Development in Visual Studio, sign in as a verified founder and open **Wallet → Buy credits**. Look for the **Sandbox** label. Use a development database separate from live accounts.
-2. Choose a package and click **Open sandbox checkout**. Check that the hostname is **sandbox.sslcommerz.com**. RiseUp uses the public test store and fictional billing details.
+2. Choose a package and click **Review purchase**. Check the amount and projected credit balance, then click **Open sandbox checkout**. Check that the hostname is **sandbox.sslcommerz.com**. RiseUp uses the public test store and fictional billing details.
 3. For the mobile demo, choose **Mobile Banking → bKash**, enter the [test OTP](https://sandbox.sslcommerz.com/docs#payment-process-environment) `111111` and choose **Success**. Use only the provider's test data, never a real PIN or card. The sandbox controls which logos and test options appear.
-4. When RiseUp returns, check the **Purchased credits** balance and **Credit history**. If the page closed or confirmation is delayed, use **Check payment** beside the pending order. A failed or cancelled test must leave the balance unchanged.
+4. When you return to RiseUp, check the payment result, credits added and current balance. Choose **Print or save PDF** on a confirmed receipt. Reopen it under **Wallet → Payment orders → View receipt**. If the page closed or confirmation is delayed, use **Check payment** beside the pending order. A failed or cancelled test must leave the balance unchanged.
 
 Internet access is required. If you see the old simulator, check your local configuration overrides. See [sandbox setup](DEPLOYMENT.md#hosted-sandbox-on-a-development-pc).
 

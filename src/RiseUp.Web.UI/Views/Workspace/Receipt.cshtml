@@ -1,0 +1,87 @@
+@using RiseUp.Entities.Abstractions
+@model ReceiptViewModel
+@{
+    var o = Model.Order;
+    var paid = o.Status == PaymentStatus.Paid && o.Credited;
+    var pending = o.Status == PaymentStatus.Pending && !o.Credited;
+    var sandbox = o.OrderNumber.StartsWith("RT-", StringComparison.Ordinal);
+    var live = o.OrderNumber.StartsWith("RL-", StringComparison.Ordinal);
+    var canCheck = pending && (sandbox && Model.Mode == PaymentMode.HostedTest || live && Model.Mode == PaymentMode.Live);
+    var resume = pending && Model.Mode == PaymentMode.Simulator && o.OrderNumber.StartsWith("PO-", StringComparison.Ordinal);
+    var (icon, title, detail) = o.Status switch
+    {
+        PaymentStatus.Paid when paid => ("check", "Payment confirmed", "Credits added to your wallet."),
+        PaymentStatus.Pending => ("clock", "Awaiting confirmation", "Check this order again before starting another payment."),
+        PaymentStatus.Failed => ("x", "Payment unsuccessful", "No credits were added. You can try again from your wallet."),
+        PaymentStatus.Refunded => ("info", "Payment refunded", "See your wallet history for credit adjustments."),
+        _ => ("warn", "Payment under review", "Keep this order number and check back before making another payment.")
+    };
+    var method = o.Method switch
+    {
+        "SSLCOMMERZ BKASH-BKash" => "bKash",
+        _ => o.Method?.Replace("SSLCOMMERZ ", "")
+    };
+    var provider = live || sandbox ? "SSLCOMMERZ" : null;
+    var paymentMethod = string.Join(" · ", new[] { provider, method }.Where(m => !string.IsNullOrWhiteSpace(m)));
+    ViewData["Title"] = paid ? "Payment receipt" : "Payment status";
+    ViewData["WalletPage"] = true;
+    var owner = (await Workspace.ReadAsync(Context)).Name;
+}
+<div class="pay-page pay-result" id="payment-result">
+    <a class="pay-back" href="/wallet#orders"><partial name="_Icon" model='"left s"' /> Back to wallet</a>
+    <article class="pay-slip">
+        <header class="pay-outcome @(paid ? "weave" : o.Status == PaymentStatus.Failed ? "pay-failed" : "pay-wait")" role="status">
+            <span><partial name="_Icon" model='icon + " l"' /></span>
+            <div><h1>@title</h1><p>@detail</p></div>
+            @if (paid) { <img src="~/brand/credits.svg" width="128" height="100" alt="" /> }
+        </header>
+        <div class="pay-record">
+            <div class="row sb wrap g2">
+                <h2>@(paid ? "Payment receipt" : "Order details")</h2>
+                @if (!live) { <span class="pay-test">@(sandbox ? "Sandbox" : "Demo") · No real charge</span> }
+            </div>
+            <dl class="pay-lines">
+                <div><dt>Wallet</dt><dd>@owner</dd></div>
+                <div><dt>Order number</dt><dd>@o.OrderNumber</dd></div>
+                <div><dt>@(paid ? "Credited" : "Ordered") (Dhaka time)</dt><dd>@Ui.Dhaka(paid ? o.CreditedAtUtc!.Value : o.CreatedAtUtc)</dd></div>
+                @if (paymentMethod.Length > 0)
+                {
+                    <div><dt>Payment method</dt><dd>@paymentMethod</dd></div>
+                }
+                @if (!string.IsNullOrWhiteSpace(o.ProviderTransactionId))
+                {
+                    <div><dt>Transaction reference</dt><dd>@o.ProviderTransactionId</dd></div>
+                }
+                <div><dt>@(paid ? "Credits added" : "Package")</dt><dd>@(paid ? "+" : "")@o.Tokens credits</dd></div>
+            </dl>
+            <dl class="pay-total"><dt>@(!live ? "Test total" : paid ? "Total paid" : "Order total") <small>BDT</small></dt><dd>@Ui.Bdt(o.PriceBdt)</dd></dl>
+            <div class="pay-balance"><partial name="_Icon" model='"wallet"' /> Available now <strong>@(Model.Wallet.WelcomeBalance + Model.Wallet.PurchasedBalance) credits</strong></div>
+            <div class="pay-actions">
+                @if (paid)
+                {
+                    <button type="button" class="btn" data-print-receipt hidden>Print or save PDF</button>
+                    <a class="btn pri" href="/wallet#history">View credit history</a>
+                }
+                else if (canCheck)
+                {
+                    <form method="post" action="/wallet/check-payment" asp-antiforgery="true">
+                        <button class="btn pri" name="orderNumber" value="@o.OrderNumber">Check payment</button>
+                    </form>
+                }
+                else if (resume)
+                {
+                    <a class="btn pri" href="@Url.Action("SandboxCheckout", "Payments", new { orderNumber = o.OrderNumber })">Resume demo checkout</a>
+                }
+                else if (o.Status == PaymentStatus.Failed)
+                {
+                    <a class="btn pri" href="/wallet#buy">Choose a package</a>
+                }
+                else
+                {
+                    <a class="btn" href="@Url.Action("Wallet", "Workspace", new { order = o.OrderNumber })">Refresh order status</a>
+                }
+            </div>
+        </div>
+    </article>
+</div>
+@section Scripts { <script src="~/js/pages/checkout.js" asp-append-version="true" defer></script> }

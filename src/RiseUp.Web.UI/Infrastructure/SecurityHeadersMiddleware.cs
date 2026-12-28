@@ -18,7 +18,7 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
             h["Referrer-Policy"] = "strict-origin-when-cross-origin";
             h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
             // Chromium checks form-action again when /wallet/buy redirects to the hosted page.
-            var checkout = context.Request.Path == "/wallet"
+            var checkout = (context.Request.Path == "/wallet/checkout" || context.Request.Path == "/wallet/buy")
                 ? context.RequestServices.GetRequiredService<IPaymentGateway>().Mode switch
                 {
                     PaymentMode.HostedTest => " https://sandbox.sslcommerz.com",
