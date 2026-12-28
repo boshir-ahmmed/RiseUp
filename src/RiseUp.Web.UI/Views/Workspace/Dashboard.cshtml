@@ -1,4 +1,5 @@
 @model DashboardViewModel
+@inject FundingOptions Funding
 @{
     ViewData["Title"] = "Dashboard";
     var actor = CurrentActor.From(User);
@@ -20,6 +21,10 @@
     <a class="btn pri workspace-action" href="@destination">@action</a>
 </header>
 <partial name="_WorkspaceTabs" model='"/dashboard"' />
+@if (Funding.Enabled && (actor.IsFounder || actor.IsInvestor))
+{
+    <a class="btn mt4" href="/funding">@(actor.IsInvestor ? "Your portfolio and transfers" : "Funding progress and transfers") · Sandbox →</a>
+}
 @if (actor.IsFounder && status != VerificationStatus.Verified) { <div class="note nil mt4"><partial name="_Icon" model='"shield"' /><span>Sending pitches and connection requests unlocks after founder identity verification. You can prepare your profile and pitch package now. <a class="link" href="/verification">View verification</a></span></div> }
 @if (actor.IsFounder && Model.Startup?.PublicationStatus != PublicationStatus.Published)
 {

@@ -73,6 +73,18 @@
         <aside>
             <section class="card pad stack g3">
                 <h3>Fundraising</h3>
+                @if (s.FundingGoalBdt > 0 && simulated)
+                {
+                    var shared = Model.Investments.Where(r => r.SimulatedTransfers > 0).ToList();
+                    if (shared.All(r => r.AmountBdt.HasValue))
+                    {
+                        var total = shared.Sum(r => r.AmountBdt!.Value);
+                        var percentage = Math.Min(100m, decimal.Truncate(total * 1000m / s.FundingGoalBdt.Value) / 10m);
+                        <p><strong>@percentage% of goal</strong> · @Ui.Bdt(total)</p>
+                        <progress value="@percentage.ToString(System.Globalization.CultureInfo.InvariantCulture)" max="100" aria-label="Disclosed simulated progress"></progress>
+                        <p class="sm mut">Shared simulations only</p>
+                    }
+                }
                 @if (s.FundingGoalBdt is not null) { <p class="money"><b style="font-size:28px">@(s.FundingGoalBdt > 0 ? Ui.Bdt(s.FundingGoalBdt) : "Not set")</b><span class="sm mut">Profile funding goal</span></p> }
                 else { <p class="row top sm mut"><partial name="_Icon" model='"lock"' /><span>Funding requirements are visible to verified investors.</span></p> }
             </section>

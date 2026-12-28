@@ -1,0 +1,41 @@
+@model List<FundingEntry>
+@{
+    var founder = CurrentActor.From(User).IsFounder;
+    var summary = FundingSummary.From(Model.Select(x => x.Case), founder ? Model[0].Pair.GoalBdt : 0);
+    var grouped = Model.Where(x => x.Case.Stage == Confirmed).GroupBy(x => x.Pair.Id)
+        .OrderByDescending(g => g.Sum(x => x.Case.AmountPaisa));
+}
+<section class="fund-overview mt5">
+    <div class="fund-between">
+        <h2>@(founder ? "Funding progress" : "Your portfolio")</h2>
+        <span class="fund-test">Private · Simulated transfers</span>
+    </div>
+    <div class="fund-metrics mt4">
+        <div><span>@(founder ? "Net raised" : "Net invested")</span><strong>@Ui.Bdt(summary.Net)</strong></div>
+        <div><span>Agreed, unpaid</span><strong>@Ui.Bdt(summary.Committed)</strong></div>
+        <div><span>Pending review</span><strong>@Ui.Bdt(summary.Pending)</strong></div>
+        <div><span>Disputed</span><strong>@Ui.Bdt(summary.DisputedAmount)</strong></div>
+        <div><span>Refunded or reversed</span><strong>@Ui.Bdt(summary.Returned)</strong></div>
+    </div>
+    @if (summary.Target > 0)
+    {
+        <div class="fund-between mt5"><b>@summary.Percent% of @Ui.Bdt(summary.Target)</b><span>@Ui.Bdt(summary.Remaining) remaining</span></div>
+        <progress value="@summary.Percent.ToString(System.Globalization.CultureInfo.InvariantCulture)" max="100" aria-label="Simulated funding progress"></progress>
+    }
+    <p class="sm mut mt4">Only confirmed bank transfers count toward the net amount. Includes private transfers. Gateway receipts and external investments are separate.</p>
+    @if (summary.Partners > 0)
+    {
+        <h3 class="mt5">@(founder ? "Confirmed investors" : "Funded startups") · @summary.Partners</h3>
+        @foreach (var group in grouped)
+        {
+            var pair = group.First().Pair;
+            var name = founder ? pair.Investor : pair.Company;
+            var url = founder ? $"/investors/{pair.InvestorId}" : $"/startups/{pair.StartupId}";
+            <div class="fund-between fund-partner">
+                <a class="link" href="@url">@name →</a>
+                <span class="sm mut">@group.Count() @(group.Count() == 1 ? "transfer" : "transfers")</span>
+                <strong>@Ui.Bdt(group.Sum(x => x.Case.AmountPaisa / 100m))</strong>
+            </div>
+        }
+    }
+</section>

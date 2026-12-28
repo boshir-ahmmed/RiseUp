@@ -18,7 +18,7 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
         select new FundingPair
         {
             Id = c.Id, StartupId = s.Id, InvestorId = i.Id, FounderId = owner.Id,
-            SenderId = sender.Id, Company = s.Name, Investor = i.DisplayName,
+            SenderId = sender.Id, Company = s.Name, Investor = i.DisplayName, GoalBdt = s.FundingGoalBdt,
             Eligible = s.PublicationStatus == PublicationStatus.Published && s.VerificationStatus == VerificationStatus.Verified &&
                 s.VerifiedUntilUtc > now && i.VerificationStatus == VerificationStatus.Verified && i.VerifiedUntilUtc > now &&
                 i.AffiliationVerified && !unavailable.Contains(i.Id),

@@ -11,6 +11,7 @@ public sealed record FundingPair
     public required int SenderId { get; init; }
     public required string Company { get; init; }
     public required string Investor { get; init; }
+    public decimal GoalBdt { get; init; }
     public required bool Eligible { get; init; }
     public required bool Accessible { get; init; }
 }

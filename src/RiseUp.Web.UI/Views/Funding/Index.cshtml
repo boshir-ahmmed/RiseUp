@@ -22,13 +22,9 @@
         <div><h1>@title</h1><p class="mut">@(finance ? "Claim an unassigned case to review both sides of a transfer." : "Follow each practice transfer from agreed terms to confirmation.")</p></div>
         @if (actor.IsInvestor) { <a class="btn pri" href="/discover/connected"><partial name="_Icon" model='"plus"' /> Start funding</a> }
     </header>
-    @if (!finance && Model.Any(x => x.Case.Stage == Confirmed))
+    @if (!finance && Model.Count > 0)
     {
-        var transfers = Model.Where(x => x.Case.Stage == Confirmed).Select(x => x.Case).ToList();
-        <section class="card pad mt5">
-            <h2>Confirmed simulations · @Ui.Bdt(transfers.Sum(f => f.AmountPaisa / 100m))</h2>
-            <p class="sm mut">@transfers.Count transfer(s) · @transfers.Select(f => f.ConnectionId).Distinct().Count() @(actor.IsInvestor ? "startups" : "investors") · Includes private transfers</p>
-        </section>
+        <partial name="_FundingSummary" model="Model" />
     }
     <nav class="tabs mt6" aria-label="Funding filters">
         @foreach (var (key, text) in new[] { ("", "All cases"), ("action", $"Needs action ({Model.Count(x => NeedsAction(x.Case))})"), ("hold","On hold"), ("gateway", "Gateway tests"), ("complete", "Completed & closed") })
@@ -53,7 +49,9 @@
             {
                 var f = item.Case;
                 <tr><td><a class="link" href="/funding/@f.Id">RF-@f.Id</a></td>
-                <td><b>@f.Beneficiary</b><div class="sm mut">@item.Pair.Investor</div></td>
+                <td><b>@f.Beneficiary</b><div class="sm mut">@item.Pair.Investor</div>
+                    @if (f.Contract is { } contract) { <div class="sm mut">@contract.Round · @contract.InvestmentType · @f.Agreement</div> }
+                </td>
                 <td>@Ui.Bdt(f.AmountPaisa/100m)</td>
                 <td><span class="fund-status @(f.Stage == Hold ? "issue" : NeedsAction(f) ? "todo" : "")">@FundingText.Label(f.Stage)</span>@if (f.Attempts.Any(a => a.Status == AttemptStatus.Review)) { <span class="fund-status issue">Gateway review</span> }</td>
                 <td class="sm mut">@Ui.Dhaka(f.UpdatedAtUtc ?? f.CreatedAtUtc)</td>
