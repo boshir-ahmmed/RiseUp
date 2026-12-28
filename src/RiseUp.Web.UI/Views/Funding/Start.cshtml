@@ -24,7 +24,7 @@
                 <label class="field"><span>Agreed on</span><input class="input" required type="date" max="@today" name="AgreedOn" value="@(draft?.AgreedOn.ToString("yyyy-MM-dd") ?? today)" /></label>
             </div>
             <label class="field"><span>Purpose</span><input class="input" required maxlength="160" name="Purpose" value="@draft?.Purpose" placeholder="e.g. Fleet expansion" /></label>
-            <label class="check"><input type="checkbox" required /> I confirm the founder and I agreed to these terms.</label>
+            <label class="check"><input type="checkbox" name="Declared" value="true" required /> I confirm the founder and I agreed to these terms.</label>
             <div class="row g4"><button class="btn pri">Send for founder review</button><a class="link" href="/funding">Cancel</a></div>
         </form>
         <aside class="stack g5">

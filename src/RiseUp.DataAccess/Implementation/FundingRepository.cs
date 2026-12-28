@@ -77,8 +77,12 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
             .OrderByDescending(f => f.Id).Select(f => f.PriorPaisa + f.AmountPaisa).FirstOrDefaultAsync(ct);
 
     public Task<bool> DuplicateAsync(int caseId, string reference, string? fingerprint, CancellationToken ct) =>
-        Db.FundingEvents.AnyAsync(e => e.FundingCaseId != caseId &&
-            (e.Reference == reference || fingerprint != null && e.Fingerprint == fingerprint), ct);
+        (from e in Db.FundingEvents
+         join f in Set on e.FundingCaseId equals f.Id
+         where f.Id != caseId && f.Stage != FundingStatus.Closed &&
+             (e.Reference == reference || fingerprint != null && e.Fingerprint == fingerprint) &&
+             !Db.FundingEvents.Any(newer => newer.FundingCaseId == f.Id && newer.Action == e.Action && newer.Id > e.Id)
+         select e.Id).AnyAsync(ct);
 
     public Task<bool> OpenedAsync(int reviewerId, string target, CancellationToken ct) =>
         Db.AdminAudit.AnyAsync(a => a.ActorAccountId == reviewerId && a.Target == target &&

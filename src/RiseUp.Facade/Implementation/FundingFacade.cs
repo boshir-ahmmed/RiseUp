@@ -52,6 +52,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
     public async Task<Result<int>> StartAsync(Actor a, int startup, int investor, FundingTerms t, CancellationToken ct)
     {
         if (!Enabled || !a.IsInvestor || a.InvestorId != investor) return Guard.Forbidden();
+        if (!t.Declared) return Invalid("Confirm the agreed terms before sending.");
         if (!Valid(t.Amount) || t.RequestKey == Guid.Empty || t.AgreedOn == default || t.AgreedOn > Today ||
             string.IsNullOrWhiteSpace(t.Agreement) || t.Agreement.Length > 64 ||
             string.IsNullOrWhiteSpace(t.Purpose) || t.Purpose.Length > 160)
@@ -67,12 +68,17 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             AmountPaisa = (long)(t.Amount * 100), PriorPaisa = await repo.PreviousAsync(p.Id, ct)
         };
         f.Events.Add(new() { ActorId = a.AccountId, Action = "Terms proposed" });
+        await DeclareAsync(a, f, "propose", f.RequestKey, ct);
         await repo.AddAsync(f, ct);
         await activity.NotifyAccountAsync(p.FounderId, "Review the proposed sandbox funding terms.", "/funding", ct);
         try { await uow.SaveChangesAsync(ct); await tx.CommitAsync(ct); }
         catch (PersistenceConflictException) { return Stale; }
         return Result.Success(f.Id, "Terms sent to the founder.");
     }
+
+    private Task DeclareAsync(Actor actor, FundingCase f, string command, Guid version, CancellationToken ct) =>
+        activity.AuditAsync(actor, "Funding declaration v1", $"funding-request:{f.RequestKey}",
+            $"accepted {command} | version {version} | agreed paisa {f.AmountPaisa} | cumulative paisa {f.PriorPaisa + f.AmountPaisa}", ct: ct);
 
     private async Task<Result> MoveAsync(FundingCase f, FundingStatus next, Actor a, FundingEvent e, CancellationToken ct)
     {
@@ -98,6 +104,8 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         if (r.Value is not { } room) return Result.Failure(r.Error);
         var f = room.Case;
         if (input.Version != f.Version) return Result.Failure(Stale);
+        if (input.Command is "accept" or "receipt" or "deposit" or "match" or "agree" or "confirm" && !input.Declared)
+            return Result.Failure(Invalid("Accept the declaration for this step to continue."));
         var investor = room.IsInvestor;
         var founder = room.IsFounder;
         var reviewer = room.Assigned;
@@ -110,8 +118,12 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             return Result.Failure(Invalid("Eligibility or the receiving business changed. Resolve verification or close this case before continuing."));
         if (input.Command is "bank" or "receipt" or "deposit" or "match" or "agree" or "confirm" && !room.PaymentAllowed)
             return Result.Failure(Invalid(room.NeedsReconciliation ? "Finance must review the gateway result first." : "Complete business verification before proceeding with payment."));
-        Task<Result> Move(FundingStatus next, string action) =>
-            MoveAsync(f, next, a, new() { Action = action, Note = note }, ct);
+        async Task<Result> Move(FundingStatus next, string action)
+        {
+            if (input.Command is "accept" or "match" or "agree" or "confirm")
+                await DeclareAsync(a, f, input.Command, input.Version, ct);
+            return await MoveAsync(f, next, a, new() { Action = action, Note = note }, ct);
+        }
 
         switch (input.Command)
         {
@@ -198,6 +210,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             (reference != other.Reference || day != other.ValueDate || other.AmountPaisa != f.AmountPaisa))
             e.Note = "Transfer details differ. Finance review required.";
         if (e.Note != null) next = Hold;
+        await DeclareAsync(actor, f, input.Command!, input.Version, ct);
         return await MoveAsync(f, next, actor, e, ct);
     }
 

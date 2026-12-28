@@ -96,6 +96,7 @@
                 <span>@(f.Stage == Confirmed ? "Confirmed demo total" : "Proposed demo total")</span>
                 <strong>@Ui.Bdt(Model.Total)</strong>
                 <span>@f.Beneficiary · @Model.Pair.Investor</span>
+                <small>@(Model.Debit?.Fingerprint != null && Model.Credit?.Fingerprint != null ? "Two documents reviewed" : "Includes sample evidence") · Simulation only</small>
             </div>
             <dl class="fund-lines">
                 <div><dt>Previous confirmed demo total</dt><dd>@Ui.Bdt(f.PriorPaisa / 100m)</dd></div>
@@ -106,7 +107,7 @@
             {
                 <form method="post" action="@url/act" asp-antiforgery="true" class="stack g4">
                     <input type="hidden" name="Version" value="@f.Version" />
-                    <label class="check"><input type="checkbox" required /> I agree to this cumulative demo total. No equity is issued.</label>
+                    <label class="check"><input type="checkbox" name="Declared" value="true" required /> I agree to this cumulative demo total. No equity is issued.</label>
                     <div><button class="btn pri" name="Command" value="@(investor ? "agree" : "confirm")">@(investor ? "Confirm and send to founder" : "Confirm investment")</button></div>
                 </form>
             }
@@ -146,7 +147,7 @@
                     <input type="hidden" name="Version" value="@f.Version" />
                     <h2>Check the agreement</h2>
                     <p>Review the amount, purpose and sample business account alongside the agreement. No funds move when you approve.</p>
-                    <label class="check"><input type="checkbox" required /> These terms and the demo recipient are correct.</label>
+                    <label class="check"><input type="checkbox" name="Declared" value="true" required /> These terms and the demo recipient are correct.</label>
                     <div><button class="btn pri" name="Command" value="accept" disabled="@(!eligible)">Confirm terms</button></div>
                 </form>
             }
@@ -195,7 +196,7 @@
                     <div><dt>Agreed</dt><dd>@f.AgreedOn.ToString("dd MMM yyyy")</dd></div>
                     <div><dt>Purpose</dt><dd>@f.Purpose</dd></div>
                     <div><dt>Sample bank</dt><dd>Delta Demo · •• 4821</dd></div>
-                    @if (Model.Debit is { } receipt)
+                    @if ((!founder || Model.Credit != null) && Model.Debit is { } receipt)
                     {
                         <div><dt>Sent</dt><dd>@Ui.Bdt(receipt.AmountPaisa / 100m)</dd></div>
                         <div><dt>Reference</dt><dd>@receipt.Reference</dd></div>
