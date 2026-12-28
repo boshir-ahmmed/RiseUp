@@ -448,6 +448,13 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
             {
                 var section = Capture(WebUtility.HtmlDecode(await guest.GetStringAsync(path)), @"id=""confirmed-investments"">([\s\S]*?)</section>");
                 Assert.Equal(listed, section.Contains("Simulated"));
+                if (path == "/investors/1")
+                {
+                    var history = Capture(WebUtility.HtmlDecode(await guest.GetStringAsync(path)), @"id=""investments"" class=""sect"">([\s\S]*?)</section>");
+                    Assert.Equal(listed, history.Contains("Simulated transfer"));
+                    Assert.Equal(listed && !disclosed, history.Contains("Amount private"));
+                    Assert.DoesNotContain("TEST-123", history);
+                }
                 Assert.Equal(disclosed, section.Contains("Demo total"));
                 Assert.DoesNotContain("TEST-123", section);
                 Assert.DoesNotContain("Disclosed total", section);

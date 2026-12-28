@@ -41,7 +41,7 @@
 .fund-history li:first-child:before{background:var(--leaf);box-shadow:0 0 0 4px var(--leaf-tint)}
 @media(max-width:1020px){.fund-grid{grid-template-columns:1fr}}
 
-.fund-overview{padding:24px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface,#fff)}
+.fund-overview{padding:24px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--paper);margin-top:24px}
 .fund-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .fund-metrics>div{display:grid;gap:6px;font-size:var(--fs-13);padding:12px;border-left:2px solid var(--line)}
 .fund-metrics>div:first-child{background:var(--leaf-tint);color:var(--leaf-ink);border-color:currentColor}
@@ -57,3 +57,6 @@
   .fund-print tr,.fund-print .fund-lines>div,.fund-print .fund-partner{break-inside:avoid}
   .fund-print .fund-test{color:#111;border:1px solid currentColor}
 }
+
+.fund-overview h3{margin:24px 0 10px}
+.fund-overview progress{margin-bottom:12px}

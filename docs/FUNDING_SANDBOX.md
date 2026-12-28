@@ -11,7 +11,15 @@ Run RiseUp in Development against a separate demo database. Use fictional amount
 | Handle a late provider response | Server lookup of a saved order | Hold a paid result if eligibility changed |
 | Correct or close a case | Participants can withdraw unused terms or report a problem. Assigned Finance can request corrections or close review | No payment or wallet effect |
 
-For a new demo startup, declare its legal structure and complete **Verification** with a verification administrator before the payment step. An unregistered startup can still pitch and agree on terms. No seeded business gets automatic approval.
+For a new demo startup, declare its legal structure and complete **Verification** with a verification administrator before the payment step. An unregistered startup can still pitch and agree on terms. The full fictional network includes example approvals. A smaller or previously edited demo may need a reviewer to complete the checklist.
+
+## After pulling the changes
+
+1. Stop the running app in Visual Studio, pull the latest main branch and rebuild the solution.
+2. Launch the same Development profile and database. With initialization enabled, SQL Server applies the pending migrations and SQLite upgrades the existing demo tables. Back up your local demo before upgrading.
+3. Check the startup business status in **Verification**. If no legal structure is declared, use **Settings → Legal structure** and complete the required checks. The verification administrator confirms the checklist and reviews the evidence. The Finance account handles transfers separately.
+4. Open an existing confirmed bank case from **Funding activity** in each participant account. The original preview choices did not grant publication permission. Both people must save **List this relationship**. Optional amount sharing is per transfer. See **Invested in** and **Investment history** on the investor profile.
+5. A validated SSLCOMMERZ test receipt remains a gateway exercise. Use the bank example below to rehearse portfolio updates.
 
 ## Rehearse with three desktop sessions
 
@@ -37,7 +45,7 @@ Use ৳12,00,000. The gateway is unavailable above the cap. Select **View bank i
 2. As Farhan, use your separate sample credit advice. RiseUp hides the sender reference until you enter your own. Check the credit independently and submit the matching entry or a separate credit advice. To rehearse a discrepancy, report a problem or enter a partial amount.
 3. As Kamal, open **Funding review → Review → Assign to me**. Inspect both entries. Ask for a correction if necessary. A hold requires a correction and fresh review or closure without confirmation. Only the uploader and the assigned Finance reviewer can download each original. File access is audited.
 4. Mark the entries matched. As Sadia, approve the proposed cumulative total. As Farhan, confirm the same total. Repeat with a different bank reference to demonstrate accumulation. The previous total includes only confirmed bank examples for this connection.
-5. Each party can choose listing and amount disclosure separately. Both accounts must save their choices for each confirmed transfer. Old preview choices remain private. The demo profiles group shared transfers by connection and display the combined amount only if both parties disclosed every listed transfer. The private funding dashboard includes all confirmed transfers. Disabling the sandbox removes simulated profile entries.
+5. Each party can choose listing and amount disclosure separately. Both accounts must save their choices for each confirmed transfer. Old preview choices remain private. The investor history shows each listed transfer and only its individually approved amount. The demo profiles group shared transfers by connection and display the combined amount only if both parties disclosed every listed transfer. The private funding dashboard includes all confirmed transfers. Disabling the sandbox removes simulated profile entries.
 
 ## Agreements
 
@@ -62,5 +70,5 @@ Open **View or print funding statement** for your accessible cases, or select **
 - The feature is enabled only in Development. Set `Funding:Enabled` to false to hide it. `Funding:GatewayCapBdt` defaults to 500000. The effective ceiling cannot exceed that number. A configured lower limit wins. The gateway minimum is ৳10. Actual provider and bank restrictions still apply.
 - Use the Development default `Payments:Gateway=SSLCOMMERZSandbox` for hosted checkout. Other gateway modes cannot initiate funding unless they explicitly report hosted test mode. Funding uses the existing test adapter with independent RF- orders, synthetic billing details, /funding/return and /funding/sslcommerz/ipn. Localhost uses browser return and manual server lookup because the provider cannot deliver an IPN to loopback.
 - FundingCases holds agreed terms, participant IDs, paisa amounts, decisions, concurrency version and reviewer assignment. FundingEvents records transitions and replacement evidence. FundingDocuments contains protected PDF bytes. Keep the ASP.NET Core Data Protection keys available for the lifetime of the demo. Use disposable demo stores and remove them after rehearsal. The development scanner is a signature check. Do not upload personal documents.
-- SQL Server uses the FundingSandbox migration. SQLite demo startup adds missing tables and indexes without resetting the database. A filtered unique index, unique request key, bank reference and order constraints, and optimistic updates protect against replay. The admin review records evidence matching only. It cannot establish settlement or issue equity.
+- SQL Server uses the FundingSandbox, FundingPaymentHistory and FundingAgreements migrations. SQLite demo startup adds missing tables and indexes without resetting the database. A filtered unique index, unique request key, bank reference and order constraints, and optimistic updates protect against replay. The admin review records evidence matching only. It cannot establish settlement or issue equity.
 - This implements a simulated workflow within UR-22, SR-29, FR-133 and NFR-30. Production investment collection would require separate scope, legal and bank approvals, provider onboarding, verified settlement destinations, retention controls, independent reconciliation and reversal procedures.

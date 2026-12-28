@@ -63,16 +63,16 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         var f = room.Case;
         var terms = new FundingTerms(amount, f.Agreement, f.AgreedOn, f.Purpose, key, declared,
             agreement.InvestmentType, agreement.Round, agreement.PaymentDue, agreement.TotalPaisa / 100m);
-        var result = await ProposeAsync(actor, room.Pair.StartupId, room.Pair.InvestorId, terms, ct, null, agreement);
+        var result = await ProposeAsync(actor, room.Pair.StartupId, room.Pair.InvestorId, terms, null, agreement, ct);
         if (result.IsSuccess) await tx.CommitAsync(ct);
         return result;
     }
 
     public Task<Result<int>> StartAsync(Actor a, int startup, int investor, FundingTerms t, CancellationToken ct, byte[]? agreementPdf = null) =>
-        ProposeAsync(a, startup, investor, t, ct, agreementPdf, null);
+        ProposeAsync(a, startup, investor, t, agreementPdf, null, ct);
 
-    private async Task<Result<int>> ProposeAsync(Actor a, int startup, int investor, FundingTerms t, CancellationToken ct,
-        byte[]? agreementPdf, FundingAgreement? existing)
+    private async Task<Result<int>> ProposeAsync(Actor a, int startup, int investor, FundingTerms t,
+        byte[]? agreementPdf, FundingAgreement? existing, CancellationToken ct)
     {
         if (!Enabled || !a.IsInvestor || a.InvestorId != investor) return Guard.Forbidden();
         if (!t.Declared) return Invalid("Confirm the agreed terms before sending.");

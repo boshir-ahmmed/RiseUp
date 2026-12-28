@@ -24,4 +24,7 @@ public class InvestmentRevision : BaseEntity, IConcurrencyAware
 }
 
 public sealed record PublishedInvestment(int StartupId, string StartupName, int InvestorId, string InvestorName,
-    decimal? AmountBdt, DateOnly AsOf, bool DocumentReviewed, int SimulatedTransfers = 0);
+    decimal? AmountBdt, DateOnly AsOf, bool DocumentReviewed, int SimulatedTransfers = 0,
+    IReadOnlyList<SharedTransfer>? History = null);
+
+public sealed record SharedTransfer(DateOnly ValueDate, decimal? AmountBdt);
