@@ -21,6 +21,8 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
     private static Error Stale => new(ErrorCodes.Conflict, "This funding case changed or another transfer is open. Review Funding activity.");
     private static Error Invalid(string message) => new(ErrorCodes.Validation, message);
     private static bool Valid(decimal amount) => amount is > 0 and <= 999999999.99m && decimal.Round(amount, 2) == amount;
+    private static bool Shared(FundingCase f) => f.SenderLists && f.FounderLists &&
+        f.SharedBy(f.SenderId) && f.SharedBy(f.FounderId);
     private static bool Finance(Actor a) => a.AccountId.HasValue && a.IsAdmin(AdminRole.FinanceAdmin);
     private static bool Member(Actor a, FundingPair p, FundingCase f) => p.Accessible && p.FounderId == f.FounderId &&
         p.SenderId == f.SenderId && (a.IsFounder && a.StartupId == p.StartupId && a.AccountId == p.FounderId ||
@@ -277,8 +279,14 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             case "confirm" when founder && f.Stage == FounderTotal:
                 return await Move(Confirmed, "Both parties confirmed the demo investment");
             case "visibility" when (investor || founder) && f.Stage == Confirmed:
+                var wasShared = Shared(f);
+                var wasDisclosed = wasShared && f.FounderDiscloses && f.SenderDiscloses;
                 if (investor) { f.SenderLists = input.List; f.SenderDiscloses = input.List && input.Disclose; }
                 else { f.FounderLists = input.List; f.FounderDiscloses = input.List && input.Disclose; }
+                var nowShared = f.FounderLists && f.SenderLists && f.SharedBy(investor ? f.FounderId : f.SenderId);
+                if (nowShared != wasShared || wasDisclosed != (nowShared && f.FounderDiscloses && f.SenderDiscloses))
+                    await activity.NotifyAccountAsync(investor ? f.FounderId : f.SenderId,
+                        $"Demo profile visibility changed for RF-{f.Id}.", $"/funding/{f.Id}", ct);
                 return await Move(Confirmed, FundingCase.SharingDecision);
             default: return Result.Failure(Guard.Forbidden("That action is unavailable at this step."));
         }

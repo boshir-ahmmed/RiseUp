@@ -49,3 +49,11 @@
 .fund-overview progress{display:block;width:100%;height:14px;accent-color:var(--leaf-ink);margin-top:8px}
 .fund-partner{border-top:1px solid var(--line);padding:12px 0}
 .fund-partner a{margin-right:auto}
+
+@media print {
+  body.workspace:has(.fund-print) :is(.side,.no-print,.scrim,.app-foot,.toasts,.skip){display:none!important}
+  body.workspace:has(.fund-print)>:not(.app),.frame:has(.fund-print)>:not(main),main:has(.fund-print)>:not(.fund-print){display:none!important}
+  .app:has(.fund-print),.frame:has(.fund-print),main:has(.fund-print),.fund-print{display:block!important;width:100%!important;height:auto!important;max-width:none!important;margin:0!important;padding:0!important;overflow:visible!important}
+  .fund-print tr,.fund-print .fund-lines>div,.fund-print .fund-partner{break-inside:avoid}
+  .fund-print .fund-test{color:#111;border:1px solid currentColor}
+}
