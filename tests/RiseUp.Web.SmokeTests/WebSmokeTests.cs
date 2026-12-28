@@ -77,6 +77,9 @@ public class WebSmokeTests(RiseUpFactory factory) : IClassFixture<RiseUpFactory>
         Assert.Equal(new[] { "accepting", "detail", "href", "id", "kind", "name", "photo" },
             investor.EnumerateObject().Select(p => p.Name).Order().ToArray());
 
+        using var formerPause = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/search/suggestions?scope=investors&q=meghna"));
+        Assert.True(Assert.Single(formerPause.RootElement.EnumerateArray()).GetProperty("accepting").GetBoolean());
+
         using var startups = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/search/suggestions?scope=startups&q=nOdI"));
         Assert.Contains(startups.RootElement.EnumerateArray(), s => s.GetProperty("name").GetString() == "Nodi Freight");
         Assert.Equal("[]", await client.GetStringAsync("/search/suggestions?scope=all&q=%25"));

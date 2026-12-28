@@ -332,6 +332,7 @@ public class BusinessRuleTests
     {
         await using var h = await TestHost.CreateAsync();
         var founder = await h.Founder(); var nusrat = await h.Nusrat(); var sadia = await h.Investor();
+        Assert.True((await h.Run<IInvestorFacade, Result>(f => f.SetReceivePitchesAsync(nusrat, false))).IsSuccess);
         var before = await Wallet(h, founder.StartupId!.Value);
         var r = await h.Run<IConnectionRequestFacade, Result<int>>(f => f.SendPitchAsync(founder, new(nusrat.InvestorId!.Value, GoodPitch, Key())));
         Assert.Equal(ErrorCodes.PitchDisabled, r.Error.Code);

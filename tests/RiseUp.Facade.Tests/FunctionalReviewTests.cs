@@ -133,6 +133,7 @@ public class FunctionalReviewTests
         await using var h = await TestHost.CreateAsync();
         var founder = await h.Founder();
         var paused = await h.Nusrat();
+        Assert.True((await h.Run<IInvestorFacade, Result>(f => f.SetReceivePitchesAsync(paused, false))).IsSuccess);
         var input = new SendPitchRequest(paused.InvestorId!.Value, "Nodi Freight pilot discussion request", Guid.NewGuid().ToString("N"));
         for (var i = 0; i < 2; i++)
         {
