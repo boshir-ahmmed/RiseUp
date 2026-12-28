@@ -120,8 +120,8 @@ public class SqlServerCommerceTests
             Assert.Equal(10, (await db.Wallets.AsNoTracking().SingleAsync()).PurchasedBalance);
             await EnablePitches();
             Task<Result<int>> Send() => Run<IConnectionRequestFacade, Result<int>>(f => f.SendPitchAsync(actor, request));
-            var attempts = await Task.WhenAll(Send(), Send());
-            Assert.Single(attempts, attempt => attempt.IsSuccess);
+            var pitchAttempts = await Task.WhenAll(Send(), Send());
+            Assert.Single(pitchAttempts, attempt => attempt.IsSuccess);
             var restrictions = await Run<IConnectionRequestFacade, IReadOnlyDictionary<int, string>>(
                 f => f.PitchRestrictionsAsync(actor, [investor.Id], CancellationToken.None));
             Assert.Contains("Request pending", restrictions[investor.Id]);
