@@ -25,6 +25,7 @@
     @if (!finance && Model.Count > 0)
     {
         <partial name="_FundingSummary" model="Model" />
+        <a class="btn mt4" href="/funding/statement">View or print funding statement →</a>
     }
     <nav class="tabs mt6" aria-label="Funding filters">
         @foreach (var (key, text) in new[] { ("", "All cases"), ("action", $"Needs action ({Model.Count(x => NeedsAction(x.Case))})"), ("hold","On hold"), ("gateway", "Gateway tests"), ("complete", "Completed & closed") })

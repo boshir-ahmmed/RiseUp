@@ -462,6 +462,12 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         await Profiles(true, true);
         await Act(investor, "visibility");
         await Profiles(false, false);
+        var receipt = await founder.GetStringAsync(url + "/receipt");
+        Assert.Contains("SIMULATED", receipt);
+        Assert.DoesNotContain("TEST-123", receipt);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(url + "/receipt")).StatusCode);
+        Assert.Contains("Funding statement", await investor.GetStringAsync("/funding/statement"));
+        Assert.DoesNotContain("TEST-123", await founder.GetStringAsync("/funding/statement"));
         Assert.Contains("Net invested", await investor.GetStringAsync("/funding"));
         Assert.Contains("Net raised", await founder.GetStringAsync("/funding"));
         Assert.DoesNotContain("Net invested", await finance.GetStringAsync("/funding"));

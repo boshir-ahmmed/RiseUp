@@ -31,6 +31,10 @@
         <div><h1>@title</h1><p class="mut">RF-@f.Id · @Model.Pair.Investor → @f.Beneficiary</p></div>
         <span class="fund-status @(partial ? "issue" : f.Active ? "todo" : "")">@FundingText.Label(f.Stage)</span>
     </header>
+    @if (f.Stage is Confirmed or TestValidated or Refunded or Reversed && (!Model.Finance || Model.Assigned))
+    {
+        <a class="btn mt4" href="@url/receipt">View or print acknowledgment →</a>
+    }
     @if (f.DueUtc() is DateTime due)
     {
         <p class="sm mut mt4">@(f.Stage is Terms or Choose or BankProof or GatewayFailed ? "Unused terms expire" : "Escalates to Finance") · @Ui.Dhaka(due)</p>

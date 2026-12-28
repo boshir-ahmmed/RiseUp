@@ -1,0 +1,32 @@
+@model List<FundingEntry>
+@{
+    ViewData["Title"] = "Private funding statement";
+    var founder = CurrentActor.From(User).IsFounder;
+}
+<div class="fund fund-print">
+    <div class="fund-between no-print"><a class="link" href="/funding">← Funding activity</a>
+        <button type="button" class="btn pri" data-print-receipt hidden>Print or save PDF</button>
+    </div>
+    <header class="mt5"><strong>RiseUp · PRIVATE SIMULATION · NO REAL FUNDS</strong>
+        <h1>Funding statement</h1>
+        <p>@CurrentActor.From(User).Name · Generated @Ui.Dhaka(DateTime.UtcNow)</p>
+    </header>
+    @if (Model.Count > 0)
+    {
+        <partial name="_FundingSummary" model="Model" />
+        <table class="tbl mt5">
+            <thead><tr><th>Case</th><th>Agreed</th><th>@(founder ? "Investor" : "Startup")</th><th>Transfer</th><th>Current status</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.OrderByDescending(x => x.Case.Id))
+            {
+                var f = row.Case;
+                <tr><td><a class="link" href="/funding/@f.Id">RF-@f.Id</a></td><td>@f.AgreedOn.ToString("dd MMM yyyy")</td>
+                    <td>@(founder ? row.Pair.Investor : f.Beneficiary)</td>
+                    <td>@Ui.Bdt(f.AmountPaisa / 100m)</td><td>@FundingText.Label(f.Stage)</td></tr>
+            }
+            </tbody>
+        </table>
+    }
+    else { <p>No funding activity yet.</p> }
+</div>
+@section Scripts { <script type="module" src="~/js/pages/checkout.js" asp-append-version="true"></script> }

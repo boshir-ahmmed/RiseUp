@@ -67,6 +67,24 @@ public sealed class FundingController(IFundingFacade funding, IInvestmentFacade 
         return Redirect(result.IsSuccess ? $"/funding/{result.Value}" : $"/funding/{id}");
     }
 
+    [HttpGet("statement")]
+    public async Task<IActionResult> Statement(CancellationToken ct)
+    {
+        if (!Actor.IsFounder && !Actor.IsInvestor) return Forbid();
+        var result = await funding.ListAsync(Actor, ct);
+        return result.IsSuccess ? View(result.Value) : Forbid();
+    }
+
+    [HttpGet("{id:int}/receipt")]
+    public async Task<IActionResult> Receipt(int id, CancellationToken ct)
+    {
+        var room = (await funding.GetAsync(Actor, id, ct)).Value;
+        if (room == null || room.Finance && !room.Assigned ||
+            room.Case.Stage is not (Entities.Connections.FundingStatus.Confirmed or Entities.Connections.FundingStatus.TestValidated
+                or Entities.Connections.FundingStatus.Refunded or Entities.Connections.FundingStatus.Reversed)) return NotFound();
+        return View(room);
+    }
+
     [HttpGet("{id:int}")]
     public async Task<IActionResult> Room(int id, CancellationToken ct)
     {

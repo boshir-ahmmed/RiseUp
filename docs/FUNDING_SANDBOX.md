@@ -55,6 +55,8 @@ Either participant may dispute a completed bank example. It leaves the profile a
 
 Open Funding activity from the sidebar or dashboard to see the private totals for accessible cases. Agreed unpaid amounts are accepted transfers awaiting a payment method or evidence. Pending includes unresolved checkouts and reviews. Net raised or invested sums each currently confirmed transfer once. A reversal or refund leaves that sum immediately. Shared startup progress uses only jointly disclosed simulated amounts and is visible only when the viewer can see the funding goal.
 
+Open **View or print funding statement** for your accessible cases, or select **View or print acknowledgment** in a completed case. Use **Print or save PDF** to keep a dated copy. Both pages omit bank references and file contents. Review the live case before relying on a past status. RiseUp sends in-app notifications for workflow decisions.
+
 ## Engineering notes
 
 - The feature is enabled only in Development. Set `Funding:Enabled` to false to hide it. `Funding:GatewayCapBdt` defaults to 500000. The effective ceiling cannot exceed that number. A configured lower limit wins. The gateway minimum is ৳10. Actual provider and bank restrictions still apply.
