@@ -256,6 +256,43 @@ public class FundingTests
         Assert.Equal(10000m, summary.Pending);
     }
 
+    [Fact]
+    public async Task EligibilityTracksRenewalAndChecklistChangesOnAnOpenCase()
+    {
+        await using var host = await Demo();
+        await host.Db(FundingFixture.VerifyAsync);
+        var investor = await host.Investor();
+        var founder = await host.Founder();
+        Task<T> Run<T>(Func<IFundingFacade, Task<T>> action) => host.Run(action);
+        var terms = new FundingTerms(1500m, "D-02", DateOnly.FromDateTime(host.Clock.UtcNow), "Test agreement",
+            Guid.NewGuid(), true, "Grant", "Other");
+        var id = (await Run(x => x.StartAsync(investor, 1, 1, terms, default))).Value;
+        async Task<FundingRoom> Read() => (await Run(x => x.GetAsync(investor, id, default))).Value!;
+        var version = (await Read()).Case.Version;
+        Assert.True((await Run(x => x.ActAsync(founder, id, new(version, "accept", Declared: true), null, default))).IsSuccess);
+        Assert.True((await Read()).PaymentAllowed);
+        async Task ChangeExpiry(DateTime cutoff) => await host.Db(async db =>
+        {
+            var evidence = await db.Set<RiseUp.Entities.Verification.ProfileEvidence>()
+                .Where(e => e.StartupId == 1 && e.Required).OrderBy(e => e.Id).FirstAsync();
+            evidence.ExpiresAtUtc = cutoff;
+            return await db.SaveChangesAsync();
+        });
+        await ChangeExpiry(host.Clock.UtcNow);
+        var paused = await Read();
+        Assert.False(paused.PaymentAllowed);
+        Assert.False((await Run(x => x.ActAsync(investor, id, new(paused.Case.Version, "bank"), null, default))).IsSuccess);
+        await ChangeExpiry(host.Clock.UtcNow.AddDays(1));
+        Assert.True((await Read()).PaymentAllowed);
+        await host.Db(async db =>
+        {
+            (await db.Startups.SingleAsync(x => x.Id == 1)).BusinessChecklistFingerprint = null;
+            return await db.SaveChangesAsync();
+        });
+        Assert.False((await Read()).PaymentAllowed);
+        Assert.Equal(paused.Case.Version, (await Read()).Case.Version);
+    }
+
     private sealed class Hosted : IHostedPaymentGateway
     {
         public PaymentMode Mode { get; set; } = PaymentMode.HostedTest;
