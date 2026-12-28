@@ -5,12 +5,12 @@
     var title = finance ? "Funding review" : actor.IsFounder ? "Incoming funding" : "Funding activity";
     ViewData["Title"] = title;
     var tab = Context.Request.Query["tab"].ToString();
-    bool NeedsAction(FundingCase f) => finance ? f.Stage is Review or Hold || f.Attempts.Any(a => a.Status == AttemptStatus.Review) : actor.IsInvestor ?
+    bool NeedsAction(FundingCase f) => finance ? f.Stage is Review or Hold or Disputed or Appealed || f.Attempts.Any(a => a.Status == AttemptStatus.Review) : actor.IsInvestor ?
         f.Stage is Choose or GatewayPending or GatewayFailed or BankProof or CorrectInvestor or InvestorTotal :
         f.Stage is Terms or Deposit or CorrectFounder or FounderTotal;
     var selected = Model.Where(x => tab switch {
-        "action" => NeedsAction(x.Case), "hold" => x.Case.Stage == Hold,
-        "complete" => !x.Case.Active, "gateway" => x.Case.Attempts.Count > 0, _ => true
+        "action" => NeedsAction(x.Case), "hold" => x.Case.Stage is Hold or Disputed or Appealed,
+        "complete" => !x.Case.Active && x.Case.Stage is not (Disputed or Appealed), "gateway" => x.Case.Attempts.Count > 0, _ => true
     }).ToList();
 }
 <div class="fund">

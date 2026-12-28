@@ -14,6 +14,7 @@
         Confirmed => "Investment confirmed", Hold => "Transfer on hold",
         TestValidated => "Test payment validated", GatewayPending => "Checking test payment",
         GatewayFailed => "Test checkout unsuccessful", Closed => "Case closed",
+        Disputed or Reversed or Refunded or Appealed => FundingText.Label(f.Stage),
         _ => "Correction requested"
     };
     ViewData["Title"] = title;
@@ -30,6 +31,14 @@
         <div><h1>@title</h1><p class="mut">RF-@f.Id · @Model.Pair.Investor → @f.Beneficiary</p></div>
         <span class="fund-status @(partial ? "issue" : f.Active ? "todo" : "")">@FundingText.Label(f.Stage)</span>
     </header>
+    @if (f.DueUtc() is DateTime due)
+    {
+        <p class="sm mut mt4">@(f.Stage is Terms or Choose or BankProof or GatewayFailed ? "Unused terms expire" : "Escalates to Finance") · @Ui.Dhaka(due)</p>
+    }
+    @if (f.Stage is Disputed or Appealed or Refunded or Reversed)
+    {
+        <p class="fund-note mt4">Excluded from the confirmed total and demo profiles. No actual money moves.</p>
+    }
     @if (!eligible && f.Active)
     {
         <p class="fund-note mt4">This connection, verification or business name changed. Funding cannot proceed until the details are resolved.</p>
@@ -52,7 +61,7 @@
                 <div><button class="btn" name="Command" value="resolve-attempts">Record gateway review</button></div>
             </form>
         }
-        else if (Model.Finance && f.Stage is not (Hold or Review))
+        else if (Model.Finance && f.Stage is not (Hold or Review or Appealed or Disputed))
         {
             <partial name="_Review" model="Model" />
         }
@@ -64,7 +73,7 @@
     }
     <div class="fund-grid mt6">
         <section class="stack g5">
-        @if (Model.Finance && f.Stage is Review or Hold)
+        @if (Model.Finance && f.Stage is Review or Hold or Disputed or Appealed)
         {
             <partial name="_Review" model="Model" />
         }
@@ -181,7 +190,17 @@
                 <div><button class="btn" name="Command" value="issue">Pause and send to Finance</button></div>
             </form>
         }
-        @if (!f.Active && investor)
+        @if (!Model.Finance && (f.Stage == Confirmed || (f.Stage is Refunded or Reversed && !f.Events.Any(e => e.Action == "Decision appealed"))))
+        {
+            <form method="post" action="@url/act" asp-antiforgery="true" class="sect stack g3">
+                <input type="hidden" name="Version" value="@f.Version" />
+                <h2>@(f.Stage == Confirmed ? "Dispute this transfer" : "Appeal the Finance decision")</h2>
+                <label class="field">Reason visible to both parties<input class="input" name="Note" maxlength="400" required /></label>
+                <p class="sm mut">This transfer stays out of totals and profiles during review. Sharing requires fresh consent if restored.</p>
+                <div><button class="btn" name="Command" value="@(f.Stage == Confirmed ? "challenge" : "appeal")">Send to Finance</button></div>
+            </form>
+        }
+        @if (!f.Active && investor && f.Stage is not (Disputed or Appealed))
         {
             <a class="link" href="/funding/start/@Model.Pair.StartupId/@Model.Pair.InvestorId">Start another funding case →</a>
         }

@@ -39,6 +39,12 @@ Use ৳12,00,000. The gateway is unavailable above the cap. Select **View bank i
 4. Mark the entries matched. As Sadia, approve the proposed cumulative total. As Farhan, confirm the same total. Repeat with a different bank reference to demonstrate accumulation. The previous total includes only confirmed bank examples for this connection.
 5. Each party can choose listing and amount disclosure separately. Both accounts must save their choices for each confirmed transfer. Old preview choices remain private. The demo profiles group shared transfers by connection and display the combined amount only if both parties disclosed every listed transfer. The private funding dashboard includes all confirmed transfers. Disabling the sandbox removes simulated profile entries.
 
+## Deadlines and disputes
+
+The demo uses elapsed time from the most recent case action. Unused terms expire after seven days. A pending checkout escalates after 24 hours. Missing credit evidence and Finance reviews escalate after three calendar days. Corrections and final confirmations escalate after seven days. A hold never implies receipt or refund. Finance can release a case with a reason. Overdue assigned holds and disputes return to the queue for another reviewer.
+
+Either participant may dispute a completed bank example. It leaves the profile and confirmed total immediately. Finance can uphold it, record a full simulated refund or record a reversal. Participants can appeal a refund or reversal once. Reinstated transfers need new sharing consent. A changed prior balance requires fresh approval of the next total.
+
 ## Engineering notes
 
 - The feature is enabled only in Development. Set `Funding:Enabled` to false to hide it. `Funding:GatewayCapBdt` defaults to 500000. The effective ceiling cannot exceed that number. A configured lower limit wins. The gateway minimum is ৳10. Actual provider and bank restrictions still apply.

@@ -48,14 +48,25 @@ else
         <input type="hidden" name="Version" value="@f.Version" />
         <h2>Resolve an issue</h2>
         <label class="field"><span>Reason visible to both parties</span><textarea class="input" name="Note" maxlength="400" required placeholder="Explain what needs to change. Omit private account details."></textarea></label>
-        <div class="row g3">
+        <div class="row wrap g3">
+            <button class="btn" name="Command" value="release">Return to review queue</button>
+            @if (f.Stage is Disputed or Appealed)
+            {
+                <button class="btn" name="Command" value="uphold" disabled="@(!Model.PaymentAllowed)">Uphold investment</button>
+                <button class="btn" name="Command" value="refund">Record full demo refund</button>
+                <button class="btn" name="Command" value="reverse">Record reversal</button>
+            }
+            else
+            {
             @if (f.OrderNumber == null)
             {
                 <button class="btn" name="Command" value="fix-debit">Request investor correction</button>
-                <button class="btn" name="Command" value="fix-credit">Request founder correction</button>
+                @if (d != null) { <button class="btn" name="Command" value="fix-credit">Request founder correction</button> }
+                @if (d != null && c != null && f.Stage == Hold) { <button class="btn" name="Command" value="resume">Resume review</button> }
             }
             @if (f.Stage != Hold) { <button class="btn" name="Command" value="hold">Place on hold</button> }
             <button class="btn" name="Command" value="reject">Close without confirmation</button>
+            }
         </div>
     </form>
 }

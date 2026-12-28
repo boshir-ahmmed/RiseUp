@@ -106,6 +106,26 @@ public class FundingTests
         var shared = Assert.Single(await Portfolio());
         Assert.Equal(2, shared.SimulatedTransfers);
         Assert.Equal(1500000m, shared.AmountBdt);
+        var last = await host.Db(db => db.FundingCases.MaxAsync(f => f.Id));
+        async Task Decide(Actor who, string cmd)
+        {
+            var v = await host.Db(db => db.FundingCases.Where(f => f.Id == last).Select(f => f.Version).SingleAsync());
+            var action = new FundingAction(v, cmd, "Demo discrepancy");
+            var result = await Run(x => x.ActAsync(who, last, action, null, default));
+            Assert.True(result.IsSuccess, result.Error.Message);
+        }
+        await Decide(investor, "challenge");
+        Assert.Equal(300000m, Assert.Single(await Portfolio()).AmountBdt);
+        await Decide(finance, "claim");
+        await Decide(finance, "release");
+        await Decide(finance, "claim");
+        await Decide(finance, "refund");
+        await Decide(founder, "appeal");
+        await Decide(finance, "claim");
+        await Decide(finance, "uphold");
+        Assert.Equal(300000m, Assert.Single(await Portfolio()).AmountBdt);
+        var connection = await host.Db(db => db.FundingCases.Select(f => f.ConnectionId).FirstAsync());
+        Assert.Equal(150000000, await host.Run<IFundingRepository, long>(x => x.PreviousAsync(connection, default)));
     }
 
     [Fact]
@@ -153,6 +173,43 @@ public class FundingTests
         Assert.True((await Run(x => x.GetAsync(investor, id, default))).Value!.PaymentAllowed);
         Assert.Single((await Read()).Attempts, x => x.Status == AttemptStatus.Resolved);
         Assert.Equal(1, await host.Db(db => db.FundingEvents.CountAsync(e => e.Action == "Earlier checkout requires review")));
+    }
+
+    [Fact]
+    public async Task DeadlinesExpireOnlyUnusedTermsAndEscalateSubmittedEvidence()
+    {
+        await using var host = await Demo();
+        await host.Db(FundingFixture.VerifyAsync);
+        var investor = await host.Investor();
+        var founder = await host.Founder();
+        var finance = await host.Admin("finance");
+        Task<T> Run<T>(Func<IFundingFacade, Task<T>> action) => host.Run(action);
+        var terms = new FundingTerms(100m, "G1", DateOnly.FromDateTime(host.Clock.UtcNow), "Test", Guid.NewGuid(), true);
+        async Task Tick() => await Run(async x => { await x.ProcessDeadlinesAsync(default); return true; });
+        var id = (await Run(x => x.StartAsync(investor, 1, 1, terms, default))).Value;
+        Task<FundingCase> Read() => host.Db(db => db.FundingCases.SingleAsync(x => x.Id == id));
+        host.Clock.Advance(TimeSpan.FromDays(7) - TimeSpan.FromSeconds(1));
+        await Tick();
+        Assert.True((await Read()).Active);
+        host.Clock.Advance(TimeSpan.FromSeconds(1));
+        await Tick();
+        await Tick();
+        Assert.Equal(FundingStatus.Closed, (await Read()).Stage);
+        id = (await Run(x => x.StartAsync(investor, 1, 1, terms with { RequestKey = Guid.NewGuid() }, default))).Value;
+        foreach (var (who, cmd) in new[] { (founder, "accept"), (investor, "bank"), (investor, "receipt") })
+        {
+            var action = new FundingAction((await Read()).Version, cmd, null, "AB-1", terms.AgreedOn, 100m, Sample: true, Declared: true);
+            Assert.True((await Run(x => x.ActAsync(who, id, action, null, default))).IsSuccess);
+        }
+        host.Clock.Advance(TimeSpan.FromDays(3));
+        await Tick();
+        Assert.Equal(FundingStatus.Hold, (await Read()).Stage);
+        var v = (await Read()).Version;
+        Assert.True((await Run(x => x.ActAsync(finance, id, new(v, "claim"), null, default))).IsSuccess);
+        host.Clock.Advance(TimeSpan.FromDays(3));
+        await Tick();
+        Assert.Null((await Read()).ReviewerId);
+        Assert.True((await Read()).Active);
     }
 
     private sealed class Hosted : IHostedPaymentGateway

@@ -66,6 +66,23 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
             .OrderByDescending(x => x.AsOf).ToList();
     }
 
+    public Task<List<int>> DueAsync(DateTime now, CancellationToken ct)
+    {
+        var day = now.AddDays(-1);
+        var three = now.AddDays(-3);
+        var week = now.AddDays(-7);
+        return Set.Where(f => f.Stage == FundingStatus.GatewayPending ? (f.UpdatedAtUtc ?? f.CreatedAtUtc) <= day :
+                f.Stage == FundingStatus.Deposit || f.Stage == FundingStatus.Review ? (f.UpdatedAtUtc ?? f.CreatedAtUtc) <= three :
+                f.Stage == FundingStatus.Hold || f.Stage == FundingStatus.Disputed || f.Stage == FundingStatus.Appealed ?
+                    f.ReviewerId != null && (f.UpdatedAtUtc ?? f.CreatedAtUtc) <= three :
+                f.Active && (f.UpdatedAtUtc ?? f.CreatedAtUtc) <= week)
+            .OrderBy(f => f.Id).Select(f => f.Id).Take(50).ToListAsync(ct);
+    }
+
+    public Task<bool> UnresolvedAsync(int connectionId, CancellationToken ct) =>
+        Set.AnyAsync(f => f.ConnectionId == connectionId &&
+            (f.Stage == FundingStatus.Disputed || f.Stage == FundingStatus.Appealed), ct);
+
     public Task<FundingCase?> LoadAsync(int id, CancellationToken ct) =>
         Set.Include(f => f.Events).Include(f => f.Attempts).AsSplitQuery().SingleOrDefaultAsync(f => f.Id == id, ct);
 
@@ -74,7 +91,7 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
 
     public Task<long> PreviousAsync(int connectionId, CancellationToken ct) =>
         Set.Where(f => f.ConnectionId == connectionId && f.Stage == FundingStatus.Confirmed)
-            .OrderByDescending(f => f.Id).Select(f => f.PriorPaisa + f.AmountPaisa).FirstOrDefaultAsync(ct);
+            .SumAsync(f => f.AmountPaisa, ct);
 
     public Task<bool> DuplicateAsync(int caseId, string reference, string? fingerprint, CancellationToken ct) =>
         (from e in Db.FundingEvents

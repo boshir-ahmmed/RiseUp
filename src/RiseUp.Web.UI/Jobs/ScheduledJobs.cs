@@ -21,6 +21,7 @@ public sealed class ScheduledJobs(IServiceScopeFactory scopes, ILogger<Scheduled
             await RunAsync<IVerificationFacade>("Evidence erasure", x => x.ProcessEvidenceErasureAsync(stoppingToken), stoppingToken);
             await RunAsync<IVerificationFacade>("Verification expiry", x => x.ExpireDueAsync(stoppingToken), stoppingToken);
             await RunAsync<IConnectionRequestFacade>("Request expiry", x => x.ExpireDueAsync(stoppingToken), stoppingToken);
+            await RunAsync<RiseUp.Facade.Investments.IFundingFacade>("Funding deadlines", x => x.ProcessDeadlinesAsync(stoppingToken), stoppingToken);
             await RunAsync<IPromotionFacade>("Promotion clock", x => x.RunClockAsync(stoppingToken), stoppingToken);
             await RunAsync<IDocumentFacade>("Document scanning", x => x.ProcessScanQueueAsync(stoppingToken), stoppingToken);
             await RunAsync<IMediaFacade>("Media scanning", x => x.ProcessScanQueueAsync(stoppingToken), stoppingToken);
