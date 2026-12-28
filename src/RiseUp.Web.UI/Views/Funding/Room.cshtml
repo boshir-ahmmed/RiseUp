@@ -41,6 +41,22 @@
             <a class="link" href="@(founder ? "/verification" : $"/startups/{Model.Pair.StartupId}#business-verification")">Review business checks →</a>
         </p>
     }
+    @if (Model.NeedsReconciliation)
+    {
+        <p class="fund-note alert">Finance needs to review a gateway response. Do not pay again. This result adds nothing to investment totals.</p>
+        @if (Model.Assigned)
+        {
+            <form method="post" action="@url/act" asp-antiforgery="true" class="sect stack g3">
+                <input type="hidden" name="Version" value="@f.Version" />
+                <label>Resolution for all flagged attempts <input class="input" name="Note" required maxlength="400" /></label>
+                <div><button class="btn" name="Command" value="resolve-attempts">Record gateway review</button></div>
+            </form>
+        }
+        else if (Model.Finance && f.Stage is not (Hold or Review))
+        {
+            <partial name="_Review" model="Model" />
+        }
+    }
     @if (partial)
     {
         <p class="fund-note alert mt4"><b>@(f.Stage == Hold ? "Confirmation paused." : "Update the requested proof.")</b>
@@ -187,6 +203,27 @@
                 </dl>
                 @if (!Model.Finance) { <a class="link sm" href="/investments/@Model.Pair.StartupId/@Model.Pair.InvestorId">Investment record →</a> }
             </div>
+            @if (f.Attempts.Count > 0)
+            {
+                <section class="sect">
+                    <h2>Checkout history</h2>
+                    @foreach (var attempt in f.Attempts.OrderByDescending(a => a.Id))
+                    {
+                        <div class="stack g2 mt4">
+                            <b>@Ui.Bdt(attempt.AmountPaisa / 100m) · @attempt.Status</b>
+                            <span class="sm">@attempt.OrderNumber</span>
+                            <small>@Ui.Dhaka(attempt.CheckedAtUtc ?? attempt.CreatedAtUtc)</small>
+                            @if (Model.Assigned && attempt.ProviderReference != null) { <small>Provider reference · @attempt.ProviderReference</small> }
+                            @if (investor && attempt.Status is AttemptStatus.Failed or AttemptStatus.Pending)
+                            {
+                                <form method="post" action="@url/check" asp-antiforgery="true">
+                                    <button class="link sm" name="order" value="@attempt.OrderNumber">Check this attempt</button>
+                                </form>
+                            }
+                        </div>
+                    }
+                </section>
+            }
             <section class="sect">
                 <h2>Case history</h2>
                 <ol class="fund-history">

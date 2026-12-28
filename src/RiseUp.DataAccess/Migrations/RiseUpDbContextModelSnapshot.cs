@@ -348,6 +348,55 @@ namespace RiseUp.DataAccess.Migrations
                     b.ToTable("FundingEvents");
                 });
 
+            modelBuilder.Entity("RiseUp.Entities.Connections.FundingPaymentAttempt", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<long>("AmountPaisa")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("CheckedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("FundingCaseId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OrderNumber")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("ProviderReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FundingCaseId");
+
+                    b.HasIndex("OrderNumber")
+                        .IsUnique();
+
+                    b.ToTable("FundingPaymentAttempts");
+                });
+
             modelBuilder.Entity("RiseUp.Entities.Connections.InvestmentRevision", b =>
                 {
                     b.Property<int>("Id")
@@ -3141,6 +3190,15 @@ namespace RiseUp.DataAccess.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("RiseUp.Entities.Connections.FundingPaymentAttempt", b =>
+                {
+                    b.HasOne("RiseUp.Entities.Connections.FundingCase", null)
+                        .WithMany("Attempts")
+                        .HasForeignKey("FundingCaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("RiseUp.Entities.Connections.InvestmentRevision", b =>
                 {
                     b.HasOne("RiseUp.Entities.Connections.StartupInvestorConnection", null)
@@ -3541,6 +3599,8 @@ namespace RiseUp.DataAccess.Migrations
 
             modelBuilder.Entity("RiseUp.Entities.Connections.FundingCase", b =>
                 {
+                    b.Navigation("Attempts");
+
                     b.Navigation("Events");
                 });
 

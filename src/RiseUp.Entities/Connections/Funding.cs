@@ -34,6 +34,7 @@ public sealed class FundingCase : BaseEntity, IConcurrencyAware
     public bool SenderDiscloses { get; set; }
     public bool FounderLists { get; set; }
     public bool FounderDiscloses { get; set; }
+    public List<FundingPaymentAttempt> Attempts { get; set; } = [];
     public List<FundingEvent> Events { get; set; } = [];
 }
 
@@ -54,4 +55,17 @@ public sealed class FundingDocument : BaseEntity
 {
     public int FundingEventId { get; set; }
     public byte[] ProtectedPdf { get; set; } = [];
+}
+
+public enum AttemptStatus { Pending, Failed, Validated, Review, Resolved }
+
+public sealed class FundingPaymentAttempt : BaseEntity, IConcurrencyAware
+{
+    public int FundingCaseId { get; set; }
+    public string OrderNumber { get; set; } = "";
+    public long AmountPaisa { get; set; }
+    public AttemptStatus Status { get; set; }
+    public DateTime? CheckedAtUtc { get; set; }
+    public string? ProviderReference { get; set; }
+    public Guid Version { get; set; }
 }

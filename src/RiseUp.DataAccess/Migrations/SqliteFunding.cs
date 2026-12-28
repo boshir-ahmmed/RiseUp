@@ -25,6 +25,12 @@ internal static class SqliteFunding
             CREATE INDEX IF NOT EXISTS IX_FundingCases_FounderId ON FundingCases(FounderId);
             CREATE INDEX IF NOT EXISTS IX_FundingCases_SenderId ON FundingCases(SenderId);
             CREATE INDEX IF NOT EXISTS IX_FundingCases_ReviewerId ON FundingCases(ReviewerId);
+            CREATE TABLE IF NOT EXISTS FundingPaymentAttempts (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT, CreatedAtUtc TEXT NOT NULL, UpdatedAtUtc TEXT,
+                FundingCaseId INTEGER NOT NULL REFERENCES FundingCases(Id) ON DELETE CASCADE, OrderNumber TEXT NOT NULL,
+                AmountPaisa INTEGER NOT NULL, Status INTEGER NOT NULL, CheckedAtUtc TEXT, ProviderReference TEXT, Version TEXT NOT NULL);
+            CREATE UNIQUE INDEX IF NOT EXISTS IX_FundingPaymentAttempts_OrderNumber ON FundingPaymentAttempts(OrderNumber);
+            CREATE INDEX IF NOT EXISTS IX_FundingPaymentAttempts_FundingCaseId ON FundingPaymentAttempts(FundingCaseId);
             CREATE TABLE IF NOT EXISTS FundingEvents (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT, CreatedAtUtc TEXT NOT NULL, UpdatedAtUtc TEXT,
                 FundingCaseId INTEGER NOT NULL REFERENCES FundingCases(Id) ON DELETE CASCADE, ActorId INTEGER,
@@ -36,6 +42,13 @@ internal static class SqliteFunding
                 Id INTEGER PRIMARY KEY AUTOINCREMENT, CreatedAtUtc TEXT NOT NULL, UpdatedAtUtc TEXT,
                 FundingEventId INTEGER NOT NULL REFERENCES FundingEvents(Id) ON DELETE CASCADE, ProtectedPdf BLOB NOT NULL);
             CREATE UNIQUE INDEX IF NOT EXISTS IX_FundingDocuments_FundingEventId ON FundingDocuments(FundingEventId);
+            INSERT INTO FundingPaymentAttempts (FundingCaseId, OrderNumber, AmountPaisa, Status, ProviderReference, Version, CreatedAtUtc)
+            SELECT f.Id, e.Note, f.AmountPaisa,
+                CASE WHEN f.OrderNumber=e.Note AND f.Stage=2 THEN 0 WHEN f.OrderNumber=e.Note AND f.Stage=4 THEN 2 ELSE 1 END,
+                CASE WHEN f.OrderNumber=e.Note THEN f.ProviderReference END, f.Version, e.CreatedAtUtc
+            FROM FundingEvents e JOIN FundingCases f ON e.FundingCaseId=f.Id
+            WHERE e.Action='Test checkout requested' AND e.Note LIKE 'RF-%'
+                AND NOT EXISTS (SELECT 1 FROM FundingPaymentAttempts a WHERE a.OrderNumber=e.Note);
             """);
         await tx.CommitAsync();
     }

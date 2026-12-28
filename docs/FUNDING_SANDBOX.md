@@ -27,6 +27,8 @@ Use ৳5,00,000. Select **Open sandbox checkout**. The browser should open sandb
 
 Only a provider lookup can validate a test payment. If the browser closes, open the case and choose **Check payment status**. A pending order cannot be paid again. A failed or cancelled test can retry with a fresh order or switch to a bank example. If the provider cannot resolve the order, report a problem for Finance to close. A validated test receipt adds zero to all balances and investment totals.
 
+Each order has a separate entry in **Checkout history**. The investor can check earlier unsuccessful attempts again. A late success for a superseded order pauses further payment actions for Finance review. Finance records a reason for resolving the discrepancy. This preserves any newer case activity and cannot increase investment or wallet balances. The FundingPaymentHistory migration reconstructs earlier orders from the original checkout request events.
+
 ### Example B — Bank evidence
 
 Use ৳12,00,000. The gateway is unavailable above the cap. Select **View bank instructions**. Never transfer real money.

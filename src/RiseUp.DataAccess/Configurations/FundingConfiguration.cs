@@ -5,7 +5,7 @@ using RiseUp.Entities.Identity;
 
 namespace RiseUp.DataAccess.Configurations;
 
-public sealed class FundingConfiguration : IEntityTypeConfiguration<FundingCase>, IEntityTypeConfiguration<FundingEvent>
+public sealed class FundingConfiguration : IEntityTypeConfiguration<FundingCase>, IEntityTypeConfiguration<FundingEvent>, IEntityTypeConfiguration<FundingPaymentAttempt>
 {
     public void Configure(EntityTypeBuilder<FundingCase> b)
     {
@@ -25,6 +25,14 @@ public sealed class FundingConfiguration : IEntityTypeConfiguration<FundingCase>
         b.Property(x => x.ProviderReference).HasMaxLength(100);
         b.Property(x => x.MatchedReference).HasMaxLength(64);
         b.ToTable(t => t.HasCheckConstraint("CK_Funding_Amount", "[AmountPaisa] BETWEEN 1 AND 99999999999 AND [PriorPaisa] >= 0"));
+    }
+
+    public void Configure(EntityTypeBuilder<FundingPaymentAttempt> b)
+    {
+        b.HasOne<FundingCase>().WithMany(f => f.Attempts).HasForeignKey(a => a.FundingCaseId);
+        b.Property(a => a.OrderNumber).HasMaxLength(30);
+        b.Property(a => a.ProviderReference).HasMaxLength(100);
+        b.HasIndex(a => a.OrderNumber).IsUnique();
     }
 
     public void Configure(EntityTypeBuilder<FundingEvent> b)

@@ -16,7 +16,8 @@ public sealed record FundingRoom(FundingCase Case, FundingPair Pair, bool IsInve
     public decimal Total => Case.PriorPaisa / 100m + Amount;
     public bool TermsAllowed => Pair.Eligible && Pair.Accessible && Pair.Company == Case.Beneficiary &&
         Pair.FounderId == Case.FounderId && Pair.SenderId == Case.SenderId;
-    public bool PaymentAllowed => TermsAllowed && BusinessVerified;
+    public bool NeedsReconciliation => Case.Attempts.Any(a => a.Status == AttemptStatus.Review);
+    public bool PaymentAllowed => TermsAllowed && BusinessVerified && !NeedsReconciliation;
     public bool GatewayAllowed => PaymentAllowed && Hosted && Amount >= 10 && Amount <= Cap;
     public bool Finance => !IsInvestor && !IsFounder;
     public FundingEvent? Debit => Case.Events.LastOrDefault(e => e.Action == "Transfer receipt submitted");

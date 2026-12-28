@@ -25,7 +25,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
     private static bool Member(Actor a, FundingPair p, FundingCase f) => p.Accessible && p.FounderId == f.FounderId &&
         p.SenderId == f.SenderId && (a.IsFounder && a.StartupId == p.StartupId && a.AccountId == p.FounderId ||
         a.IsInvestor && a.InvestorId == p.InvestorId && a.AccountId == p.SenderId);
-    private static bool InQueue(FundingCase f) => f.Stage is Review or Hold || f.ReviewerId.HasValue;
+    private static bool InQueue(FundingCase f) => f.Stage is Review or Hold || f.ReviewerId.HasValue || f.Attempts.Any(x => x.Status == AttemptStatus.Review);
     private static bool CanReview(Actor a, FundingCase f) => Finance(a) && InQueue(f) &&
         (f.ReviewerId is null || f.ReviewerId == a.AccountId);
 
@@ -101,15 +101,15 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         var investor = room.IsInvestor;
         var founder = room.IsFounder;
         var reviewer = room.Assigned;
-        var note = input.Command is "issue" or "hold" or "fix-debit" or "fix-credit" or "reject" ? input.Note?.Trim() : null;
+        var note = input.Command is "resolve-attempts" or "issue" or "hold" or "fix-debit" or "fix-credit" or "reject" ? input.Note?.Trim() : null;
         if (note?.Length > 400) return Result.Failure(Invalid("Keep notes under 400 characters."));
-        if (input.Command is "issue" or "hold" or "fix-debit" or "fix-credit" or "reject" && string.IsNullOrEmpty(note))
+        if (input.Command is "resolve-attempts" or "issue" or "hold" or "fix-debit" or "fix-credit" or "reject" && string.IsNullOrEmpty(note))
             return Result.Failure(Invalid("Give a short reason without including sensitive account details."));
         if (input.Command is "accept" or "bank" or "receipt" or "deposit" or "match" or "agree" or "confirm" &&
             !room.TermsAllowed)
             return Result.Failure(Invalid("Eligibility or the receiving business changed. Resolve verification or close this case before continuing."));
-        if (input.Command is "bank" or "receipt" or "deposit" or "match" or "agree" or "confirm" && !room.BusinessVerified)
-            return Result.Failure(Invalid("Complete business verification before proceeding with payment."));
+        if (input.Command is "bank" or "receipt" or "deposit" or "match" or "agree" or "confirm" && !room.PaymentAllowed)
+            return Result.Failure(Invalid(room.NeedsReconciliation ? "Finance must review the gateway result first." : "Complete business verification before proceeding with payment."));
         Task<Result> Move(FundingStatus next, string action) =>
             MoveAsync(f, next, a, new() { Action = action, Note = note }, ct);
 
@@ -129,9 +129,13 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
                 return await SubmitProofAsync(room, a, input, pdf, ct);
             case "issue" when (investor || founder) && f.Stage is GatewayPending or Deposit or Review or CorrectInvestor or CorrectFounder or InvestorTotal or FounderTotal:
                 return await Move(Hold, "Transfer disputed");
-            case "claim" when room.Finance && f.ReviewerId is null && f.Stage is Review or Hold:
+            case "claim" when room.Finance && f.ReviewerId is null && (f.Stage is Review or Hold || room.NeedsReconciliation):
                 f.ReviewerId = a.AccountId;
                 return await Move(f.Stage, "Finance reviewer assigned");
+            case "resolve-attempts" when reviewer && room.NeedsReconciliation:
+                foreach (var attempt in f.Attempts.Where(x => x.Status == AttemptStatus.Review))
+                    attempt.Status = AttemptStatus.Resolved;
+                return await Move(f.Stage, "Finance reviewed gateway discrepancies");
             case "hold" when reviewer && f.Stage == Review:
                 return await Move(Hold, "Finance paused the review");
             case "fix-debit" when reviewer && f.Stage is Review or Hold && f.OrderNumber is null:
