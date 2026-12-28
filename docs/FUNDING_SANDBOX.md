@@ -35,7 +35,7 @@ Use ৳12,00,000. The gateway is unavailable above the cap. Select **View bank i
 2. As Farhan, check the credit independently and submit the matching entry or a separate credit advice. To rehearse a discrepancy, report a problem or enter a partial amount.
 3. As Kamal, open **Funding review → Review → Assign to me**. Inspect both entries. Ask for a correction if necessary. A hold requires a correction and fresh review or closure without confirmation. Only the uploader and the assigned Finance reviewer can download each original. File access is audited.
 4. Mark the entries matched. As Sadia, approve the proposed cumulative total. As Farhan, confirm the same total. Repeat with a different bank reference to demonstrate accumulation. The previous total includes only confirmed bank examples for this connection.
-5. Each party can choose listing and amount disclosure separately. Both approvals are required in the preview. No simulation appears on a public profile.
+5. Each party can choose listing and amount disclosure separately. Both accounts must save their choices for each confirmed transfer. Old preview choices remain private. The demo profiles group shared transfers by connection and display the combined amount only if both parties disclosed every listed transfer. The private funding dashboard includes all confirmed transfers. Disabling the sandbox removes simulated profile entries.
 
 ## Engineering notes
 

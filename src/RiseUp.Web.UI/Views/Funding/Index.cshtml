@@ -22,6 +22,14 @@
         <div><h1>@title</h1><p class="mut">@(finance ? "Claim an unassigned case to review both sides of a transfer." : "Follow each practice transfer from agreed terms to confirmation.")</p></div>
         @if (actor.IsInvestor) { <a class="btn pri" href="/discover/connected"><partial name="_Icon" model='"plus"' /> Start funding</a> }
     </header>
+    @if (!finance && Model.Any(x => x.Case.Stage == Confirmed))
+    {
+        var transfers = Model.Where(x => x.Case.Stage == Confirmed).Select(x => x.Case).ToList();
+        <section class="card pad mt5">
+            <h2>Confirmed simulations · @Ui.Bdt(transfers.Sum(f => f.AmountPaisa / 100m))</h2>
+            <p class="sm mut">@transfers.Count transfer(s) · @transfers.Select(f => f.ConnectionId).Distinct().Count() @(actor.IsInvestor ? "startups" : "investors") · Includes private transfers</p>
+        </section>
+    }
     <nav class="tabs mt6" aria-label="Funding filters">
         @foreach (var (key, text) in new[] { ("", "All cases"), ("action", $"Needs action ({Model.Count(x => NeedsAction(x.Case))})"), ("hold","On hold"), ("gateway", "Gateway tests"), ("complete", "Completed & closed") })
         {
@@ -54,5 +62,5 @@
             </tbody>
         </table>
     }
-    <p class="fund-note mt6">These simulations never change wallet credits, public profiles or recorded investments. Use fictional information only.</p>
+    <p class="fund-note mt6">Only mutually shared transfers appear on demo profiles. Wallet credits and external investments stay separate. Use fictional information only.</p>
 </div>

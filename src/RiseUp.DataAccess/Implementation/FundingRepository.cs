@@ -41,6 +41,31 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
          orderby f.Active descending, f.UpdatedAtUtc ?? f.CreatedAtUtc descending, f.Id descending
          select new FundingEntry(f, p)).ToListAsync(ct);
 
+    public async Task<List<PublishedInvestment>> SharedAsync(int? startup, int? investor, DateTime now, CancellationToken ct)
+    {
+        // Old preview-only preferences did not authorize publication. Require new decisions from both accounts.
+        var shared = await (from f in Set.AsNoTracking()
+                            join p in Pairs(now) on f.ConnectionId equals p.Id
+                            where (startup == null || p.StartupId == startup) && (investor == null || p.InvestorId == investor)
+                                && f.Stage == FundingStatus.Confirmed && p.Accessible && p.Eligible
+                                && f.FounderId == p.FounderId && f.SenderId == p.SenderId && f.Beneficiary == p.Company
+                                && f.FounderLists && f.SenderLists
+                                && f.Events.Any(e => e.ActorId == f.SenderId && e.Action == FundingCase.SharingDecision)
+                                && f.Events.Any(e => e.ActorId == f.FounderId && e.Action == FundingCase.SharingDecision)
+                            select new
+                            {
+                                p.StartupId, p.InvestorId, p.Company, p.Investor,
+                                Amount = f.FounderDiscloses && f.SenderDiscloses ? (long?)f.AmountPaisa : null,
+                                Date = f.Events.Where(e => e.Action == "Deposit evidence submitted").Max(e => e.ValueDate)
+                            }).ToListAsync(ct);
+        return shared.Where(x => x.Date.HasValue)
+            .GroupBy(x => new { x.StartupId, x.InvestorId, x.Company, x.Investor })
+            .Select(g => new PublishedInvestment(g.Key.StartupId, g.Key.Company, g.Key.InvestorId, g.Key.Investor,
+                g.All(x => x.Amount.HasValue) ? g.Sum(x => x.Amount) / 100m : null,
+                g.Max(x => x.Date!.Value), false, g.Count()))
+            .OrderByDescending(x => x.AsOf).ToList();
+    }
+
     public Task<FundingCase?> LoadAsync(int id, CancellationToken ct) =>
         Set.Include(f => f.Events).SingleOrDefaultAsync(f => f.Id == id, ct);
 

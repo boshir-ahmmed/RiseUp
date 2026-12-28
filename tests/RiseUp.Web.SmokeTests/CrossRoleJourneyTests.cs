@@ -410,13 +410,14 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.StartsWith("/funding/", url);
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(url)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await investor.PostAsync(url + "/act", new FormUrlEncodedContent(new Dictionary<string, string>()))).StatusCode);
-        async Task Act(HttpClient browser, string command)
+        async Task Act(HttpClient browser, string command, bool list = false, bool disclose = false)
         {
             var page = await browser.GetStringAsync(url);
             Assert.Contains($"value=\"{command}\"", page);
             var next = await Submit(browser, page, url + "/act", new()
             {
                 ["Version"] = Hidden(page, "Version"), ["Command"] = command, ["Reference"] = "TEST-123",
+                ["List"] = list.ToString(), ["Disclose"] = disclose.ToString(),
                 ["Amount"] = "1200000", ["ValueDate"] = date, ["Sample"] = "true"
             });
             Assert.Equal(url, next);
@@ -436,6 +437,27 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         await Act(investor, "agree");
         await Act(founder, "confirm");
         Assert.Contains("Investment confirmed", await investor.GetStringAsync(url));
+        using var guest = Browser();
+        async Task Profiles(bool listed, bool disclosed)
+        {
+            foreach (var path in new[] { "/startups/1", "/investors/1" })
+            {
+                var section = Capture(WebUtility.HtmlDecode(await guest.GetStringAsync(path)), @"id=""confirmed-investments"">([\s\S]*?)</section>");
+                Assert.Equal(listed, section.Contains("Simulated"));
+                Assert.Equal(disclosed, section.Contains("Demo total"));
+                Assert.DoesNotContain("TEST-123", section);
+                Assert.DoesNotContain("Disclosed total", section);
+            }
+        }
+        await Profiles(false, false);
+        await Act(investor, "visibility", true, true);
+        await Profiles(false, false);
+        await Act(founder, "visibility", true);
+        await Profiles(true, false);
+        await Act(founder, "visibility", true, true);
+        await Profiles(true, true);
+        await Act(investor, "visibility");
+        await Profiles(false, false);
         Assert.Equal(before, await Balance());
     }
 

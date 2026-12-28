@@ -8,7 +8,7 @@ using RiseUp.Framework.Time;
 namespace RiseUp.Facade.Investments;
 
 public sealed class InvestmentFacade(IInvestmentRepository investments, IConnectionRepository connections, IStartupRepository startups,
-    IInvestorRepository investors, IFileStorage storage, IMalwareScanner scanner, IUnitOfWork uow, IClock clock, ActivityRecorder activity, NameDirectory names) : IInvestmentFacade
+    IInvestorRepository investors, IFileStorage storage, IMalwareScanner scanner, IUnitOfWork uow, IClock clock, ActivityRecorder activity, NameDirectory names, IFundingRepository sandbox, FundingOptions? options = null) : IInvestmentFacade
 {
     private sealed record Pair(int ConnectionId, string StartupName, string InvestorName, int OtherAccountId);
 
@@ -129,8 +129,16 @@ public sealed class InvestmentFacade(IInvestmentRepository investments, IConnect
         }
     }
 
-    public Task<IReadOnlyList<PublishedInvestment>> ForStartupAsync(int id, CancellationToken ct) => investments.ListPublishedAsync(id, null, clock.UtcNow, ct);
-    public Task<IReadOnlyList<PublishedInvestment>> ForInvestorAsync(int id, CancellationToken ct) => investments.ListPublishedAsync(null, id, clock.UtcNow, ct);
+    public Task<IReadOnlyList<PublishedInvestment>> ForStartupAsync(int id, CancellationToken ct) => PublishedAsync(id, null, ct);
+    public Task<IReadOnlyList<PublishedInvestment>> ForInvestorAsync(int id, CancellationToken ct) => PublishedAsync(null, id, ct);
+
+    private async Task<IReadOnlyList<PublishedInvestment>> PublishedAsync(int? startup, int? investor, CancellationToken ct)
+    {
+        var rows = await investments.ListPublishedAsync(startup, investor, clock.UtcNow, ct);
+        if (options?.Enabled != true) return rows;
+        var demo = await sandbox.SharedAsync(startup, investor, clock.UtcNow, ct);
+        return rows.Concat(demo).ToList();
+    }
 
     private static Result Stale() => Result.Failure(ErrorCodes.Conflict, "The investment record changed. Review the latest proposal and try again.");
 
