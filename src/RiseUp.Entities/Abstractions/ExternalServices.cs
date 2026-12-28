@@ -39,7 +39,7 @@ public sealed record CheckoutSession(string RedirectUrl, string GatewayName, boo
 
 /// <summary>Bangladesh payment gateway port. Browser redirects never count as proof of payment (FR-129).</summary>
 public sealed record BillingAddress(string Address, string City, string Postcode, string Country, string? Phone = null);
-public sealed record CheckoutCustomer(string Name, string Email, string Phone, BillingAddress? Billing);
+public sealed record CheckoutCustomer(string Name, string Email, string Phone, BillingAddress? Billing, Uri? LocalReturnOrigin = null);
 public enum PaymentMode { Disabled, Simulator, HostedTest, Live }
 public enum ProviderOutcome { Paid, Failed, Pending, Review }
 public sealed record ProviderPayment(ProviderOutcome Outcome, string OrderNumber, decimal Amount, string Currency, string BankReference, string Method);

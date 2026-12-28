@@ -1,4 +1,6 @@
 using System.Net;
+using Microsoft.Extensions.Configuration;
+using RiseUp.DataAccess;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
@@ -23,6 +25,32 @@ public class CommerceTests
             new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(await reply(request)), Encoding.UTF8, "application/json") };
     }
 
+    [Fact]
+    public async Task SandboxIsPinnedToTestHostAndCannotStartInProduction()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Payments:Gateway"] = "SSLCOMMERZSandbox", ["Payments:SandboxStore:TestMode"] = "false"
+            }).Build();
+        var services = new ServiceCollection();
+        services.AddDataAccess(config, isProduction: false);
+        using var provider = services.BuildServiceProvider();
+        Assert.Equal(PaymentMode.HostedTest, provider.GetRequiredService<IPaymentGateway>().Mode);
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddDataAccess(config, isProduction: true));
+    }
+
+    [Fact]
+    public async Task ProcessingOrderStaysPendingAndCanBeCheckedAgain()
+    {
+        using var http = new HttpClient(new Handler(r => Task.FromResult<object>(new
+        {
+            APIConnect = "DONE", no_of_trans_found = 1, element = new[] { new { tran_id = "RT-1", status = "PROCESSING" } }
+        })));
+        using var store = new SslCommerzGateway(new() { StoreId = "sample", StorePassword = "sample" }, http);
+        Assert.Equal(ProviderOutcome.Pending, (await store.CheckAsync("RT-1", null, default)).Outcome);
+    }
+
     [Theory]
     [InlineData("VALID", "0", "500.00", "BDT", true)]
     [InlineData("VALIDATED", "0", "500", "BDT", true)]
@@ -41,6 +69,8 @@ public class CommerceTests
                 var fields = QueryHelpers.ParseQuery(await r.Content!.ReadAsStringAsync());
                 order = fields["tran_id"].ToString();
                 Assert.Equal("500.00", fields["total_amount"]);
+                Assert.Equal("buyer@example.com", fields["cus_email"]);
+                Assert.NotEqual(Billing.Phone, fields["cus_phone"].ToString());
                 Assert.Equal("https://riseup.example/payments/sslcommerz/ipn", fields["ipn_url"]);
                 Assert.Equal("BDT", fields["currency"]);
                 Assert.False(fields.ContainsKey("multi_card_name"));

@@ -1,3 +1,5 @@
+using RiseUp.Entities.Abstractions;
+
 namespace RiseUp.Web.UI.Infrastructure;
 
 /// <summary>Security headers + correlation id on every response (NFR-13, NFR-17).</summary>
@@ -15,7 +17,15 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
             h["X-Frame-Options"] = "DENY";
             h["Referrer-Policy"] = "strict-origin-when-cross-origin";
             h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
-            h["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'";
+            // Chromium checks form-action again when /wallet/buy redirects to the hosted page.
+            var checkout = context.Request.Path == "/wallet"
+                ? context.RequestServices.GetRequiredService<IPaymentGateway>().Mode switch
+                {
+                    PaymentMode.HostedTest => " https://sandbox.sslcommerz.com",
+                    PaymentMode.Live => " https://securepay.sslcommerz.com",
+                    _ => ""
+                } : "";
+            h["Content-Security-Policy"] = $"default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'{checkout}; base-uri 'self'";
             if (context.Request.Path.StartsWithSegments("/admin") || context.User.Identity?.IsAuthenticated == true)
                 h["X-Robots-Tag"] = "noindex, nofollow";
             return Task.CompletedTask;

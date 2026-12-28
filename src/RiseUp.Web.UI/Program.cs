@@ -89,7 +89,7 @@ if (!builder.Environment.IsDevelopment() && registrationOpen && !emailEnabled)
 if (emailEnabled && (!Uri.TryCreate(builder.Configuration["Site:PublicOrigin"], UriKind.Absolute, out var origin) ||
     origin.Scheme != "https" || origin.UserInfo.Length != 0 || origin.PathAndQuery != "/" || origin.Fragment.Length != 0))
     throw new InvalidOperationException("Set Site:PublicOrigin to the public HTTPS origin for email links.");
-if (emailEnabled || builder.Configuration["Payments:Gateway"] == "SSLCOMMERZ")
+if (emailEnabled || builder.Configuration["Payments:Gateway"] is "SSLCOMMERZ" or "SSLCOMMERZSandbox")
     builder.Services.AddHostedService<CommerceJobs>();
 builder.Services.AddSignalR();
 builder.Services.AddHealthChecks().AddDbContextCheck<RiseUpDbContext>("database");

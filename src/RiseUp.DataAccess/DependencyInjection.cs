@@ -89,16 +89,31 @@ public static class DependencyInjection
         if (gateway == "Sandbox")
         {
             if (isProduction) throw new InvalidOperationException("The sandbox payment gateway cannot be enabled in Production.");
+            if (string.IsNullOrWhiteSpace(configuration["Payments:WebhookSecret"]))
+                throw new InvalidOperationException("The offline simulator requires Payments:WebhookSecret.");
             services.AddSingleton<IPaymentGateway, SandboxPaymentGateway>();
         }
         else if (gateway == "Disabled")
         {
             services.AddSingleton<IPaymentGateway, DisabledPaymentGateway>();
         }
-        else if (gateway == "SSLCOMMERZ")
+        else if (gateway is "SSLCOMMERZ" or "SSLCOMMERZSandbox")
         {
-            var options = configuration.GetSection("Payments:SslCommerz").Get<SslCommerzOptions>() ?? new();
+            var section = gateway == "SSLCOMMERZSandbox" ? "Payments:SandboxStore" : "Payments:SslCommerz";
+            var options = configuration.GetSection(section).Get<SslCommerzOptions>() ?? new();
             options.PublicOrigin = configuration["Site:PublicOrigin"] ?? "";
+            if (gateway == "SSLCOMMERZSandbox")
+            {
+                // Always pin the demo to the test host, even with a stale TestMode override.
+                options.TestMode = true;
+                options.AllowLocalReturn = true;
+                if (string.IsNullOrWhiteSpace(options.StoreId) && string.IsNullOrWhiteSpace(options.StorePassword))
+                {
+                    // Public sample store published in https://sandbox.sslcommerz.com/docs (Initiate Payment).
+                    options.StoreId = "testbox";
+                    options.StorePassword = "qwerty";
+                }
+            }
             options.Validate(isProduction);
             services.AddSingleton<IPaymentGateway>(_ => new SslCommerzGateway(options, new HttpClient(
                 new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(15) }));
