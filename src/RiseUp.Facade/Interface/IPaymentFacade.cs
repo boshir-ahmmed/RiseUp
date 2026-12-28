@@ -14,7 +14,9 @@ public interface IPaymentFacade
 {
     Task<IReadOnlyList<PackageDto>> ListPackagesAsync(CancellationToken ct = default);
     PaymentMode Mode { get; }
-    Task<Result<CheckoutDto>> CreateOrderAsync(Actor actor, int packageId, BillingAddress? billing = null, Uri? localReturnOrigin = null, CancellationToken ct = default);
+    Task<Result<CheckoutDto>> CreateOrderAsync(Actor actor, int packageId, BillingAddress? billing = null, Uri? localReturnOrigin = null, CheckoutReview? review = null, CancellationToken ct = default);
+    Task<Result<CheckoutReview>> ReviewAsync(Actor actor, int packageId, CancellationToken ct = default);
+    Task<OrderDto?> GetOwnOrderAsync(Actor actor, string orderNumber, CancellationToken ct = default);
     Task<OrderDto?> GetSandboxOrderAsync(Actor actor, string orderNumber, CancellationToken ct = default);
     Task<Result> CompleteSandboxAsync(Actor actor, string orderNumber, string? method, string? outcome, CancellationToken ct = default);
     Task<Result> CheckOwnOrderAsync(Actor actor, string orderNumber, CancellationToken ct = default);

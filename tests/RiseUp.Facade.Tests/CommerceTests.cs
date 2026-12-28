@@ -26,6 +26,20 @@ public class CommerceTests
     }
 
     [Fact]
+    public async Task ReviewingDoesNotCreateAnOrderAndChangedPricesRequireNewReview()
+    {
+        await using var h = await TestHost.CreateAsync();
+        var owner = await h.Founder();
+        var review = (await h.Run<IPaymentFacade, Result<CheckoutReview>>(f => f.ReviewAsync(owner, 1))).Value!;
+        Assert.NotNull(review);
+        await h.Db(db => db.TokenPackages.Where(p => p.Id == 1).ExecuteUpdateAsync(
+            patch => patch.SetProperty(p => p.PriceBdt, 700m)));
+        var result = await h.Run<IPaymentFacade, Result<CheckoutDto>>(f => f.CreateOrderAsync(owner, 1, review: review));
+        Assert.Equal(ErrorCodes.Conflict, result.Error.Code);
+        Assert.False(await h.Db(db => db.PaymentOrders.AnyAsync(o => o.OrderNumber == review.OrderNumber)));
+    }
+
+    [Fact]
     public async Task SandboxIsPinnedToTestHostAndCannotStartInProduction()
     {
         var config = new ConfigurationBuilder()

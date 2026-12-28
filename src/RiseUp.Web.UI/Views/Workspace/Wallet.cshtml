@@ -2,21 +2,14 @@
 @model WalletViewModel
 @{
     ViewData["Title"] = "Wallet";
+    ViewData["WalletPage"] = true;
     var canBuy = Model.Mode != PaymentMode.Disabled && Model.Packages.Count > 0;
     var sandbox = Model.Mode == PaymentMode.HostedTest;
     bool CanCheck(OrderDto order) => order.Status == PaymentStatus.Pending && !order.Credited &&
         ((sandbox && order.OrderNumber.StartsWith("RT-", StringComparison.Ordinal)) ||
          (Model.Mode == PaymentMode.Live && order.OrderNumber.StartsWith("RL-", StringComparison.Ordinal)));
-    var returnedOrder = Model.Orders.FirstOrDefault(o => o.OrderNumber == Context.Request.Query["order"].ToString());
-    string OrderMessage(OrderDto o) => o.Status switch
-    {
-        PaymentStatus.Paid when o.Credited => "Payment confirmed. Credits added to your wallet.",
-        PaymentStatus.Pending => "Waiting for payment confirmation. Check this order again before making another purchase.",
-        PaymentStatus.RequiresReview => "Your payment is under review. Keep your order number for reference.",
-        PaymentStatus.Refunded => "This payment was refunded.",
-        PaymentStatus.Failed => "Payment failed. You can start a new order.",
-        _ => "Payment recorded. Check the credit history below for your balance."
-    };
+    var hosted = Model.Mode is PaymentMode.HostedTest or PaymentMode.Live;
+    var selected = Model.Packages.FirstOrDefault(p => p.Id.ToString() == Context.Request.Query["packageId"]) ?? Model.Packages.FirstOrDefault();
 }
 <partial name="_PageHeader" model='("Wallet", (string?)"Pitches use welcome credits first. Promotions use purchased credits only.")' />
 <section class="weave bal" aria-label="Credit balance">
@@ -32,35 +25,18 @@
     <a href="/my-posts#campaigns">Post promotions</a>
     <a href="/my-posts?tab=reels#campaigns">Reel promotions</a>
 </nav>
-@if (returnedOrder is not null)
-{
-    <section id="payment-result" class="note @(returnedOrder.Status == PaymentStatus.Failed ? "flame" : returnedOrder.Status == PaymentStatus.Paid ? "leaf" : "holud") mt6" role="status"><partial name="_Icon" model='"receipt"' /><div class="grow"><strong>Order @returnedOrder.OrderNumber</strong><p>@OrderMessage(returnedOrder)</p>
-        @if (!string.IsNullOrWhiteSpace(returnedOrder.Method)) { <p class="sm">@returnedOrder.Method</p> }</div>
-        @if (Model.Mode == PaymentMode.Simulator && returnedOrder.Status == PaymentStatus.Pending && returnedOrder.OrderNumber.StartsWith("PO-", StringComparison.Ordinal))
-        {
-            <a class="btn pri tiny" href="@Url.Action("SandboxCheckout", "Payments", new { orderNumber = returnedOrder.OrderNumber })">Resume demo checkout</a>
-        }
-        @if (CanCheck(returnedOrder))
-        {
-            <form method="post" action="/wallet/check-payment" asp-antiforgery="true">
-                <button class="btn tiny" name="orderNumber" value="@returnedOrder.OrderNumber">Check payment</button>
-            </form>
-        }
-        else if (returnedOrder.Status is PaymentStatus.Pending or PaymentStatus.RequiresReview) { <a class="btn tiny" href="@Url.Action("Wallet", "Workspace", new { order = returnedOrder.OrderNumber })#orders">Refresh order status</a> }
-    </section>
-}
 <div class="@(canBuy ? "with-aside wallet-grid" : "") mt8">
 <div class="stack g8">
 <section class="sect" id="orders"><header><h2>Payment orders</h2><span class="sm dim">Credits are added after payment is confirmed</span></header>
     @if (Model.Orders.Count == 0) { <p class="mut">No orders</p> }
-    else { <div class="scroll"><table class="tbl"><thead><tr><th>Order</th><th>Package</th><th>Status</th><th>Provider ref</th></tr></thead><tbody>@foreach (var o in Model.Orders) {<tr><td><a class="link" href="@Url.Action("Wallet", "Workspace", new { order = o.OrderNumber })#payment-result">@o.OrderNumber</a><div class="sm dim">@Ui.Dhaka(o.CreatedAtUtc)</div></td><td>@o.Tokens credits · @Ui.Bdt(o.PriceBdt)</td><td><span class="st @Ui.StatusClass(o.Status.ToString())">@o.Status</span></td><td class="sm">
+    else { <div class="scroll"><table class="tbl"><thead><tr><th>Order</th><th>Package</th><th>Status</th><th>Details</th></tr></thead><tbody>@foreach (var o in Model.Orders) {<tr><td><a class="link" href="@Url.Action("Wallet", "Workspace", new { order = o.OrderNumber })#payment-result">@o.OrderNumber</a><div class="sm dim">@Ui.Dhaka(o.CreatedAtUtc)</div></td><td>@o.Tokens credits · @Ui.Bdt(o.PriceBdt)</td><td><span class="st @Ui.StatusClass(o.Status.ToString())">@(o.Status == PaymentStatus.RequiresReview ? "In review" : o.Status.ToString())</span></td><td class="sm">
         @if (CanCheck(o))
         {
             <form method="post" action="/wallet/check-payment" asp-antiforgery="true">
                 <button class="btn tiny" name="orderNumber" value="@o.OrderNumber">Check payment</button>
             </form>
         }
-        else { @(o.ProviderTransactionId ?? "—") }
+        else { <a class="link" href="@Url.Action("Wallet", "Workspace", new { order = o.OrderNumber })">@(o.Credited && o.Status == PaymentStatus.Paid ? "View receipt" : "View order")</a> }
     </td></tr>}</tbody></table></div> }
 </section>
 <section class="sect" id="history"><header><h2>Credit history</h2></header><div class="scroll"><table class="tbl"><thead><tr><th>When</th><th>Entry</th><th>Bucket</th><th class="r">Amount</th></tr></thead><tbody>
@@ -69,18 +45,19 @@
 </div>
 @if (canBuy)
 {
-    <aside><form id="buy" class="sect stack" method="post" action="/wallet/buy" asp-antiforgery="true">
+    <aside><form id="buy" class="sect stack" method="@(hosted ? "get" : "post")" action="@(hosted ? "/wallet/checkout" : "/wallet/buy")" asp-antiforgery="@(!hosted)">
         <div class="row sb wrap g2">
             <h2>Buy credits</h2>
-            @if (sandbox) { <span class="st leaf">Sandbox</span> }
+            @if (sandbox) { <span class="pay-test">Sandbox</span> }
         </div>
         <fieldset class="stack g2"><legend class="sr">Choose a credit package</legend>
             @foreach (var p in Model.Packages)
             {
-                <label class="pack check"><input type="radio" name="packageId" value="@p.Id" checked="@(p.Id == Model.Packages[0].Id)" required /><span class="credit">@p.Tokens credits</span><b class="num">@Ui.Bdt(p.PriceBdt)</b></label>
+                <label class="pack check"><input type="radio" name="packageId" value="@p.Id" checked="@(p.Id == selected?.Id)" required /><span class="credit">@p.Tokens credits</span><b class="num">@Ui.Bdt(p.PriceBdt)</b></label>
             }
         </fieldset>
-        @if (Model.Mode is PaymentMode.HostedTest or PaymentMode.Live)
+        <button class="btn pri big full" type="submit">@(hosted ? "Review purchase" : "Continue to checkout") <partial name="_Icon" model='"arrow"' /></button>
+        @if (hosted)
         {
             <div class="wallet-provider">
                 <img src="~/brand/payments/sslcommerz.png" alt="SSLCOMMERZ" width="152" height="33" />
@@ -91,24 +68,8 @@
                     }
                 </div>
             </div>
-            @if (sandbox)
-            {
-                <div class="sm">
-                    <strong>No real money will move.</strong>
-                    <p class="mut mt1">For bKash, choose Mobile Banking and use test OTP <b>111111</b>. Methods vary by store.</p>
-                    <a class="link" href="https://sandbox.sslcommerz.com/docs#payment-process-environment" target="_blank" rel="noopener noreferrer">View test cards and OTPs</a>
-                </div>
-            }
+            @if (sandbox) { <p class="sm mut">Test payments only. No real money will move.</p> }
         }
-        @if (Model.Mode == PaymentMode.Live)
-        {
-            <label class="field"><span>Billing address</span><input class="input" name="billing.Address" autocomplete="street-address" maxlength="50" required /></label>
-            <label class="field"><span>Billing phone (if different or missing from your account)</span><input class="input" type="tel" name="billing.Phone" autocomplete="tel" maxlength="20" /></label>
-            <label class="field"><span>City</span><input class="input" name="billing.City" autocomplete="address-level2" maxlength="50" required /></label>
-            <label class="field"><span>Postal code</span><input class="input" name="billing.Postcode" autocomplete="postal-code" maxlength="30" required /></label>
-            <label class="field"><span>Country</span><input class="input" name="billing.Country" autocomplete="country-name" maxlength="50" value="Bangladesh" required /></label>
-        }
-        <button class="btn pri big full" type="submit">@(sandbox ? "Open sandbox checkout" : "Continue to checkout") <span aria-hidden="true">→</span></button>
     </form></aside>
 }
 </div>

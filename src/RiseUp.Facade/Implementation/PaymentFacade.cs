@@ -19,16 +19,29 @@ public sealed class PaymentFacade(IPaymentRepository payments, IWalletRepository
     public async Task<IReadOnlyList<PackageDto>> ListPackagesAsync(CancellationToken ct = default) =>
         (await payments.ListActivePackagesAsync(ct)).Select(p => new PackageDto(p.Id, p.Tokens, p.PriceBdt)).ToList();
 
-    public async Task<Result<CheckoutDto>> CreateOrderAsync(Actor actor, int packageId, BillingAddress? billing = null, Uri? localReturnOrigin = null, CancellationToken ct = default)
+    public async Task<Result<CheckoutReview>> ReviewAsync(Actor actor, int packageId, CancellationToken ct = default)
     {
-        if (!actor.IsFounder || actor.StartupId is null) return Guard.Forbidden("Only the Main Startup Owner can buy credits.");
+        if (!actor.IsFounder || actor.StartupId is not int id || actor.AccountId is null) return Guard.Forbidden();
         if (Mode == PaymentMode.Disabled) return new Error(ErrorCodes.PaymentUnavailable, "Credit purchases are currently closed.");
-        var startup = await startups.GetByIdAsync(actor.StartupId.Value, ct);
-        if (startup is null || !startup.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.NotVerified, "Credit purchases open after verification.");
+        var startup = await startups.GetByIdAsync(id, ct);
+        if (startup is null || startup.OwnerAccountId != actor.AccountId) return Guard.Forbidden();
+        if (!startup.IsActiveVerifiedAt(clock.UtcNow)) return new Error(ErrorCodes.NotVerified, "Credit purchases open after verification.");
         var package = await payments.GetPackageAsync(packageId, ct);
         if (package is null) return Guard.NotFound("Credit package");
-        var buyer = await accounts.GetByIdAsync(startup.OwnerAccountId, ct);
-        if (buyer is null || buyer.Id != actor.AccountId || buyer.DeletedAtUtc != null) return Guard.Forbidden();
+        return Result.Success(new CheckoutReview(new PackageDto(package.Id, package.Tokens, package.PriceBdt),
+            OrderPrefix + Convert.ToHexString(RandomNumberGenerator.GetBytes(12))));
+    }
+
+    public async Task<Result<CheckoutDto>> CreateOrderAsync(Actor actor, int packageId, BillingAddress? billing = null, Uri? localReturnOrigin = null, CheckoutReview? review = null, CancellationToken ct = default)
+    {
+        // Read the active catalogue and owner again at confirmation. The review never sets the charge.
+        var current = await ReviewAsync(actor, packageId, ct);
+        if (current.IsFailure) return current.Error;
+        var package = current.Value!.Package;
+        if (review != null && (review.Package != package || !review.OrderNumber.StartsWith(OrderPrefix, StringComparison.Ordinal)))
+            return new Error(ErrorCodes.Conflict, "This package changed. Review the current price before continuing.");
+        var buyer = await accounts.GetByIdAsync(actor.AccountId!.Value, ct);
+        if (buyer is null || buyer.DeletedAtUtc != null) return Guard.Forbidden();
         var phone = string.IsNullOrWhiteSpace(billing?.Phone) ? buyer.Phone : billing.Phone.Trim();
         if (Mode == PaymentMode.Live && (billing is null ||
             new[] { billing.Address, billing.City, billing.Country }.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 50) ||
@@ -37,11 +50,16 @@ public sealed class PaymentFacade(IPaymentRepository payments, IWalletRepository
             return new Error(ErrorCodes.Validation, "Enter your billing address, city, postal code and country. Checkout requires an account phone and email supported by the provider.");
         var order = new PaymentOrder
         {
-            OrderNumber = OrderPrefix + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)), StartupId = startup.Id, PackageId = package.Id,
+            OrderNumber = (review ?? current.Value).OrderNumber, StartupId = actor.StartupId!.Value, PackageId = package.Id,
             TokensSnapshot = package.Tokens, PriceBdtSnapshot = package.PriceBdt, Status = PaymentStatus.Pending,
         };
         await payments.AddAsync(order, ct);
-        await uow.SaveChangesAsync(ct);
+        // The unique order number also covers concurrent submissions of one protected review.
+        try { await uow.SaveChangesAsync(ct); }
+        catch (PersistenceConflictException) when (review != null)
+        {
+            return new Error(ErrorCodes.Conflict, "Check your payment orders before trying again.");
+        }
         try
         {
             // Never send a member's contact or billing details to a shared test store.
@@ -58,10 +76,14 @@ public sealed class PaymentFacade(IPaymentRepository payments, IWalletRepository
         }
     }
 
-    public async Task<OrderDto?> GetSandboxOrderAsync(Actor actor, string orderNumber, CancellationToken ct = default)
+    public Task<OrderDto?> GetSandboxOrderAsync(Actor actor, string orderNumber, CancellationToken ct = default) =>
+        Mode == PaymentMode.Simulator && orderNumber.StartsWith(OrderPrefix, StringComparison.Ordinal)
+            ? GetOwnOrderAsync(actor, orderNumber, ct) : Task.FromResult<OrderDto?>(null);
+
+    public async Task<OrderDto?> GetOwnOrderAsync(Actor actor, string orderNumber, CancellationToken ct = default)
     {
-        if (Mode != PaymentMode.Simulator || !actor.IsFounder || actor.StartupId is not int startupId ||
-            !orderNumber.StartsWith(OrderPrefix, StringComparison.Ordinal)) return null;
+        if (!actor.IsFounder || actor.StartupId is not int startupId || string.IsNullOrWhiteSpace(orderNumber) ||
+            orderNumber.Length > 30) return null;
         var order = await payments.GetByOrderNumberAsync(orderNumber, ct);
         if (order is null || order.StartupId != startupId) return null;
         var startup = await startups.GetByIdAsync(startupId, ct);
@@ -231,7 +253,7 @@ public sealed class PaymentFacade(IPaymentRepository payments, IWalletRepository
     }
 
     private static OrderDto ToOrderDto(PaymentOrder o) => new(o.OrderNumber, o.StartupId, o.TokensSnapshot, o.PriceBdtSnapshot,
-        o.Status, o.ProviderTransactionId, o.CreditedAtUtc != null, o.CreatedAtUtc, o.Method);
+        o.Status, o.ProviderTransactionId, o.CreditedAtUtc != null, o.CreatedAtUtc, o.Method, o.CreditedAtUtc);
 
     public Task<int> CountReviewOrdersAsync(Actor actor, CancellationToken ct) =>
         actor.IsAdmin(AdminRole.FinanceAdmin) ? payments.CountReviewOrdersAsync(ct) : Task.FromResult(0);

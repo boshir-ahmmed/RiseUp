@@ -10,4 +10,5 @@ using RiseUp.Framework.Time;
 
 namespace RiseUp.Facade.Payments;
 
+public sealed record CheckoutReview(PackageDto Package, string OrderNumber);
 public sealed record PackageDto(int Id, int Tokens, decimal PriceBdt);
