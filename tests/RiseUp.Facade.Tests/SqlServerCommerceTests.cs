@@ -56,6 +56,9 @@ public class SqlServerCommerceTests
         services.AddSingleton<RiseUp.Entities.Abstractions.IBusinessFieldProtection>(new RiseUp.Web.UI.Infrastructure.BusinessFieldProtection(
             new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider()));
         services.AddFacade();
+        services.AddSingleton(new FundingOptions(true, 500000));
+        services.AddSingleton<IFundingProtector>(new RiseUp.Web.UI.Infrastructure.FundingProtector(
+            new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider()));
         await using var provider = services.BuildServiceProvider();
         using var setup = provider.CreateScope();
         var db = setup.ServiceProvider.GetRequiredService<RiseUpDbContext>();
@@ -254,6 +257,17 @@ public class SqlServerCommerceTests
             var feed = await Run<IPostFacade, IReadOnlyList<FeedItemDto>>(f => f.GetFeedAsync(Actor.Anonymous, "for-you", null, 10));
             Assert.Contains(feed, item => item.Id == post.Value && item.IsPromoted);
             Assert.Equal(1, await db.Promotions.Where(c => c.PostId == post.Value).Select(c => c.Impressions).SingleAsync());
+
+            var terms = new FundingTerms(1200000m, "SQL-01", DateOnly.FromDateTime(DateTime.UtcNow),
+                "Test agreement", Guid.NewGuid(), true, "Equity", "Seed");
+            var proposed = await Run<IFundingFacade, Result<int>>(f => f.StartAsync(recipient, startup.Id, investor.Id, terms, default));
+            Assert.True(proposed.IsSuccess, proposed.Error.Message);
+            var fundingRoom = (await Run<IFundingFacade, Result<FundingRoom>>(f => f.GetAsync(actor, proposed.Value, default))).Value!;
+            Assert.False(fundingRoom.PaymentAllowed);
+            Assert.Equal("Seed", fundingRoom.Case.Contract!.Round);
+            Assert.True((await Run<IFundingFacade, Result>(f => f.ActAsync(actor, proposed.Value,
+                new FundingAction(fundingRoom.Case.Version, "cancel"), null, default))).IsSuccess);
+            Assert.Empty(await Run<IInvestmentFacade, IReadOnlyList<PublishedInvestment>>(f => f.ForInvestorAsync(investor.Id, default)));
 
             var investment = await Run<IInvestmentFacade, Result>(f => f.ProposeAsync(recipient, startup.Id, investor.Id, 0,
                 1200000.75m, DateOnly.FromDateTime(DateTime.UtcNow), null, default));
