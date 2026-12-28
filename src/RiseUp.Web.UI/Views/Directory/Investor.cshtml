@@ -4,6 +4,8 @@
     var i = detail.Card;
     var actor = CurrentActor.From(User);
     Layout = "_AppLayout";
+    var portfolioCount = Model.Investments.Select(r => r.StartupId).Distinct().Count();
+    var simulated = Model.Investments.Any(r => r.SimulatedTransfers > 0);
     ViewData["Title"] = i.Name;
     var verified = detail.Status == VerificationStatus.Verified;
     var request = Model.Profile.Request;
@@ -39,7 +41,7 @@
     <dl class="stats">
         <div class="stat"><dt class="sm mut">Ticket range</dt><dd><b class="long">@ticket</b></dd></div>
         <div class="stat"><dt class="sm mut">Investment stages</dt><dd><b class="long">@(i.AnyStage ? "Any stage" : stages)</b></dd></div>
-        <div class="stat"><dt class="sm mut">Confirmed portfolio</dt><dd><b class="long"><a href="#confirmed-investments">@Model.Investments.Count @(Model.Investments.Count == 1 ? "startup" : "startups")</a></b></dd></div>
+        <div class="stat"><dt class="sm mut">Confirmed portfolio</dt><dd><b class="long"><a href="#confirmed-investments">@portfolioCount @(portfolioCount == 1 ? "startup" : "startups")</a>@if (simulated) { <small class="sm mut"> · Includes simulations</small> }</b></dd></div>
         <div class="stat"><dt class="sm mut">Based in</dt><dd><b class="long">@(string.IsNullOrWhiteSpace(i.Location) ? "Not listed" : i.Location)</b></dd></div>
     </dl>
     <nav class="tabs mt6 page-tabs" aria-label="On this investor profile">
@@ -79,7 +81,7 @@
             }
             <partial name="_Investments" model="(Model.Investments, false)" />
             <section id="investments" class="sect">
-                <header><h2>Investments on record</h2><span class="sm mut">@confirmed confirmed</span></header>
+                <header><h2>Additional investment claims</h2><span class="sm mut">@confirmed confirmed</span></header>
                 @if (detail.Claims.Count == 0) { <p class="mut">No additional investment claims listed.</p> }
                 <div class="rows">
                 @foreach (var claim in detail.Claims.OrderByDescending(c => c.Year).ThenBy(c => c.Startup))

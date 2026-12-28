@@ -61,6 +61,53 @@ public class FundingTests
         Assert.False((await Run(x => x.StartAsync(investor, 1, 1, terms with { RequestKey = Guid.NewGuid() }, default))).IsSuccess);
     }
 
+    [Fact]
+    public async Task SharedTransfersCountOnceAndNeverPublishOldPreviewConsent()
+    {
+        await using var host = await Demo();
+        await host.Db(FundingFixture.VerifyAsync);
+        var investor = await host.Investor();
+        var founder = await host.Founder();
+        var finance = await host.Admin("finance");
+        var date = DateOnly.FromDateTime(host.Clock.UtcNow);
+        Task<T> Run<T>(Func<IFundingFacade, Task<T>> action) => host.Run(action);
+        Task<IReadOnlyList<PublishedInvestment>> Portfolio() =>
+            host.Run<IInvestmentFacade, IReadOnlyList<PublishedInvestment>>(x => x.ForInvestorAsync(1, default));
+        foreach (var amount in new[] { 300000, 1200000 })
+        {
+            var terms = new FundingTerms(amount, "D-01", date, "Fleet", Guid.NewGuid());
+            var id = (await Run(x => x.StartAsync(investor, 1, 1, terms, default))).Value;
+            async Task Act(Actor actor, string command)
+            {
+                var v = await host.Db(db => db.FundingCases.Where(x => x.Id == id).Select(x => x.Version).SingleAsync());
+                var input = new FundingAction(v, command, "Demo", $"REF-{id}", date, amount, true, true, true);
+                var result = await Run(x => x.ActAsync(actor, id, input, null, default));
+                Assert.True(result.IsSuccess, result.Error.Message);
+            }
+            await Act(founder, "accept");
+            await Act(investor, "bank");
+            await Act(investor, "receipt");
+            await Act(founder, "deposit");
+            await Act(finance, "claim");
+            await Act(finance, "match");
+            await Act(investor, "agree");
+            await Act(founder, "confirm");
+            await host.Db(async db =>
+            {
+                var f = await db.FundingCases.SingleAsync(x => x.Id == id);
+                f.SenderLists = f.FounderLists = f.SenderDiscloses = f.FounderDiscloses = true;
+                return await db.SaveChangesAsync();
+            });
+            await Act(founder, "visibility");
+            if (amount == 300000) Assert.Empty(await Portfolio());
+            else Assert.Equal(300000m, Assert.Single(await Portfolio()).AmountBdt);
+            await Act(investor, "visibility");
+        }
+        var shared = Assert.Single(await Portfolio());
+        Assert.Equal(2, shared.SimulatedTransfers);
+        Assert.Equal(1500000m, shared.AmountBdt);
+    }
+
     private sealed class Hosted : IHostedPaymentGateway
     {
         public PaymentMode Mode { get; set; } = PaymentMode.HostedTest;

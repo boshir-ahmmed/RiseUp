@@ -102,12 +102,14 @@
             {
                 <form class="sect stack g4" method="post" action="@url/act" asp-antiforgery="true">
                     <input type="hidden" name="Version" value="@f.Version" />
-                    <h2>Profile visibility preview</h2>
-                    <p class="mut">Both parties choose separately. This preview never appears on live profiles.</p>
-                    <label class="check"><input type="checkbox" name="List" value="true" checked="@(investor ? f.SenderLists : f.FounderLists)" /> List this relationship</label>
-                    <label class="check"><input type="checkbox" name="Disclose" value="true" checked="@(investor ? f.SenderDiscloses : f.FounderDiscloses)" /> Also disclose the total</label>
-                    <p class="fund-note">@(f.SenderLists && f.FounderLists ? $"{Model.Pair.Investor} · {f.Beneficiary} · " + (f.SenderDiscloses && f.FounderDiscloses ? Ui.Bdt(Model.Total) : "Amount private") : "Private · Listing requires both approvals.")</p>
+                    <h2>Demo profile visibility</h2>
+                    <p class="mut">Both parties must opt in for this transfer to appear on the public demo profiles. Previous preview settings stay private. You can withdraw consent at any time.</p>
+                    <label class="check"><input type="checkbox" name="List" value="true" checked="@(investor ? f.SenderLists && f.SharedBy(f.SenderId) : f.FounderLists && f.SharedBy(f.FounderId))" /> List this relationship</label>
+                    <label class="check"><input type="checkbox" name="Disclose" value="true" checked="@(investor ? f.SenderDiscloses && f.SharedBy(f.SenderId) : f.FounderDiscloses && f.SharedBy(f.FounderId))" /> Also disclose this transfer amount</label>
+                    <p class="fund-note">@(f.SenderLists && f.FounderLists && f.SharedBy(f.SenderId) && f.SharedBy(f.FounderId) ? $"{Model.Pair.Investor} · {f.Beneficiary} · " + (f.SenderDiscloses && f.FounderDiscloses ? Ui.Bdt(Model.Amount) : "Amount private") : "Private · Listing requires both approvals.")</p>
                     <div><button class="btn pri" name="Command" value="visibility">Save my preferences</button></div>
+                    <div class="row g3"><a class="link" href="/startups/@Model.Pair.StartupId#confirmed-investments">Startup profile →</a>
+                    <a class="link" href="/investors/@Model.Pair.InvestorId#confirmed-investments">Investor profile →</a></div>
                 </form>
             }
         }

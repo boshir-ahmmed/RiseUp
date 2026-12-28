@@ -11,6 +11,8 @@ public enum FundingStatus
 
 public sealed class FundingCase : BaseEntity, IConcurrencyAware
 {
+    public const string SharingDecision = "Demo profile sharing updated";
+    public bool SharedBy(int accountId) => Events.Any(e => e.ActorId == accountId && e.Action == SharingDecision);
     public Guid Version { get; set; }
     public Guid RequestKey { get; set; }
     public int ConnectionId { get; set; }

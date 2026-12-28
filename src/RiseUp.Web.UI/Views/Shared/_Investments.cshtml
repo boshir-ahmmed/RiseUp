@@ -4,11 +4,19 @@
     @if (Model.Rows.Count == 0) { <p class="sm mut">No confirmed investments have been made public yet.</p> }
     else
     {
-        var disclosed = Model.Rows.Where(r => r.AmountBdt.HasValue).ToList();
+        var real = Model.Rows.Where(r => r.SimulatedTransfers == 0).ToList();
+        var demo = Model.Rows.Where(r => r.SimulatedTransfers > 0).ToList();
+        var disclosed = real.Where(r => r.AmountBdt.HasValue).ToList();
+        var count = Model.Rows.Select(r => Model.Startup ? r.InvestorId : r.StartupId).Distinct().Count();
         <div class="row wrap sm">
-            <strong>@Model.Rows.Count @(Model.Startup ? Model.Rows.Count == 1 ? "investor" : "investors" : Model.Rows.Count == 1 ? "startup" : "startups")</strong>
+            <strong>@count @(Model.Startup ? count == 1 ? "investor" : "investors" : count == 1 ? "startup" : "startups")</strong>
             @if (disclosed.Count > 0) {
                 <span>Disclosed total · <strong>@Ui.Bdt(disclosed.Sum(r => r.AmountBdt))</strong></span>
+            }
+            @if (demo.Count > 0)
+            {
+                <span class="tag badge">Simulated · @demo.Sum(r => r.SimulatedTransfers) @(demo.Sum(r => r.SimulatedTransfers) == 1 ? "transfer" : "transfers")</span>
+                @if (demo.All(r => r.AmountBdt.HasValue)) { <span>Demo total · <strong>@Ui.Bdt(demo.Sum(r => r.AmountBdt))</strong></span> }
             }
             @if (Model.Rows.Any(r => r.DocumentReviewed)) {
                 <span class="tag badge leaf">@Model.Rows.Count(r => r.DocumentReviewed) with reviewed documents</span>
@@ -23,7 +31,7 @@
         <div class="dossier-investment">
             <span class="dossier-monogram" aria-hidden="true">@Ui.Initials(name)</span>
             <div><a href="@href"><strong>@name</strong></a><small>@(row.AmountBdt.HasValue ? Ui.Bdt(row.AmountBdt) : "Amount private") · @row.AsOf.ToString("dd MMM yyyy")</small></div>
-            <span class="tag badge leaf">@(row.DocumentReviewed ? "Document verified by counterparty" : "Confirmed by both parties")</span>
+            <span class="tag badge leaf">@(row.SimulatedTransfers > 0 ? $"Simulated · {row.SimulatedTransfers} {(row.SimulatedTransfers == 1 ? "transfer" : "transfers")}" : row.DocumentReviewed ? "Document verified by counterparty" : "Confirmed by both parties")</span>
         </div>
     }
 </section>

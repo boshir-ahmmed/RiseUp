@@ -83,7 +83,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         f.Events.Add(e);
         var url = $"/funding/{f.Id}";
         await activity.AuditAsync(a, "Sandbox funding", $"funding:{f.Id}", e.Action, ct: ct);
-        if (e.Action != "Visibility updated")
+        if (e.Action != FundingCase.SharingDecision)
             foreach (var who in new int?[] { f.SenderId, f.FounderId, f.ReviewerId })
                 if (who.HasValue && who != a.AccountId)
                     await activity.NotifyAccountAsync(who, $"Funding demo RF-{f.Id} · {e.Action}", url, ct);
@@ -156,7 +156,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             case "visibility" when (investor || founder) && f.Stage == Confirmed:
                 if (investor) { f.SenderLists = input.List; f.SenderDiscloses = input.List && input.Disclose; }
                 else { f.FounderLists = input.List; f.FounderDiscloses = input.List && input.Disclose; }
-                return await Move(Confirmed, "Visibility updated");
+                return await Move(Confirmed, FundingCase.SharingDecision);
             default: return Result.Failure(Guard.Forbidden("That action is unavailable at this step."));
         }
     }

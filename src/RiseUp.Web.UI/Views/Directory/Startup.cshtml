@@ -1,6 +1,8 @@
 @model StartupDetailViewModel
 @{
     var s = Model.Startup;
+    var portfolioCount = Model.Investments.Select(r => r.InvestorId).Distinct().Count();
+    var simulated = Model.Investments.Any(r => r.SimulatedTransfers > 0);
     ViewData["Title"] = s.Name;
     var actor = CurrentActor.From(User);
     var spot = Model.Spotlight;
@@ -46,8 +48,8 @@
         @if (s.BusinessVerification is { } badge) {
             <a href="#business-verification" class="tag @(badge.Complete ? "leaf" : "holud")">@(badge.Complete ? "✓ Business verified" : badge.Status) · @badge.Approved/@badge.Required checks</a>
         }
-        @if (Model.Investments.Count > 0) {
-            <a href="#confirmed-investments" class="tag leaf">@Model.Investments.Count confirmed @(Model.Investments.Count == 1 ? "investor" : "investors")</a>
+        @if (portfolioCount > 0) {
+            <a href="#confirmed-investments" class="tag leaf">@portfolioCount confirmed @(portfolioCount == 1 ? "investor" : "investors")@(simulated ? " · Includes simulations" : "")</a>
         }
         @if (s.Status == VerificationStatus.Verified) {<span class="tag leaf" title="Founder identity manually checked.">✓ Founder identity verified</span>} else {<span class="tag holud">Verification @s.Status.ToString().ToLowerInvariant()</span>}
         @if (s.IsRaising) { <span class="tag nil">Raising</span> }
