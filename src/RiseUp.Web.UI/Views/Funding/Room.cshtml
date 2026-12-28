@@ -19,7 +19,7 @@
     ViewData["Title"] = title;
     var url = $"/funding/{f.Id}";
     var partial = f.Stage == Hold || f.Stage is CorrectInvestor or CorrectFounder;
-    var eligible = Model.Pair.Eligible && Model.Pair.Accessible && Model.Pair.Company == f.Beneficiary;
+    var eligible = Model.TermsAllowed;
 }
 <div class="fund">
     <div class="fund-between">
@@ -34,6 +34,13 @@
     {
         <p class="fund-note mt4">This connection, verification or business name changed. Funding cannot proceed until the details are resolved.</p>
     }
+    @if (f.Active && !Model.BusinessVerified)
+    {
+        <p class="fund-note mt4"><b>Complete business verification before payment.</b>
+            You can agree on terms while registration is in progress.
+            <a class="link" href="@(founder ? "/verification" : $"/startups/{Model.Pair.StartupId}#business-verification")">Review business checks →</a>
+        </p>
+    }
     @if (partial)
     {
         <p class="fund-note alert mt4"><b>@(f.Stage == Hold ? "Confirmation paused." : "Update the requested proof.")</b>
@@ -45,7 +52,7 @@
         {
             <partial name="_Review" model="Model" />
         }
-        else if (investor && f.Stage is Choose or GatewayFailed)
+        else if (Model.PaymentAllowed && investor && f.Stage is Choose or GatewayFailed)
         {
             <partial name="_Methods" model="Model" />
         }
@@ -79,7 +86,7 @@
                 <div><dt>New bank transfer</dt><dd>+ @Ui.Bdt(Model.Amount)</dd></div>
                 <div><dt>Bank reference</dt><dd>@f.MatchedReference</dd></div>
             </dl>
-            @if (investor && f.Stage == InvestorTotal || founder && f.Stage == FounderTotal)
+            @if (Model.PaymentAllowed && (investor && f.Stage == InvestorTotal || founder && f.Stage == FounderTotal))
             {
                 <form method="post" action="@url/act" asp-antiforgery="true" class="stack g4">
                     <input type="hidden" name="Version" value="@f.Version" />
@@ -111,7 +118,7 @@
                 <strong>@Ui.Bdt(Model.Amount)</strong>
                 <span>@f.Purpose · RF-@f.Id</span>
             </div>
-            @if (proof)
+            @if (proof && Model.PaymentAllowed)
             {
                 <partial name="_Proof" model="Model" />
             }

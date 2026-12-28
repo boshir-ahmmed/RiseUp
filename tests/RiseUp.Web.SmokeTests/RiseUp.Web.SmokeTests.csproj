@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="../RiseUp.Facade.Tests/FundingFixture.cs" Link="FundingFixture.cs" />
   </ItemGroup>
 
   <ItemGroup>

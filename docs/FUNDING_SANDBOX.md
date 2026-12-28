@@ -2,6 +2,17 @@
 
 Run RiseUp in Development against a separate demo database. Use fictional amounts, bank references and files only. This exercise has no live investment gateway, real bank destination or custody of funds. The existing investment record remains the place to record an external investment. Its publication rules, pitch tokens and wallet ledger are unchanged.
 
+## Eligibility
+
+| Action | Who can proceed | If a check fails |
+| --- | --- | --- |
+| Propose or accept terms | Connected investor and founder with current identity, affiliation and published startup | Renew verification or withdraw the proposal |
+| Choose payment, submit evidence, match or confirm | Same participants and assigned Finance reviewer at their respective steps, with all business checks current | Complete the legal structure checklist, including any additional required evidence |
+| Handle a late provider response | Server lookup of a saved order | Hold a paid result if eligibility changed |
+| Correct or close a case | Participants can withdraw unused terms or report a problem. Assigned Finance can request corrections or close review | No payment or wallet effect |
+
+For a new demo startup, declare its legal structure and complete **Verification** with a verification administrator before the payment step. An unregistered startup can still pitch and agree on terms. No seeded business gets automatic approval.
+
 ## Rehearse with three desktop sessions
 
 Use separate browser profiles for Sadia, Farhan and Kamal. Sign in with the seeded demo credentials. The Finance administrator also completes the demo MFA challenge.

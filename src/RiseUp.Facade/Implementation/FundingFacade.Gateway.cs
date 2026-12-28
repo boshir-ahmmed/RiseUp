@@ -53,7 +53,12 @@ public sealed partial class FundingFacade
         if (result.Outcome != ProviderOutcome.Paid || result.OrderNumber != order || result.Amount != f.AmountPaisa / 100m ||
             result.Currency != "BDT" || string.IsNullOrWhiteSpace(result.BankReference) || result.BankReference.Length > 100)
             return await MoveAsync(f, Hold, Actor.System, new() { Action = "Gateway response requires review" }, ct);
+        var pair = await repo.PairAsync(f.ConnectionId, clock.UtcNow, ct);
         f.ProviderReference = result.BankReference;
+        if (pair is not { Accessible: true, Eligible: true } || pair.Company != f.Beneficiary ||
+            pair.SenderId != f.SenderId || pair.FounderId != f.FounderId ||
+            (await verification.BusinessStatusAsync(pair.StartupId, ct))?.Complete != true)
+            return await MoveAsync(f, Hold, Actor.System, new() { Action = "Eligibility changed during checkout" }, ct);
         return await MoveAsync(f, TestValidated, Actor.System, new() { Action = "Test payment validated" }, ct);
     }
 

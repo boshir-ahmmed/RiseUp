@@ -10,11 +10,14 @@ public sealed record FundingTerms(decimal Amount, string? Agreement, DateOnly Ag
 public sealed record FundingAction(Guid Version, string? Command, string? Note = null, string? Reference = null,
     DateOnly? ValueDate = null, decimal? Amount = null, bool List = false, bool Disclose = false, bool Sample = false);
 public sealed record FundingRoom(FundingCase Case, FundingPair Pair, bool IsInvestor, bool IsFounder,
-    bool Assigned, bool Hosted, decimal Cap)
+    bool Assigned, bool Hosted, decimal Cap, bool BusinessVerified)
 {
     public decimal Amount => Case.AmountPaisa / 100m;
     public decimal Total => Case.PriorPaisa / 100m + Amount;
-    public bool GatewayAllowed => Hosted && Amount >= 10 && Amount <= Cap;
+    public bool TermsAllowed => Pair.Eligible && Pair.Accessible && Pair.Company == Case.Beneficiary &&
+        Pair.FounderId == Case.FounderId && Pair.SenderId == Case.SenderId;
+    public bool PaymentAllowed => TermsAllowed && BusinessVerified;
+    public bool GatewayAllowed => PaymentAllowed && Hosted && Amount >= 10 && Amount <= Cap;
     public bool Finance => !IsInvestor && !IsFounder;
     public FundingEvent? Debit => Case.Events.LastOrDefault(e => e.Action == "Transfer receipt submitted");
     public FundingEvent? Credit => Case.Events.LastOrDefault(e => e.Action == "Deposit evidence submitted");
