@@ -1,4 +1,5 @@
 @model IReadOnlyList<ConnectedProfileDto>
+@inject FundingOptions Funding
 @{
     var founder = CurrentActor.From(User).IsFounder;
     var title = founder ? "Connected investors" : "Connected startups";
@@ -43,7 +44,7 @@ else
                     <div class="row wrap g2">
                         <a class="btn pri tiny" href="/conversations/@profile.ConversationId">Open conversation</a>
                         <a class="btn tiny" href="/conversations/@profile.ConversationId#meetings">Meetings</a>
-                        @if (profile.ProfileAvailable) { <a class="btn tiny" href="@directory/@profile.ProfileId">View profile</a> <a class="btn tiny" href="/investments/@profile.ProfileId/@CurrentActor.From(User).InvestorId">Investment record</a> }
+                        @if (profile.ProfileAvailable) { <a class="btn tiny" href="@directory/@profile.ProfileId">View profile</a> <a class="btn tiny" href="/investments/@profile.ProfileId/@CurrentActor.From(User).InvestorId">Investment record</a> @if (Funding.Enabled) { <a class="btn pri tiny" href="/funding/start/@profile.ProfileId/@CurrentActor.From(User).InvestorId">Start funding</a> } }
                     </div>
                 </article>
             }

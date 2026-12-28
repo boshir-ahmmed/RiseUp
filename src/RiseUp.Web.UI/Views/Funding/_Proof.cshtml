@@ -1,0 +1,32 @@
+@model FundingRoom
+@{
+    var f = Model.Case;
+    var investor = Model.IsInvestor;
+    var draft = ViewData["Draft"] as FundingAction;
+    var today = DhakaTime.ToDhakaDate(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    var value = (draft?.Amount ?? Model.Amount).ToString(System.Globalization.CultureInfo.InvariantCulture);
+}
+<form method="post" action="/funding/@f.Id/act" asp-antiforgery="true" enctype="multipart/form-data" class="sect stack g4">
+    <input type="hidden" name="Version" value="@f.Version" />
+    <h2>@(investor ? "Add transfer proof" : "Check the incoming credit")</h2>
+    <p>@(investor ? $"Use RF-{f.Id} as the memo for one simulated transfer. Do not send real money." : "Compare your own sample bank entry against the reported transfer. Report any shortfall below.")</p>
+    <div class="fund-fields">
+        <label class="field"><span>@(investor ? "Amount sent" : "Amount credited") (BDT)</span>
+            <input class="input" type="number" name="Amount" value="@value" required min="0.01" step="0.01" max="999999999.99" /></label>
+        <label class="field"><span>Value date</span><input class="input" name="ValueDate" type="date" min="@f.AgreedOn.ToString("yyyy-MM-dd")" max="@today" value="@(draft?.ValueDate?.ToString("yyyy-MM-dd") ?? today)" required /></label>
+    </div>
+    <label class="field"><span>Bank reference</span>
+        <input class="input" name="Reference" value="@draft?.Reference" minlength="4" maxlength="64" required placeholder="e.g. RT-2026-@f.Id" /></label>
+    <label class="field"><span>@(investor ? "Transfer receipt" : "Credit advice") or redacted statement excerpt · PDF up to 5 MB</span>
+        <input class="input" type="file" name="evidence" accept="application/pdf,.pdf" /></label>
+    <label class="check"><input type="checkbox" name="Sample" value="true" checked="@(draft?.Sample == true)" /> Use a fictional bank entry from these fields instead of a PDF</label>
+    <p class="fund-note">Use fictional records only. Remove balances and unrelated entries. Only you and the assigned reviewer can download your file.</p>
+    <label class="check"><input type="checkbox" required /> @(investor ? "I checked the transfer details." : "I independently checked this example deposit.")</label>
+    <div><button class="btn pri" name="Command" value="@(investor ? "receipt" : "deposit")">@(investor ? "Submit proof" : "Submit credit evidence")</button></div>
+</form>
+@if (f.Stage == BankProof)
+{
+    <form method="post" action="/funding/@f.Id/act" asp-antiforgery="true">
+        <input type="hidden" name="Version" value="@f.Version" /><button class="link" name="Command" value="back">Change payment method</button>
+    </form>
+}

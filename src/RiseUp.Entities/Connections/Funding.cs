@@ -1,0 +1,55 @@
+using RiseUp.Entities.Common;
+
+namespace RiseUp.Entities.Connections;
+
+// Simulation only. No relationship to wallet orders or published InvestmentRevisions.
+public enum FundingStatus
+{
+    Terms, Choose, GatewayPending, GatewayFailed, TestValidated, BankProof, Deposit,
+    Review, CorrectInvestor, CorrectFounder, Hold, InvestorTotal, FounderTotal, Confirmed, Closed
+}
+
+public sealed class FundingCase : BaseEntity, IConcurrencyAware
+{
+    public Guid Version { get; set; }
+    public Guid RequestKey { get; set; }
+    public int ConnectionId { get; set; }
+    public int FounderId { get; set; }
+    public int SenderId { get; set; }
+    public int? ReviewerId { get; set; }
+    public string Agreement { get; set; } = "";
+    public string Purpose { get; set; } = "";
+    public string Beneficiary { get; set; } = "";
+    public DateOnly AgreedOn { get; set; }
+    public long AmountPaisa { get; set; }
+    public long PriorPaisa { get; set; }
+    public FundingStatus Stage { get; set; }
+    public bool Active { get; set; } = true;
+    public string? OrderNumber { get; set; }
+    public string? ProviderReference { get; set; }
+    public string? MatchedReference { get; set; }
+    public bool SenderLists { get; set; }
+    public bool SenderDiscloses { get; set; }
+    public bool FounderLists { get; set; }
+    public bool FounderDiscloses { get; set; }
+    public List<FundingEvent> Events { get; set; } = [];
+}
+
+public sealed class FundingEvent : BaseEntity
+{
+    public int FundingCaseId { get; set; }
+    public int? ActorId { get; set; }
+    public string Action { get; set; } = "";
+    public string? Note { get; set; }
+    public string? Reference { get; set; }
+    public long? AmountPaisa { get; set; }
+    public DateOnly? ValueDate { get; set; }
+    public string? Fingerprint { get; set; }
+    public FundingDocument? Document { get; set; }
+}
+
+public sealed class FundingDocument : BaseEntity
+{
+    public int FundingEventId { get; set; }
+    public byte[] ProtectedPdf { get; set; } = [];
+}

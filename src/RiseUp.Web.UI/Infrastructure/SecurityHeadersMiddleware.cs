@@ -25,6 +25,8 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
                     PaymentMode.Live => " https://securepay.sslcommerz.com",
                     _ => ""
                 } : "";
+            if (context.Items.ContainsKey("FundingSandboxCheckout"))
+                checkout = " https://sandbox.sslcommerz.com";
             h["Content-Security-Policy"] = $"default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'{checkout}; base-uri 'self'";
             if (context.Request.Path.StartsWithSegments("/admin") || context.User.Identity?.IsAuthenticated == true)
                 h["X-Robots-Tag"] = "noindex, nofollow";

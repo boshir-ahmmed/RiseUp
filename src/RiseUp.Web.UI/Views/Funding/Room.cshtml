@@ -1,0 +1,196 @@
+@model FundingRoom
+@{
+    var f = Model.Case;
+    var investor = Model.IsInvestor;
+    var founder = Model.IsFounder;
+    var proof = investor && f.Stage is BankProof or CorrectInvestor || founder && f.Stage is Deposit or CorrectFounder;
+    var title = f.Stage switch {
+        Terms => founder ? "Review funding terms" : "Terms sent for review",
+        Choose => investor ? "Choose how to fund" : "Terms confirmed",
+        BankProof => investor ? "Bank transfer instructions" : "Waiting for investor proof",
+        Deposit => founder ? "Confirm the deposit" : "Transfer submitted",
+        Review => Model.Finance ? "Compare transfer evidence" : "Finance review",
+        InvestorTotal or FounderTotal => "Confirm investment total",
+        Confirmed => "Investment confirmed", Hold => "Transfer on hold",
+        TestValidated => "Test payment validated", GatewayPending => "Checking test payment",
+        GatewayFailed => "Test checkout unsuccessful", Closed => "Case closed",
+        _ => "Correction requested"
+    };
+    ViewData["Title"] = title;
+    var url = $"/funding/{f.Id}";
+    var partial = f.Stage == Hold || f.Stage is CorrectInvestor or CorrectFounder;
+    var eligible = Model.Pair.Eligible && Model.Pair.Accessible && Model.Pair.Company == f.Beneficiary;
+}
+<div class="fund">
+    <div class="fund-between">
+        <a class="link" href="/funding">← @(Model.Finance ? "Funding review" : "Funding activity")</a>
+        <span class="fund-test">Sandbox · No real funds</span>
+    </div>
+    <header class="fund-between mt5">
+        <div><h1>@title</h1><p class="mut">RF-@f.Id · @Model.Pair.Investor → @f.Beneficiary</p></div>
+        <span class="fund-status @(partial ? "issue" : f.Active ? "todo" : "")">@FundingText.Label(f.Stage)</span>
+    </header>
+    @if (!eligible && f.Active)
+    {
+        <p class="fund-note mt4">This connection, verification or business name changed. Funding cannot proceed until the details are resolved.</p>
+    }
+    @if (partial)
+    {
+        <p class="fund-note alert mt4"><b>@(f.Stage == Hold ? "Confirmation paused." : "Update the requested proof.")</b>
+            @f.Events.LastOrDefault(e => e.Note != null)?.Note Do not make a second payment.</p>
+    }
+    <div class="fund-grid mt6">
+        <section class="stack g5">
+        @if (Model.Finance && f.Stage is Review or Hold)
+        {
+            <partial name="_Review" model="Model" />
+        }
+        else if (investor && f.Stage is Choose or GatewayFailed)
+        {
+            <partial name="_Methods" model="Model" />
+        }
+        else if (f.Stage is TestValidated or GatewayPending)
+        {
+            <div class="card pad stack g4">
+                <h2>@(f.Stage == TestValidated ? "Sandbox receipt" : "Awaiting SSLCOMMERZ")</h2>
+                <p>@(f.Stage == TestValidated ? "The provider validated this test. No funds were sent to the startup." : "Wait for provider confirmation. Do not submit a second payment.")</p>
+                <dl class="fund-lines">
+                    <div><dt>Order</dt><dd>@f.OrderNumber</dd></div>
+                    <div><dt>Test amount</dt><dd>@Ui.Bdt(Model.Amount)</dd></div>
+                    @if (f.ProviderReference != null) { <div><dt>Provider reference</dt><dd>@f.ProviderReference</dd></div> }
+                    <div><dt>Added to investments</dt><dd>৳0</dd></div>
+                </dl>
+                @if (investor && f.Stage == GatewayPending)
+                {
+                    <form method="post" action="@url/check" asp-antiforgery="true"><button class="btn pri">Check payment status</button></form>
+                }
+                else { <a class="link" href="/funding">View funding activity →</a> }
+            </div>
+        }
+        else if (f.Stage is InvestorTotal or FounderTotal or Confirmed)
+        {
+            <div class="weave fund-sum">
+                <span>@(f.Stage == Confirmed ? "Confirmed demo total" : "Proposed demo total")</span>
+                <strong>@Ui.Bdt(Model.Total)</strong>
+                <span>@f.Beneficiary · @Model.Pair.Investor</span>
+            </div>
+            <dl class="fund-lines">
+                <div><dt>Previous confirmed demo total</dt><dd>@Ui.Bdt(f.PriorPaisa / 100m)</dd></div>
+                <div><dt>New bank transfer</dt><dd>+ @Ui.Bdt(Model.Amount)</dd></div>
+                <div><dt>Bank reference</dt><dd>@f.MatchedReference</dd></div>
+            </dl>
+            @if (investor && f.Stage == InvestorTotal || founder && f.Stage == FounderTotal)
+            {
+                <form method="post" action="@url/act" asp-antiforgery="true" class="stack g4">
+                    <input type="hidden" name="Version" value="@f.Version" />
+                    <label class="check"><input type="checkbox" required /> I agree to this cumulative demo total. No equity is issued.</label>
+                    <div><button class="btn pri" name="Command" value="@(investor ? "agree" : "confirm")">@(investor ? "Confirm and send to founder" : "Confirm investment")</button></div>
+                </form>
+            }
+            else if (f.Stage != Confirmed)
+            {
+                <p class="fund-note">Waiting for the @(f.Stage == InvestorTotal ? "investor" : "founder") to approve the total.</p>
+            }
+            @if (f.Stage == Confirmed && !Model.Finance)
+            {
+                <form class="sect stack g4" method="post" action="@url/act" asp-antiforgery="true">
+                    <input type="hidden" name="Version" value="@f.Version" />
+                    <h2>Profile visibility preview</h2>
+                    <p class="mut">Both parties choose separately. This preview never appears on live profiles.</p>
+                    <label class="check"><input type="checkbox" name="List" value="true" checked="@(investor ? f.SenderLists : f.FounderLists)" /> List this relationship</label>
+                    <label class="check"><input type="checkbox" name="Disclose" value="true" checked="@(investor ? f.SenderDiscloses : f.FounderDiscloses)" /> Also disclose the total</label>
+                    <p class="fund-note">@(f.SenderLists && f.FounderLists ? $"{Model.Pair.Investor} · {f.Beneficiary} · " + (f.SenderDiscloses && f.FounderDiscloses ? Ui.Bdt(Model.Total) : "Amount private") : "Private · Listing requires both approvals.")</p>
+                    <div><button class="btn pri" name="Command" value="visibility">Save my preferences</button></div>
+                </form>
+            }
+        }
+        else
+        {
+            <div class="weave fund-sum">
+                <span>@(f.Stage == BankProof ? "Transfer to" : "Proposed funding for") @f.Beneficiary</span>
+                <strong>@Ui.Bdt(Model.Amount)</strong>
+                <span>@f.Purpose · RF-@f.Id</span>
+            </div>
+            @if (proof)
+            {
+                <partial name="_Proof" model="Model" />
+            }
+            else if (f.Stage == Terms && founder)
+            {
+                <form class="sect stack g4" method="post" action="@url/act" asp-antiforgery="true">
+                    <input type="hidden" name="Version" value="@f.Version" />
+                    <h2>Check the agreement</h2>
+                    <p>Review the amount, purpose and sample business account alongside the agreement. No funds move when you approve.</p>
+                    <label class="check"><input type="checkbox" required /> These terms and the demo recipient are correct.</label>
+                    <div><button class="btn pri" name="Command" value="accept" disabled="@(!eligible)">Confirm terms</button></div>
+                </form>
+            }
+            else
+            {
+                <p class="fund-note">@(f.Stage switch {
+                    Terms => "The founder needs to confirm your terms before you can choose a method.",
+                    Choose or BankProof or CorrectInvestor => "Waiting for the investor to complete the transfer details.",
+                    Deposit or CorrectFounder => "The founder must check the incoming credit and submit separate evidence.",
+                    Review => "Finance will compare the two records. The amount stays pending until both parties confirm.",
+                    Hold => "Finance needs to investigate this discrepancy. The previous total stays unchanged.",
+                    _ => "No investment was added for this attempt."
+                })</p>
+            }
+        }
+        @if (!Model.Finance && f.Stage is Terms or Choose or BankProof or GatewayFailed)
+        {
+            <form method="post" action="@url/act" asp-antiforgery="true">
+                <input type="hidden" name="Version" value="@f.Version" />
+                <button class="btn" name="Command" value="cancel">@(founder ? "Decline terms" : "Withdraw proposal")</button>
+            </form>
+        }
+        @if (!Model.Finance && f.Stage is GatewayPending or Deposit or CorrectFounder or CorrectInvestor or Review or InvestorTotal or FounderTotal)
+        {
+            <form method="post" action="@url/act" asp-antiforgery="true" class="sect stack g3">
+                <input type="hidden" name="Version" value="@f.Version" />
+                <h2>Report a problem</h2>
+                <label class="field"><span>Missing deposit, partial credit, reversal or other discrepancy</span>
+                    <input class="input" name="Note" placeholder="Describe the issue without account numbers" maxlength="400" required />
+                </label>
+                <div><button class="btn" name="Command" value="issue">Pause and send to Finance</button></div>
+            </form>
+        }
+        @if (!f.Active && investor)
+        {
+            <a class="link" href="/funding/start/@Model.Pair.StartupId/@Model.Pair.InvestorId">Start another funding case →</a>
+        }
+        </section>
+        <aside class="stack g5">
+            <div class="card pad">
+                <h2>@(proof ? "Beneficiary details" : "Agreed terms")</h2>
+                <dl class="fund-lines">
+                    <div><dt>Business</dt><dd>@f.Beneficiary</dd></div>
+                    <div><dt>Amount</dt><dd>@Ui.Bdt(Model.Amount)</dd></div>
+                    <div><dt>Agreement</dt><dd>@f.Agreement</dd></div>
+                    <div><dt>Agreed</dt><dd>@f.AgreedOn.ToString("dd MMM yyyy")</dd></div>
+                    <div><dt>Purpose</dt><dd>@f.Purpose</dd></div>
+                    <div><dt>Sample bank</dt><dd>Delta Demo · •• 4821</dd></div>
+                    @if (Model.Debit is { } receipt)
+                    {
+                        <div><dt>Sent</dt><dd>@Ui.Bdt(receipt.AmountPaisa / 100m)</dd></div>
+                        <div><dt>Reference</dt><dd>@receipt.Reference</dd></div>
+                    }
+                </dl>
+                @if (!Model.Finance) { <a class="link sm" href="/investments/@Model.Pair.StartupId/@Model.Pair.InvestorId">Investment record →</a> }
+            </div>
+            <section class="sect">
+                <h2>Case history</h2>
+                <ol class="fund-history">
+                @foreach (var e in f.Events.AsEnumerable().Reverse())
+                {
+                    <li><b>@e.Action</b><div class="sm mut">@Ui.Dhaka(e.CreatedAtUtc)</div>
+                    @if (e.Note != null) { <p class="sm">@e.Note</p> }
+                    @if (e.Fingerprint != null && (Model.Assigned || e.ActorId == CurrentActor.From(User).AccountId))
+                    { <a class="link sm" href="@url/file/@e.Id">Download private PDF</a> }
+                    </li>
+                }
+                </ol>
+            </section>
+        </aside>
+    </div>
+</div>

@@ -1,0 +1,30 @@
+using RiseUp.Entities.Connections;
+
+namespace RiseUp.Entities.Abstractions;
+
+public sealed record FundingPair
+{
+    public required int Id { get; init; }
+    public required int StartupId { get; init; }
+    public required int InvestorId { get; init; }
+    public required int FounderId { get; init; }
+    public required int SenderId { get; init; }
+    public required string Company { get; init; }
+    public required string Investor { get; init; }
+    public required bool Eligible { get; init; }
+    public required bool Accessible { get; init; }
+}
+public sealed record FundingEntry(FundingCase Case, FundingPair Pair);
+
+public interface IFundingRepository : IRepository<FundingCase>
+{
+    Task<FundingPair?> PairAsync(int startupId, int investorId, DateTime now, CancellationToken ct);
+    Task<FundingPair?> PairAsync(int connectionId, DateTime now, CancellationToken ct);
+    Task<List<FundingEntry>> ListAsync(int? founder, int? sender, DateTime now, CancellationToken ct);
+    Task<FundingCase?> LoadAsync(int id, CancellationToken ct);
+    Task<FundingCase?> ByOrderAsync(string order, CancellationToken ct);
+    Task<long> PreviousAsync(int connectionId, CancellationToken ct);
+    Task<bool> DuplicateAsync(int caseId, string reference, string? fingerprint, CancellationToken ct);
+    Task<bool> OpenedAsync(int reviewerId, string target, CancellationToken ct);
+    Task<byte[]?> DocumentAsync(int eventId, CancellationToken ct);
+}

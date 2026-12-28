@@ -1,6 +1,8 @@
 @model InvestmentRoom
+@inject FundingOptions Funding
 @{
     ViewData["Title"] = "Investment record";
+    ViewData["FundingPage"] = Funding.Enabled;
     Layout = "_AppLayout";
     var url = $"/investments/{Model.StartupId}/{Model.InvestorId}";
     var today = RiseUp.Framework.Time.DhakaTime.ToDhakaDate(DateTime.UtcNow).ToString("yyyy-MM-dd");
@@ -11,6 +13,20 @@
         <h1 class="mt3">Investment record</h1>
         <p class="mut mt1"><a href="/investors/@Model.InvestorId">@Model.Investor</a> in <a href="/startups/@Model.StartupId">@Model.Startup</a></p>
     </header>
+    @if (Funding.Enabled)
+    {
+        <section class="fund-hero">
+            <div class="fund-between"><h2>@Model.Startup</h2><span class="fund-test">Sandbox</span></div>
+            <p>Practise a transfer with your connection. Demo amounts stay separate from this investment record.</p>
+            <div class="row g3 mt5">
+                @if (CurrentActor.From(User).IsInvestor)
+                {
+                    <a class="btn" href="/funding/start/@Model.StartupId/@Model.InvestorId">Start funding</a>
+                }
+                <a class="btn" href="/funding">Funding activity</a>
+            </div>
+        </section>
+    }
     @if (Model.Published is { } published)
     {
         <section class="card pad">

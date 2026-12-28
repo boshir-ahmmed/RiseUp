@@ -145,6 +145,209 @@ namespace RiseUp.DataAccess.Migrations
                     b.ToTable("ConnectionRequests");
                 });
 
+            modelBuilder.Entity("RiseUp.Entities.Connections.FundingCase", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("bit");
+
+                    b.Property<DateOnly>("AgreedOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Agreement")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<long>("AmountPaisa")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Beneficiary")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("ConnectionId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("FounderDiscloses")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("FounderId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("FounderLists")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("MatchedReference")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("OrderNumber")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<long>("PriorPaisa")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProviderReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<Guid>("RequestKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("ReviewerId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("SenderDiscloses")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("SenderId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("SenderLists")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Stage")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConnectionId")
+                        .IsUnique()
+                        .HasFilter("[Active] = 1");
+
+                    b.HasIndex("FounderId");
+
+                    b.HasIndex("MatchedReference")
+                        .IsUnique()
+                        .HasFilter("[MatchedReference] IS NOT NULL");
+
+                    b.HasIndex("OrderNumber")
+                        .IsUnique()
+                        .HasFilter("[OrderNumber] IS NOT NULL");
+
+                    b.HasIndex("ProviderReference")
+                        .IsUnique()
+                        .HasFilter("[ProviderReference] IS NOT NULL");
+
+                    b.HasIndex("RequestKey")
+                        .IsUnique();
+
+                    b.HasIndex("ReviewerId");
+
+                    b.HasIndex("SenderId");
+
+                    b.ToTable("FundingCases", t =>
+                        {
+                            t.HasCheckConstraint("CK_Funding_Amount", "[AmountPaisa] BETWEEN 1 AND 99999999999 AND [PriorPaisa] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("RiseUp.Entities.Connections.FundingDocument", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("FundingEventId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("ProtectedPdf")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FundingEventId")
+                        .IsUnique();
+
+                    b.ToTable("FundingDocuments");
+                });
+
+            modelBuilder.Entity("RiseUp.Entities.Connections.FundingEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int?>("ActorId")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("AmountPaisa")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Fingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("FundingCaseId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly?>("ValueDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Fingerprint");
+
+                    b.HasIndex("FundingCaseId");
+
+                    b.HasIndex("Reference");
+
+                    b.ToTable("FundingEvents");
+                });
+
             modelBuilder.Entity("RiseUp.Entities.Connections.InvestmentRevision", b =>
                 {
                     b.Property<int>("Id")
@@ -2894,6 +3097,50 @@ namespace RiseUp.DataAccess.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("RiseUp.Entities.Connections.FundingCase", b =>
+                {
+                    b.HasOne("RiseUp.Entities.Connections.StartupInvestorConnection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RiseUp.Entities.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("FounderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RiseUp.Entities.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RiseUp.Entities.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RiseUp.Entities.Connections.FundingDocument", b =>
+                {
+                    b.HasOne("RiseUp.Entities.Connections.FundingEvent", null)
+                        .WithOne("Document")
+                        .HasForeignKey("RiseUp.Entities.Connections.FundingDocument", "FundingEventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RiseUp.Entities.Connections.FundingEvent", b =>
+                {
+                    b.HasOne("RiseUp.Entities.Connections.FundingCase", null)
+                        .WithMany("Events")
+                        .HasForeignKey("FundingCaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("RiseUp.Entities.Connections.InvestmentRevision", b =>
                 {
                     b.HasOne("RiseUp.Entities.Connections.StartupInvestorConnection", null)
@@ -3290,6 +3537,16 @@ namespace RiseUp.DataAccess.Migrations
                         .HasForeignKey("StartupId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("RiseUp.Entities.Connections.FundingCase", b =>
+                {
+                    b.Navigation("Events");
+                });
+
+            modelBuilder.Entity("RiseUp.Entities.Connections.FundingEvent", b =>
+                {
+                    b.Navigation("Document");
                 });
 
             modelBuilder.Entity("RiseUp.Entities.Conversations.Conversation", b =>

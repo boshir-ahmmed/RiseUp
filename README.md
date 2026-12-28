@@ -43,6 +43,10 @@ Open https://localhost:7180. Demo password for every account: `Demo#2026pass`.
 | Team member (chat + own photo only) | `rafi.ops` |
 | Super / Verification / Moderator / Finance admin | `super@`, `verify@`, `moderator@`, `finance@riseup.example` — then any 6-digit code (Development only) |
 
+## Practise investor funding
+
+In Development, open **Connections → Start funding** as an investor. Follow the [three-role funding walkthrough](docs/FUNDING_SANDBOX.md) for hosted test checkout, fictional bank evidence, Finance review and mutual confirmation. The sandbox never moves money or publishes demo amounts.
+
 ## Try a payment without spending money
 
 1. Start Development in Visual Studio, sign in as a verified founder and open **Wallet → Buy credits**. Look for the **Sandbox** label. Use a development database separate from live accounts.

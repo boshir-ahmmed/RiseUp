@@ -1,0 +1,35 @@
+# Investor funding practicum
+
+Run RiseUp in Development against a separate demo database. Use fictional amounts, bank references and files only. This exercise has no live investment gateway, real bank destination or custody of funds. The existing investment record remains the place to record an external investment. Its publication rules, pitch tokens and wallet ledger are unchanged.
+
+## Rehearse with three desktop sessions
+
+Use separate browser profiles for Sadia, Farhan and Kamal. Sign in with the seeded demo credentials. The Finance administrator also completes the demo MFA challenge.
+
+1. As Sadia Haque, open **Connections → Nodi Freight → Start funding**. Enter a fictional agreement reference, date, purpose and amount. Submit the terms.
+2. As Farhan Kabir, open **Funding activity → Needs action**. Compare the terms and demo account, then confirm. Either party can withdraw before a transfer is submitted.
+3. As Sadia, reopen the case in **Funding activity**. Try the two examples below in separate cases. The same connection may have one active case at a time.
+
+### Example A — Test checkout
+
+Use ৳5,00,000. Select **Open sandbox checkout**. The browser should open sandbox.sslcommerz.com. Use the [provider's test payment details](https://sandbox.sslcommerz.com/docs#payment-process-environment). RiseUp sends fictional billing details. It never asks for card credentials or OTPs.
+
+Only a provider lookup can validate a test payment. If the browser closes, open the case and choose **Check payment status**. A pending order cannot be paid again. A failed or cancelled test can retry with a fresh order or switch to a bank example. If the provider cannot resolve the order, report a problem for Finance to close. A validated test receipt adds zero to all balances and investment totals.
+
+### Example B — Bank evidence
+
+Use ৳12,00,000. The gateway is unavailable above the cap. Select **View bank instructions**. Never transfer real money.
+
+1. As Sadia, enter a unique fictional reference such as RT-2026-0031 and a value date. Use the built-in sample entry or attach a redacted fictional PDF up to 5 MB.
+2. As Farhan, check the credit independently and submit the matching entry or a separate credit advice. To rehearse a discrepancy, report a problem or enter a partial amount.
+3. As Kamal, open **Funding review → Review → Assign to me**. Inspect both entries. Ask for a correction if necessary. A hold requires a correction and fresh review or closure without confirmation. Only the uploader and the assigned Finance reviewer can download each original. File access is audited.
+4. Mark the entries matched. As Sadia, approve the proposed cumulative total. As Farhan, confirm the same total. Repeat with a different bank reference to demonstrate accumulation. The previous total includes only confirmed bank examples for this connection.
+5. Each party can choose listing and amount disclosure separately. Both approvals are required in the preview. No simulation appears on a public profile.
+
+## Engineering notes
+
+- The feature is enabled only in Development. Set `Funding:Enabled` to false to hide it. `Funding:GatewayCapBdt` defaults to 500000. The effective ceiling cannot exceed that number. A configured lower limit wins. The gateway minimum is ৳10. Actual provider and bank restrictions still apply.
+- Use the Development default `Payments:Gateway=SSLCOMMERZSandbox` for hosted checkout. Other gateway modes cannot initiate funding unless they explicitly report hosted test mode. Funding uses the existing test adapter with independent RF- orders, synthetic billing details, /funding/return and /funding/sslcommerz/ipn. Localhost uses browser return and manual server lookup because the provider cannot deliver an IPN to loopback.
+- FundingCases holds agreed terms, participant IDs, paisa amounts, decisions, concurrency version and reviewer assignment. FundingEvents records transitions and replacement evidence. FundingDocuments contains protected PDF bytes. Keep the ASP.NET Core Data Protection keys available for the lifetime of the demo. Use disposable demo stores and remove them after rehearsal. The development scanner is a signature check. Do not upload personal documents.
+- SQL Server uses the FundingSandbox migration. SQLite demo startup adds missing tables and indexes without resetting the database. A filtered unique index, unique request key, bank reference and order constraints, and optimistic updates protect against replay. The admin review records evidence matching only. It cannot establish settlement or issue equity.
+- This implements a simulated workflow within UR-22, SR-29, FR-133 and NFR-30. Production investment collection would require separate scope, legal and bank approvals, provider onboarding, verified settlement destinations, retention controls, independent reconciliation and reversal procedures.

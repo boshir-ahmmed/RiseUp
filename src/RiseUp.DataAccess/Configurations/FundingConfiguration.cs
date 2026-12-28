@@ -1,0 +1,40 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using RiseUp.Entities.Connections;
+using RiseUp.Entities.Identity;
+
+namespace RiseUp.DataAccess.Configurations;
+
+public sealed class FundingConfiguration : IEntityTypeConfiguration<FundingCase>, IEntityTypeConfiguration<FundingEvent>
+{
+    public void Configure(EntityTypeBuilder<FundingCase> b)
+    {
+        b.HasOne<StartupInvestorConnection>().WithMany().HasForeignKey(x => x.ConnectionId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.FounderId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.SenderId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.ReviewerId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => x.RequestKey).IsUnique();
+        b.HasIndex(x => x.ConnectionId).IsUnique().HasFilter("[Active] = 1");
+        b.HasIndex(x => x.OrderNumber).IsUnique().HasFilter("[OrderNumber] IS NOT NULL");
+        b.HasIndex(x => x.ProviderReference).IsUnique().HasFilter("[ProviderReference] IS NOT NULL");
+        b.HasIndex(x => x.MatchedReference).IsUnique().HasFilter("[MatchedReference] IS NOT NULL");
+        b.Property(x => x.Agreement).HasMaxLength(64);
+        b.Property(x => x.Purpose).HasMaxLength(160);
+        b.Property(x => x.Beneficiary).HasMaxLength(256);
+        b.Property(x => x.OrderNumber).HasMaxLength(30);
+        b.Property(x => x.ProviderReference).HasMaxLength(100);
+        b.Property(x => x.MatchedReference).HasMaxLength(64);
+        b.ToTable(t => t.HasCheckConstraint("CK_Funding_Amount", "[AmountPaisa] BETWEEN 1 AND 99999999999 AND [PriorPaisa] >= 0"));
+    }
+
+    public void Configure(EntityTypeBuilder<FundingEvent> b)
+    {
+        b.Property(x => x.Action).HasMaxLength(80);
+        b.Property(x => x.Note).HasMaxLength(400);
+        b.Property(x => x.Reference).HasMaxLength(64);
+        b.Property(x => x.Fingerprint).HasMaxLength(64);
+        b.HasIndex(x => x.Reference);
+        b.HasIndex(x => x.Fingerprint);
+        b.HasOne(x => x.Document).WithOne().HasForeignKey<FundingDocument>(x => x.FundingEventId);
+    }
+}

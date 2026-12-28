@@ -34,6 +34,9 @@ public class RiseUpDbContext(DbContextOptions<RiseUpDbContext> options, IClock c
     public DbSet<VerificationDocument> VerificationDocuments => Set<VerificationDocument>();
     public DbSet<OwnershipTransferCase> OwnershipTransferCases => Set<OwnershipTransferCase>();
     public DbSet<InvestmentRevision> InvestmentRevisions => Set<InvestmentRevision>();
+    public DbSet<FundingCase> FundingCases => Set<FundingCase>();
+    public DbSet<FundingEvent> FundingEvents => Set<FundingEvent>();
+    public DbSet<FundingDocument> FundingDocuments => Set<FundingDocument>();
     public DbSet<ConnectionRequest> ConnectionRequests => Set<ConnectionRequest>();
     public DbSet<StartupInvestorConnection> Connections => Set<StartupInvestorConnection>();
     public DbSet<BlockRelationship> Blocks => Set<BlockRelationship>();
@@ -166,6 +169,7 @@ public class RiseUpDbContext(DbContextOptions<RiseUpDbContext> options, IClock c
         await transaction.CommitAsync();
         await Migrations.SqliteProfileTrust.UpgradeAsync(this);
         await Migrations.SqliteBusinessChecklist.UpgradeAsync(this);
+        await Migrations.SqliteFunding.UpgradeAsync(this);
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

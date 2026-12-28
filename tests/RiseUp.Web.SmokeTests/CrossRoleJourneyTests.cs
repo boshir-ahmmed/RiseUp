@@ -392,6 +392,50 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task FundingUsesSeparateInvestorFounderAndAssignedFinanceForms()
+    {
+        using var investor = await Login(Investor);
+        using var founder = await Login(Founder);
+        using var finance = await Login("finance@riseup.example");
+        using var other = await Login("imran@angel.example");
+        var before = await Balance();
+        const string start = "/funding/start/1/1";
+        var html = await investor.GetStringAsync(start);
+        var date = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        var url = await Submit(investor, html, start, new()
+        {
+            ["Amount"] = "1200000", ["Agreement"] = "DEMO", ["AgreedOn"] = date,
+            ["Purpose"] = "Fleet", ["RequestKey"] = Hidden(html, "RequestKey")
+        });
+        Assert.StartsWith("/funding/", url);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await investor.PostAsync(url + "/act", new FormUrlEncodedContent(new Dictionary<string, string>()))).StatusCode);
+        async Task Act(HttpClient browser, string command)
+        {
+            var page = await browser.GetStringAsync(url);
+            Assert.Contains($"value=\"{command}\"", page);
+            var next = await Submit(browser, page, url + "/act", new()
+            {
+                ["Version"] = Hidden(page, "Version"), ["Command"] = command, ["Reference"] = "TEST-123",
+                ["Amount"] = "1200000", ["ValueDate"] = date, ["Sample"] = "true"
+            });
+            Assert.Equal(url, next);
+        }
+        await Act(founder, "accept");
+        Assert.Contains("Bank transfer only", await investor.GetStringAsync(url));
+        await Act(investor, "bank");
+        await Act(investor, "receipt");
+        await Act(founder, "deposit");
+        Assert.Contains("Funding review", await finance.GetStringAsync("/funding"));
+        await Act(finance, "claim");
+        await Act(finance, "match");
+        await Act(investor, "agree");
+        await Act(founder, "confirm");
+        Assert.Contains("Investment confirmed", await investor.GetStringAsync(url));
+        Assert.Equal(before, await Balance());
+    }
+
+    [Fact]
     public async Task InvestmentRequiresSeparateMutualConsentForListingAndAmountOnBothProfiles()
     {
         using var founder = await Login(Founder);

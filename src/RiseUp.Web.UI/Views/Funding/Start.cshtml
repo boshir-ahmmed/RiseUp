@@ -1,0 +1,43 @@
+@model InvestmentRoom
+@inject IFundingFacade Funding
+@{
+    ViewData["Title"] = "Start funding";
+    var today = DhakaTime.ToDhakaDate(DateTime.UtcNow).ToString("yyyy-MM-dd");
+    var draft = ViewData["Draft"] as FundingTerms;
+    var amount = draft?.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+}
+<div class="fund">
+    <div class="fund-between"><a class="link" href="/investments/@Model.StartupId/@Model.InvestorId">← Investment record</a><span class="fund-test">Sandbox · No real funds</span></div>
+    <h1 class="mt5">Start funding</h1>
+    <p class="mut">Enter the terms agreed with @Model.Startup outside RiseUp. Use fictional details only.</p>
+    <div class="fund-grid mt6">
+        <form class="sect stack g5" method="post" action="/funding/start/@Model.StartupId/@Model.InvestorId" asp-antiforgery="true">
+            <input type="hidden" name="RequestKey" value="@(draft?.RequestKey ?? Guid.NewGuid())" />
+            <h2>Funding details</h2>
+            <label class="field"><span>Investment amount (BDT)</span>
+                <input class="input" type="number" name="Amount" id="fund-amount" min="0.01" step="0.01" max="999999999.99" required placeholder="0.00" value="@amount" data-cap="@Funding.Cap.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-hosted="@(Funding.Hosted ? 1 : 0)" />
+            </label>
+            <div class="row g2">@foreach(var n in new[]{250000,500000,1200000}) { <button class="btn tiny" type="button" data-amount="@n">@Ui.Bdt(n)</button> }</div>
+            <div class="fund-note" id="fund-route" aria-live="polite">Choose an amount to preview eligible payment methods.</div>
+            <div class="fund-fields">
+                <label class="field"><span>Agreement reference</span><input class="input" required maxlength="64" name="Agreement" value="@draft?.Agreement" placeholder="e.g. DEMO-2026-04" /></label>
+                <label class="field"><span>Agreed on</span><input class="input" required type="date" max="@today" name="AgreedOn" value="@(draft?.AgreedOn.ToString("yyyy-MM-dd") ?? today)" /></label>
+            </div>
+            <label class="field"><span>Purpose</span><input class="input" required maxlength="160" name="Purpose" value="@draft?.Purpose" placeholder="e.g. Fleet expansion" /></label>
+            <label class="check"><input type="checkbox" required /> I confirm the founder and I agreed to these terms.</label>
+            <div class="row g4"><button class="btn pri">Send for founder review</button><a class="link" href="/funding">Cancel</a></div>
+        </form>
+        <aside class="stack g5">
+            <div class="card pad">
+                <h2>Funding summary</h2>
+                <dl class="fund-lines">
+                    <div><dt>Recipient</dt><dd>@Model.Startup</dd></div><div><dt>Investor</dt><dd>@Model.Investor</dd></div>
+                    <div><dt>Demo bank</dt><dd>Delta Demo · •• 4821</dd></div>
+                    <div><dt>New investment</dt><dd><strong id="fund-preview">—</strong></dd></div>
+                </dl>
+            </div>
+            <p class="fund-note">The founder must confirm the amount and demo recipient before you continue. Real bank accounts are never used here.</p>
+        </aside>
+    </div>
+</div>
+@section Scripts { <script type="module" src="~/js/pages/funding.js" asp-append-version="true"></script> }
