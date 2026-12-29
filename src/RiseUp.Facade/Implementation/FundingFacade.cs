@@ -47,9 +47,12 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         if (p is null || !(Member(actor, p, f) || CanReview(actor, f))) return Guard.Forbidden();
         f.Events.Sort((x, y) => x.Id.CompareTo(y.Id));
         var business = await verification.BusinessStatusAsync(p.StartupId, ct);
+        var agreementFile = f.Events.FirstOrDefault(e => e.Action == "Terms proposed" && e.Fingerprint != null)?.Id;
+        if (agreementFile == null && f.ContractId.HasValue)
+            agreementFile = await repo.AgreementFileAsync(f, ct);
         return Result.Success(new FundingRoom(f, p, actor.IsInvestor, actor.IsFounder,
             Finance(actor) && f.ReviewerId == actor.AccountId, Hosted, Cap, business?.Complete == true,
-            f.ContractId is int contract ? await repo.AllocatedAsync(contract, ct) : 0));
+            f.ContractId is int contract ? await repo.AllocatedAsync(contract, ct) : 0, agreementFile));
     }
 
     public async Task<Result<int>> InstallmentAsync(Actor actor, int id, decimal amount, Guid key, bool declared, CancellationToken ct)
@@ -82,7 +85,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             return Invalid("Enter a positive amount up to ৳99,99,99,999 with up to two decimals, an agreement reference, purpose and valid date.");
         if (t.InvestmentType == null || !FundingAgreement.Types.Contains(t.InvestmentType) ||
             t.Round == null || !FundingAgreement.Rounds.Contains(t.Round) || t.PaymentDue < Today)
-            return Invalid("Choose an investment type, round and a payment deadline of today or later.");
+            return Invalid("Choose an investment type and round. Leave the payment date blank or select today or later.");
         if (t.AgreementTotal is decimal total && (!Valid(total) || total < t.Amount))
             return Invalid("The agreement total must cover this transfer and have at most two decimals.");
         var termsEvent = new FundingEvent { ActorId = a.AccountId, Action = "Terms proposed" };
@@ -120,6 +123,11 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
     private async Task<Result> MoveAsync(FundingCase f, FundingStatus next, Actor a, FundingEvent e, CancellationToken ct)
     {
         f.Stage = next;
+        if (next == Closed) f.MatchedReference = null; // Keep the original evidence events for audit.
+        if (f.ReviewerId.HasValue && f.Attempts.Any(x => x.Status == AttemptStatus.Review))
+            f.ReconciliationDueUtc ??= clock.UtcNow.AddDays(3);
+        else
+            f.ReconciliationDueUtc = null;
         f.Active = next is not (Closed or Confirmed or TestValidated or Disputed or Reversed or Refunded or Appealed);
         f.Version = Guid.NewGuid();
         e.ActorId = a.AccountId;
@@ -141,13 +149,18 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         foreach (var id in await repo.DueAsync(clock.UtcNow, ct))
         {
             var f = await repo.LoadAsync(id, ct);
-            if (f != null && f.DueUtc() <= clock.UtcNow && !(await TimeoutAsync(f, ct)).IsSuccess)
+            if (f != null && f.IsDue(clock.UtcNow) && !(await TimeoutAsync(f, ct)).IsSuccess)
                 break; // Discard this scope after a concurrent update. The next tick retries.
         }
     }
 
     private Task<Result> TimeoutAsync(FundingCase f, CancellationToken ct)
     {
+        if (!(f.DueUtc() <= clock.UtcNow))
+        {
+            f.ReviewerId = null;
+            return MoveAsync(f, f.Stage, Actor.System, new() { Action = "Overdue gateway review returned to queue" }, ct);
+        }
         var unused = f.Stage is Terms or Choose or BankProof or GatewayFailed;
         var reassignment = f.Stage is Hold or Disputed or Appealed;
         f.ReviewerId = null;
@@ -157,7 +170,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
 
     public async Task<Result> ActAsync(Actor a, int id, FundingAction input, byte[]? pdf, CancellationToken ct)
     {
-        await using var transaction = input.Command is "agree" or "confirm" or "challenge" or "uphold" or "refund" or "reverse" or "appeal"
+        await using var transaction = input.Command is "agree" or "confirm" or "challenge" or "uphold" or "partial-refund" or "refund" or "reverse" or "appeal"
             ? await uow.BeginTransactionAsync(ct) : null;
         var result = await ApplyAsync(a, id, input, pdf, ct);
         if (transaction != null && result.IsSuccess) await transaction.CommitAsync(ct);
@@ -170,7 +183,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         if (r.Value is not { } room) return Result.Failure(r.Error);
         var f = room.Case;
         if (input.Version != f.Version) return Result.Failure(Stale);
-        if (f.DueUtc() <= clock.UtcNow)
+        if (f.IsDue(clock.UtcNow))
             return await TimeoutAsync(f, ct);
         if (input.Command is "accept" or "receipt" or "deposit" or "match" or "agree" or "confirm" && !input.Declared)
             return Result.Failure(Invalid("Accept the declaration for this step to continue."));
@@ -179,8 +192,8 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         var reviewer = room.Assigned;
         if (input.Command is "accept" or "bank" or "receipt" && f.Contract?.PaymentDue < Today && f.Stage != CorrectInvestor)
             return Result.Failure(Invalid("The agreed payment date has passed. Withdraw these terms and agree a new date."));
-        var needsReason = input.Command is "resolve-attempts" or "issue" or "hold" or "fix-debit" or "fix-credit" or "reject"
-            or "release" or "challenge" or "appeal" or "uphold" or "reverse" or "refund" or "resume";
+        var needsReason = input.Command is "resolve-attempt" or "issue" or "hold" or "fix-debit" or "fix-credit" or "reject"
+            or "release" or "challenge" or "appeal" or "uphold" or "reverse" or "partial-refund" or "refund" or "resume";
         var note = needsReason ? input.Note?.Trim() : null;
         if (note?.Length > 400) return Result.Failure(Invalid("Keep notes under 400 characters."));
         if (needsReason && string.IsNullOrEmpty(note))
@@ -239,6 +252,13 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
                 return await Move(f.Stage, "Reviewer released assignment");
             case "uphold" when reviewer && f.Stage is Disputed or Appealed && room.PaymentAllowed:
                 return await Move(Confirmed, "Finance upheld the confirmed transfer");
+            case "partial-refund" when reviewer && f.Stage is Disputed or Appealed && room.PaymentAllowed:
+                if (input.Amount is not decimal refund || !Valid(refund) || refund >= f.NetPaisa / 100m)
+                    return Result.Failure(Invalid("Enter a positive refund below the remaining balance with at most two decimal places."));
+                var paisa = (long)(refund * 100);
+                f.PartialRefundPaisa += paisa;
+                return await MoveAsync(f, Confirmed, a,
+                    new() { Action = FundingCase.PartialRefund, AmountPaisa = paisa, Note = note }, ct);
             case "refund" when reviewer && f.Stage is Disputed or Appealed:
                 return await Move(Refunded, "Simulated full refund recorded");
             case "reverse" when reviewer && f.Stage is Disputed or Appealed:
@@ -249,10 +269,12 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             case "claim" when room.Finance && f.ReviewerId is null && (f.Stage is Review or Hold or Disputed or Appealed || room.NeedsReconciliation):
                 f.ReviewerId = a.AccountId;
                 return await Move(f.Stage, "Finance reviewer assigned");
-            case "resolve-attempts" when reviewer && room.NeedsReconciliation:
-                foreach (var attempt in f.Attempts.Where(x => x.Status == AttemptStatus.Review))
-                    attempt.Status = AttemptStatus.Resolved;
-                return await Move(f.Stage, "Finance reviewed gateway discrepancies");
+            case "resolve-attempt" when reviewer && room.NeedsReconciliation:
+                var attempt = f.Attempts.SingleOrDefault(x => x.Id == input.AttemptId && x.Status == AttemptStatus.Review);
+                if (attempt == null) return Result.Failure(Invalid("Select a flagged checkout for this case."));
+                attempt.Status = AttemptStatus.Resolved;
+                return await MoveAsync(f, f.Stage, a,
+                    new() { Action = FundingCase.GatewayReviewed, Reference = attempt.OrderNumber, Note = note }, ct);
             case "hold" when reviewer && f.Stage == Review:
                 return await Move(Hold, "Finance paused the review");
             case "fix-debit" when reviewer && f.Stage is Review or Hold && f.OrderNumber is null:
@@ -335,8 +357,10 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
     public async Task<Result<byte[]>> OpenAsync(Actor a, int id, int eventId, CancellationToken ct)
     {
         var room = (await GetAsync(a, id, ct)).Value;
-        var e = room?.Case.Events.SingleOrDefault(x => x.Id == eventId && x.Fingerprint != null);
-        if (room is null || e is null || (a.AccountId != e.ActorId && !room.Assigned && !(room.IsFounder && e.Action == "Terms proposed"))) return Guard.NotFound();
+        if (room is null || (room.Finance && !room.Assigned)) return Guard.NotFound();
+        if (room.AgreementFileId != eventId && !room.Case.Events.Any(e =>
+            e.Id == eventId && e.Fingerprint != null && (room.Assigned || a.AccountId == e.ActorId)))
+            return Guard.NotFound();
         var bytes = await repo.DocumentAsync(eventId, ct);
         if (bytes is null) return Guard.NotFound();
         byte[] pdf;

@@ -23,6 +23,8 @@ public sealed class FundingConfiguration : IEntityTypeConfiguration<FundingCase>
         b.Property(x => x.Beneficiary).HasMaxLength(256);
         b.Property(x => x.OrderNumber).HasMaxLength(30);
         b.Property(x => x.ProviderReference).HasMaxLength(100);
+        b.Property(x => x.PartialRefundPaisa).HasDefaultValue(0L);
+        b.ToTable(t => t.HasCheckConstraint("CK_Funding_PartialRefund", "[PartialRefundPaisa] >= 0 AND [PartialRefundPaisa] < [AmountPaisa]"));
         b.Property(x => x.MatchedReference).HasMaxLength(64);
         b.ToTable(t => t.HasCheckConstraint("CK_Funding_Amount", "[AmountPaisa] BETWEEN 1 AND 99999999999 AND [PriorPaisa] >= 0"));
     }

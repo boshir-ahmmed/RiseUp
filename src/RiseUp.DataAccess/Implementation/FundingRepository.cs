@@ -55,7 +55,7 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
                             select new
                             {
                                 p.StartupId, p.InvestorId, p.Company, p.Investor,
-                                Amount = f.FounderDiscloses && f.SenderDiscloses ? (long?)f.AmountPaisa : null,
+                                Amount = f.FounderDiscloses && f.SenderDiscloses ? (long?)(f.AmountPaisa - f.PartialRefundPaisa) : null,
                                 Date = f.Events.Where(e => e.Action == "Deposit evidence submitted")
                                     .OrderByDescending(e => e.Id).Select(e => e.ValueDate).FirstOrDefault()
                             }).ToListAsync(ct);
@@ -73,11 +73,11 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
         var day = now.AddDays(-1);
         var three = now.AddDays(-3);
         var week = now.AddDays(-7);
-        return Set.Where(f => f.Stage == FundingStatus.GatewayPending ? (f.UpdatedAtUtc ?? f.CreatedAtUtc) <= day :
+        return Set.Where(f => f.ReconciliationDueUtc <= now || (f.Stage == FundingStatus.GatewayPending ? (f.UpdatedAtUtc ?? f.CreatedAtUtc) <= day :
                 f.Stage == FundingStatus.Deposit || f.Stage == FundingStatus.Review ? (f.UpdatedAtUtc ?? f.CreatedAtUtc) <= three :
                 f.Stage == FundingStatus.Hold || f.Stage == FundingStatus.Disputed || f.Stage == FundingStatus.Appealed ?
                     f.ReviewerId != null && (f.UpdatedAtUtc ?? f.CreatedAtUtc) <= three :
-                f.Active && (f.UpdatedAtUtc ?? f.CreatedAtUtc) <= week)
+                f.Active && (f.UpdatedAtUtc ?? f.CreatedAtUtc) <= week))
             .OrderBy(f => f.Id).Select(f => f.Id).Take(50).ToListAsync(ct);
     }
 
@@ -91,6 +91,16 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
     public Task<FundingCase?> ByOrderAsync(string order, CancellationToken ct) =>
         Set.Include(f => f.Attempts).SingleOrDefaultAsync(f => f.Attempts.Any(a => a.OrderNumber == order), ct);
 
+    public Task<int?> AgreementFileAsync(FundingCase transfer, CancellationToken ct) =>
+        (from parent in Set
+         where transfer.ContractId != null && parent.ContractId == transfer.ContractId &&
+             parent.ConnectionId == transfer.ConnectionId && parent.FounderId == transfer.FounderId &&
+             parent.SenderId == transfer.SenderId
+         from e in parent.Events
+         where e.Action == "Terms proposed" && e.Fingerprint != null && e.ActorId == transfer.SenderId
+         orderby e.Id
+         select (int?)e.Id).FirstOrDefaultAsync(ct);
+
     // Refunds and reversals remain allocated to their original contract. A replacement needs fresh terms.
     public Task<long> AllocatedAsync(int contractId, CancellationToken ct) =>
         Set.Where(f => f.ContractId == contractId && f.Stage != FundingStatus.Closed && f.Stage != FundingStatus.TestValidated)
@@ -98,12 +108,12 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
 
     public Task<long> PreviousAsync(int connectionId, CancellationToken ct) =>
         Set.Where(f => f.ConnectionId == connectionId && f.Stage == FundingStatus.Confirmed)
-            .SumAsync(f => f.AmountPaisa, ct);
+            .SumAsync(f => f.AmountPaisa - f.PartialRefundPaisa, ct);
 
     public Task<bool> DuplicateAsync(int caseId, string reference, string? fingerprint, CancellationToken ct) =>
         (from e in Db.FundingEvents
          join f in Set on e.FundingCaseId equals f.Id
-         where e.Action != "Terms proposed" && f.Id != caseId && f.Stage != FundingStatus.Closed &&
+         where e.Action != "Terms proposed" && e.Action != FundingCase.GatewayReviewed && f.Id != caseId && f.Stage != FundingStatus.Closed &&
              (e.Reference == reference || fingerprint != null && e.Fingerprint == fingerprint) &&
              !Db.FundingEvents.Any(newer => newer.FundingCaseId == f.Id && newer.Action == e.Action && newer.Id > e.Id)
          select e.Id).AnyAsync(ct);

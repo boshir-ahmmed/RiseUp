@@ -22,7 +22,11 @@
                 var f = row.Case;
                 <tr><td><a class="link" href="/funding/@f.Id">RF-@f.Id</a></td><td>@f.AgreedOn.ToString("dd MMM yyyy")</td>
                     <td>@(founder ? row.Pair.Investor : f.Beneficiary)</td>
-                    <td>@Ui.Bdt(f.AmountPaisa / 100m)</td><td>@FundingText.Label(f.Stage)</td></tr>
+                    <td>@Ui.Bdt(f.AmountPaisa / 100m)
+                    @if (f.PartialRefundPaisa > 0)
+                    {
+                        <small>Partial refunds · @Ui.Bdt(f.PartialRefundPaisa / 100m) · Net confirmed · @Ui.Bdt(f.Stage == Confirmed ? f.NetPaisa / 100m : 0m)</small>
+                    }</td><td>@FundingText.Label(f.Stage)</td></tr>
             }
             </tbody>
         </table>

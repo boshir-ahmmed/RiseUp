@@ -43,6 +43,11 @@
     {
         <p class="fund-note mt4">Excluded from the confirmed total and demo profiles. No actual money moves.</p>
     }
+    @if (f.PartialRefundPaisa > 0)
+    {
+        <p class="fund-note mt4">Partial refunds · @Ui.Bdt(f.PartialRefundPaisa / 100m)
+            · Current contribution to net funding · @Ui.Bdt(f.Stage == Confirmed ? f.NetPaisa / 100m : 0m)</p>
+    }
     @if (!eligible && f.Active)
     {
         <p class="fund-note mt4">This connection, verification or business name changed. Funding cannot proceed until the details are resolved.</p>
@@ -59,11 +64,27 @@
         <p class="fund-note alert">Finance needs to review a gateway response. Do not pay again. This result adds nothing to investment totals.</p>
         @if (Model.Assigned)
         {
-            <form method="post" action="@url/act" asp-antiforgery="true" class="sect stack g3">
-                <input type="hidden" name="Version" value="@f.Version" />
-                <label>Resolution for all flagged attempts <input class="input" name="Note" required maxlength="400" /></label>
-                <div><button class="btn" name="Command" value="resolve-attempts">Record gateway review</button></div>
-            </form>
+            @if (f.ReconciliationDueUtc is DateTime reviewDue)
+            {
+                <p class="sm mut">Unresolved checkouts return to the queue on @Ui.Dhaka(reviewDue).</p>
+            }
+            @foreach (var flagged in f.Attempts.Where(x => x.Status == AttemptStatus.Review))
+            {
+                <form method="post" action="@url/act" asp-antiforgery="true" class="sect stack g3">
+                    <input type="hidden" name="Version" value="@f.Version" />
+                    <input type="hidden" name="AttemptId" value="@flagged.Id" />
+                    <label>Resolution for @flagged.OrderNumber <input class="input" name="Note" required maxlength="400" /></label>
+                    <div><button class="btn" name="Command" value="resolve-attempt">Record gateway review</button></div>
+                </form>
+            }
+            @if (f.Stage is not (Hold or Review or Appealed or Disputed))
+            {
+                <form method="post" action="@url/act" asp-antiforgery="true" class="sect stack g3">
+                    <input type="hidden" name="Version" value="@f.Version" />
+                    <label>Reason for release <input class="input" name="Note" required maxlength="400" /></label>
+                    <div><button class="btn" name="Command" value="release">Return to review queue</button></div>
+                </form>
+            }
         }
         else if (Model.Finance && f.Stage is not (Hold or Review or Appealed or Disputed))
         {
@@ -136,7 +157,7 @@
                     <p class="mut">Both parties must opt in for this transfer to appear on the public demo profiles. Previous preview settings stay private. You can withdraw consent at any time.</p>
                     <label class="check"><input type="checkbox" name="List" value="true" checked="@(investor ? f.SenderLists && f.SharedBy(f.SenderId) : f.FounderLists && f.SharedBy(f.FounderId))" /> List this relationship</label>
                     <label class="check"><input type="checkbox" name="Disclose" value="true" checked="@(investor ? f.SenderDiscloses && f.SharedBy(f.SenderId) : f.FounderDiscloses && f.SharedBy(f.FounderId))" /> Also disclose this transfer amount</label>
-                    <p class="fund-note">@(f.SenderLists && f.FounderLists && f.SharedBy(f.SenderId) && f.SharedBy(f.FounderId) ? $"{Model.Pair.Investor} · {f.Beneficiary} · " + (f.SenderDiscloses && f.FounderDiscloses ? Ui.Bdt(Model.Amount) : "Amount private") : "Private · Listing requires both approvals.")</p>
+                    <p class="fund-note">@(f.SenderLists && f.FounderLists && f.SharedBy(f.SenderId) && f.SharedBy(f.FounderId) ? $"{Model.Pair.Investor} · {f.Beneficiary} · " + (f.SenderDiscloses && f.FounderDiscloses ? Ui.Bdt(f.NetPaisa / 100m) : "Amount private") : "Private · Listing requires both approvals.")</p>
                     <div><button class="btn pri" name="Command" value="visibility">Save my preferences</button></div>
                     <div class="row g3"><a class="link" href="/startups/@Model.Pair.StartupId#confirmed-investments">Startup profile →</a>
                     <a class="link" href="/investors/@Model.Pair.InvestorId#confirmed-investments">Investor profile →</a></div>
@@ -231,11 +252,11 @@
                         <div><dt>Agreement total</dt><dd>@Ui.Bdt(agreement.TotalPaisa / 100m)</dd></div>
                         <div><dt>Unallocated</dt><dd>@Ui.Bdt(Model.Remaining)</dd></div>
                         <div><dt>Investment</dt><dd>@agreement.InvestmentType · @agreement.Round</dd></div>
-                        @if (agreement.PaymentDue is { } deadline) { <div><dt>Payment due</dt><dd>@deadline.ToString("dd MMM yyyy")</dd></div> }
+                        <div><dt>Payment due</dt><dd>@(agreement.PaymentDue?.ToString("dd MMM yyyy") ?? "Open-ended")</dd></div>
                     }
-                    @if (f.Events.FirstOrDefault(x => x.Action == "Terms proposed" && x.Fingerprint != null) is { } file && (!Model.Finance || Model.Assigned))
+                    @if (Model.AgreementFileId is int agreementId && (!Model.Finance || Model.Assigned))
                     {
-                        <div><dt>Agreement file</dt><dd><a class="link" href="@url/file/@file.Id">View private PDF</a></dd></div>
+                        <div><dt>Agreement file</dt><dd><a class="link" href="@url/file/@agreementId">View private PDF</a></dd></div>
                     }
                     <div><dt>Agreement</dt><dd>@f.Agreement</dd></div>
                     <div><dt>Agreed</dt><dd>@f.AgreedOn.ToString("dd MMM yyyy")</dd></div>
@@ -276,6 +297,8 @@
                 @foreach (var e in f.Events.AsEnumerable().Reverse())
                 {
                     <li><b>@e.Action</b><div class="sm mut">@Ui.Dhaka(e.CreatedAtUtc)</div>
+                    @if (e.Action == FundingCase.GatewayReviewed) { <p class="sm">@e.Reference</p> }
+                    @if (e.Action == FundingCase.PartialRefund) { <p class="sm">@Ui.Bdt(e.AmountPaisa / 100m)</p> }
                     @if (e.Note != null) { <p class="sm">@e.Note</p> }
                     @if (e.Fingerprint != null && (Model.Assigned || e.ActorId == CurrentActor.From(User).AccountId))
                     { <a class="link sm" href="@url/file/@e.Id">Download private PDF</a> }

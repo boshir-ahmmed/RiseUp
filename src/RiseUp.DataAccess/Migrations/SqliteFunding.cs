@@ -60,6 +60,19 @@ internal static class SqliteFunding
         if (!columns.Contains("ContractId"))
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE FundingCases ADD COLUMN ContractId INTEGER REFERENCES FundingAgreements(Id)");
         await db.Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS IX_FundingCases_ContractId ON FundingCases(ContractId)");
+        if (!columns.Contains("PartialRefundPaisa"))
+            await db.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE FundingCases ADD COLUMN PartialRefundPaisa INTEGER NOT NULL DEFAULT 0
+                    CHECK(PartialRefundPaisa >= 0 AND PartialRefundPaisa < AmountPaisa);
+                """);
+        if (!columns.Contains("ReconciliationDueUtc"))
+            await db.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE FundingCases ADD COLUMN ReconciliationDueUtc TEXT;
+                UPDATE FundingCases SET MatchedReference = NULL WHERE Stage = 14;
+                UPDATE FundingCases SET ReconciliationDueUtc = datetime(COALESCE(UpdatedAtUtc, CreatedAtUtc), '+3 days')
+                WHERE ReviewerId IS NOT NULL AND EXISTS
+                    (SELECT 1 FROM FundingPaymentAttempts a WHERE a.FundingCaseId = FundingCases.Id AND a.Status = 3);
+                """);
         await tx.CommitAsync();
     }
 }

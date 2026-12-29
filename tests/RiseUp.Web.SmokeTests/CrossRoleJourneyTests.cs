@@ -410,7 +410,7 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.StartsWith("/funding/", url);
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(url)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await investor.PostAsync(url + "/act", new FormUrlEncodedContent(new Dictionary<string, string>()))).StatusCode);
-        async Task Act(HttpClient browser, string command, bool list = false, bool disclose = false)
+        async Task Act(HttpClient browser, string command, bool list = false, bool disclose = false, string amount = "1200000")
         {
             var page = await browser.GetStringAsync(url);
             Assert.Contains($"value=\"{command}\"", page);
@@ -418,10 +418,11 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
             {
                 ["Version"] = Hidden(page, "Version"), ["Command"] = command, ["Reference"] = "TEST-123",
                 ["Declared"] = "true", ["List"] = list.ToString(), ["Disclose"] = disclose.ToString(),
-                ["Amount"] = "1200000", ["ValueDate"] = date, ["Sample"] = "true"
+                ["Amount"] = amount, ["Note"] = "Demo reason", ["ValueDate"] = date, ["Sample"] = "true"
             });
             Assert.Equal(url, next);
         }
+        Assert.Contains("Open-ended", await founder.GetStringAsync(url));
         Assert.Contains("Equity", await founder.GetStringAsync(url));
         await Act(founder, "accept");
         Assert.Contains("Complete business verification", await founder.GetStringAsync(url));
@@ -478,6 +479,12 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.Contains("Net invested", await investor.GetStringAsync("/funding"));
         Assert.Contains("Net raised", await founder.GetStringAsync("/funding"));
         Assert.DoesNotContain("Net invested", await finance.GetStringAsync("/funding"));
+        await Act(founder, "challenge");
+        await Act(finance, "claim");
+        Assert.DoesNotContain("value=\"partial-refund\"", await founder.GetStringAsync(url));
+        await Act(finance, "partial-refund", amount: "125.25");
+        Assert.Contains("Partial refunds", await founder.GetStringAsync(url + "/receipt"));
+        Assert.Contains("Net confirmed", await investor.GetStringAsync("/funding/statement"));
         var installment = await investor.GetStringAsync(url);
         Assert.Contains("Propose another installment", installment);
         var nextCase = await Submit(investor, installment, url + "/installment", new()

@@ -53,7 +53,11 @@
                 <td><b>@f.Beneficiary</b><div class="sm mut">@item.Pair.Investor</div>
                     @if (f.Contract is { } contract) { <div class="sm mut">@contract.Round · @contract.InvestmentType · @f.Agreement</div> }
                 </td>
-                <td>@Ui.Bdt(f.AmountPaisa/100m)</td>
+                <td>@Ui.Bdt(f.AmountPaisa / 100m)
+                    @if (f.PartialRefundPaisa > 0)
+                    {
+                        <small>Partial refunds · @Ui.Bdt(f.PartialRefundPaisa / 100m) · Net confirmed · @Ui.Bdt(f.Stage == Confirmed ? f.NetPaisa / 100m : 0m)</small>
+                    }</td>
                 <td><span class="fund-status @(f.Stage == Hold ? "issue" : NeedsAction(f) ? "todo" : "")">@FundingText.Label(f.Stage)</span>@if (f.Attempts.Any(a => a.Status == AttemptStatus.Review)) { <span class="fund-status issue">Gateway review</span> }</td>
                 <td class="sm mut">@Ui.Dhaka(f.UpdatedAtUtc ?? f.CreatedAtUtc)</td>
                 <td><a class="btn tiny" href="/funding/@f.Id">@(NeedsAction(f) ? "Review" : "Details") →</a></td></tr>
