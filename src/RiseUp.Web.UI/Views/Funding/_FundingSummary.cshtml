@@ -3,7 +3,7 @@
     var founder = CurrentActor.From(User).IsFounder;
     var summary = FundingSummary.From(Model.Select(x => x.Case), founder ? Model[0].Pair.GoalBdt : 0);
     var grouped = Model.Where(x => x.Case.Stage == Confirmed).GroupBy(x => x.Pair.Id)
-        .OrderByDescending(g => g.Sum(x => x.Case.AmountPaisa));
+        .OrderByDescending(g => g.Sum(x => x.Case.NetPaisa));
 }
 <section class="fund-overview mt5">
     <div class="fund-between">
@@ -34,7 +34,7 @@
             <div class="fund-between fund-partner">
                 <a class="link" href="@url">@name →</a>
                 <span class="sm mut">@group.Count() @(group.Count() == 1 ? "transfer" : "transfers")</span>
-                <strong>@Ui.Bdt(group.Sum(x => x.Case.AmountPaisa / 100m))</strong>
+                <strong>@Ui.Bdt(group.Sum(x => x.Case.NetPaisa / 100m))</strong>
             </div>
         }
     }

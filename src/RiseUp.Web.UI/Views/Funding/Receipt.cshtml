@@ -6,7 +6,7 @@
     var evidence = Model.Debit?.Fingerprint != null && Model.Credit?.Fingerprint != null
         ? "Two documents reviewed" : "Includes sample evidence";
     var date = f.Events.LastOrDefault(e => e.Action is "Both parties confirmed the demo investment" or "Test payment validated"
-        or "Simulated full refund recorded" or "Simulated reversal recorded" or "Finance upheld the confirmed transfer")?.CreatedAtUtc;
+        or FundingCase.PartialRefund or "Simulated full refund recorded" or "Simulated reversal recorded" or "Finance upheld the confirmed transfer")?.CreatedAtUtc;
 }
 <div class="fund fund-print">
     <div class="fund-between no-print"><a class="link" href="/funding/@f.Id">← Return to case</a>
@@ -20,11 +20,16 @@
             <div><dt>Investor</dt><dd>@Model.Pair.Investor</dd></div>
             <div><dt>Startup</dt><dd>@f.Beneficiary</dd></div>
             <div><dt>Agreement</dt><dd>@f.Agreement · @f.AgreedOn.ToString("dd MMM yyyy")</dd></div>
-            @if (f.Contract is { } contract) { <div><dt>Terms</dt><dd>@contract.InvestmentType · @contract.Round</dd></div> }
+            @if (f.Contract is { } contract) { <div><dt>Terms</dt><dd>@contract.InvestmentType · @contract.Round</dd></div>
+                <div><dt>Payment due</dt><dd>@(contract.PaymentDue?.ToString("dd MMM yyyy") ?? "Open-ended")</dd></div> }
             <div><dt>Method</dt><dd>@(gateway ? "SSLCOMMERZ sandbox" : "Bank example")</dd></div>
             <div><dt>Evidence</dt><dd>@(gateway ? "Provider test validation" : evidence)</dd></div>
             <div><dt>Transfer amount</dt><dd>@Ui.Bdt(Model.Amount)</dd></div>
-            <div><dt>Included in simulated net funding</dt><dd><strong>@Ui.Bdt(f.Stage == Confirmed ? Model.Amount : 0m)</strong></dd></div>
+            @if (f.PartialRefundPaisa > 0)
+            {
+                <div><dt>Partial refunds</dt><dd>@Ui.Bdt(f.PartialRefundPaisa / 100m)</dd></div>
+            }
+            <div><dt>Included in simulated net funding</dt><dd><strong>@Ui.Bdt(f.Stage == Confirmed ? f.NetPaisa / 100m : 0m)</strong></dd></div>
         </dl>
         <p class="fund-note">For classroom use only. This document conveys no ownership, payment rights or proof of settlement. Check the current case status in RiseUp.</p>
     </article>

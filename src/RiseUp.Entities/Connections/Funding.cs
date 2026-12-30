@@ -21,6 +21,12 @@ public sealed class FundingCase : BaseEntity, IConcurrencyAware
         _ when Active => (UpdatedAtUtc ?? CreatedAtUtc).AddDays(7),
         _ => null
     };
+    public const string PartialRefund = "Simulated partial refund recorded";
+    public const string GatewayReviewed = "Finance reviewed gateway discrepancy";
+    public DateTime? ReconciliationDueUtc { get; set; }
+    public bool IsDue(DateTime now) => DueUtc() <= now || ReconciliationDueUtc <= now;
+    public long PartialRefundPaisa { get; set; }
+    public long NetPaisa => AmountPaisa - PartialRefundPaisa;
     public const string SharingDecision = "Demo profile sharing updated";
     public bool SharedBy(int accountId) => Events.Any(e => e.ActorId == accountId && e.Action == SharingDecision);
     public Guid Version { get; set; }

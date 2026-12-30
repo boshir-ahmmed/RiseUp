@@ -44,6 +44,7 @@
             <label class="field"><span>Purpose</span><input class="input" required maxlength="160" name="Purpose" value="@draft?.Purpose" placeholder="e.g. Fleet expansion" /></label>
             <label class="field">Payment deadline (optional, Dhaka time)
                 <input class="input" type="date" name="PaymentDue" min="@today" value="@draft?.PaymentDue?.ToString("yyyy-MM-dd")" />
+                <small>Leave blank for an open-ended agreement. Each installment still has its own review deadlines.</small>
             </label>
             <label class="field">Fictional agreement (optional PDF, up to 5 MB)
                 <input class="input" type="file" name="agreementPdf" accept="application/pdf,.pdf" />

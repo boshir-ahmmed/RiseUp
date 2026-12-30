@@ -236,6 +236,11 @@ namespace RiseUp.DataAccess.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<long>("PartialRefundPaisa")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
                     b.Property<long>("PriorPaisa")
                         .HasColumnType("bigint");
 
@@ -247,6 +252,9 @@ namespace RiseUp.DataAccess.Migrations
                         .IsRequired()
                         .HasMaxLength(160)
                         .HasColumnType("nvarchar(160)");
+
+                    b.Property<DateTime?>("ReconciliationDueUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<Guid>("RequestKey")
                         .HasColumnType("uniqueidentifier");
@@ -305,6 +313,8 @@ namespace RiseUp.DataAccess.Migrations
                     b.ToTable("FundingCases", t =>
                         {
                             t.HasCheckConstraint("CK_Funding_Amount", "[AmountPaisa] BETWEEN 1 AND 99999999999 AND [PriorPaisa] >= 0");
+
+                            t.HasCheckConstraint("CK_Funding_PartialRefund", "[PartialRefundPaisa] >= 0 AND [PartialRefundPaisa] < [AmountPaisa]");
                         });
                 });
 
