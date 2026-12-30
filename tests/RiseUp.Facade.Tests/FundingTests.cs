@@ -453,6 +453,70 @@ public class FundingTests
         Assert.Equal(paused.Case.Version, (await Read()).Case.Version);
     }
 
+    [Fact]
+    public async Task DashboardUsesIndependentReferencesAndEscalatesThirdMismatch()
+    {
+        await using var host = await Demo();
+        await host.Db(FundingFixture.VerifyAsync);
+        var investor = await host.Investor();
+        var founder = await host.Founder();
+        var finance = await host.Admin("finance");
+        var day = DateOnly.FromDateTime(host.Clock.UtcNow);
+        Task<T> Run<T>(Func<IFundingFacade, Task<T>> action) => host.Run(action);
+        Task<Result<FundingDashboard>> Home(Actor who) => Run(x => x.DashboardAsync(who, default));
+        Assert.False((await Home(await host.Team())).IsSuccess);
+        Assert.False((await Home(finance with { MfaSatisfied = false })).IsSuccess);
+        Assert.Contains((await Home(investor)).Value!.Connections, x => x.StartupId == 1);
+        var terms = new FundingTerms(1000, null, day, "Fleet", Guid.NewGuid(), true, "Grant", "Seed", day.AddDays(1));
+        int id = (await Run(x => x.StartAsync(investor, 1, 1, terms, default))).Value;
+        async Task<FundingRow> Row(Actor who) => Assert.Single((await Home(who)).Value!.Rows);
+        var offer = await Row(founder);
+        Assert.StartsWith("AG-", offer.Case.Agreement);
+        Assert.True(offer.MyTurn);
+        Assert.False((await Row(investor)).MyTurn);
+        Assert.Empty((await Home(await host.Imran())).Value!.History);
+        async Task Act(Actor who, string command, string reference = "WRONG")
+        {
+            var input = new FundingAction((await Row(who)).Case.Version, command, "Reason", reference, day, 1000, Sample: true, Declared: true);
+            var result = await Run(x => x.ActAsync(who, id, input, null, default));
+            Assert.True(result.IsSuccess, result.Error.Message);
+        }
+        await Act(founder, "accept");
+        await Act(investor, "bank");
+        await Act(investor, "receipt", "SECRET-112");
+        await Act(founder, "deposit");
+        Assert.Equal(FundingStatus.CorrectFounder, (await Row(founder)).Case.Stage);
+        Assert.False((await Run(x => x.GetAsync(founder, id, default))).Value!.CanReadDebit);
+        await Act(founder, "deposit", "WRONG2");
+        await Act(founder, "recheck");
+        Assert.True((await Row(investor)).MyTurn);
+        await Act(investor, "receipt", "SECRET-112");
+        Assert.Equal(FundingStatus.Hold, (await Row(finance)).Case.Stage);
+        await Act(finance, "claim");
+        await Act(finance, "reject");
+        Assert.Empty((await Home(finance)).Value!.Rows);
+        Assert.Single((await Home(finance)).Value!.History);
+        Assert.False((await Run(x => x.GetAsync(finance, id, default))).IsSuccess);
+    }
+
+    [Fact]
+    public void DashboardKeepsHistoricBalancesAndSeparatesProposalsFromProgress()
+    {
+        var f = new FundingCase { AmountPaisa = 10000, PartialRefundPaisa = 2500, Stage = FundingStatus.Confirmed };
+        FundingLog Log(int n, string action, long? value = null) =>
+            new(n, 1, new DateTime(2026, n, 1, 12, 0, 0, DateTimeKind.Utc), action, value, null, false);
+        var changes = FundingDashboard.Movements(f, [Log(1, FundingCase.ConfirmedAction), Log(2, FundingCase.DisputeOpened),
+            Log(3, FundingCase.PartialRefund, 2500)]).ToArray();
+        Assert.Equal(new[] { 100m, -100m, 75m }, changes.Select(x => x.Amount));
+        var summary = FundingSummary.From([f, new() { AmountPaisa = 4500, Stage = FundingStatus.Terms },
+            new() { AmountPaisa = 1500, Stage = FundingStatus.Deposit },
+            new() { AmountPaisa = 8000, Stage = FundingStatus.GatewayPending }], 100);
+        Assert.Equal(25, summary.Remaining);
+        Assert.Equal(10, summary.ProjectedRemaining);
+        Assert.Equal(45, summary.Proposed);
+        Assert.Equal(75, summary.Net);
+    }
+
     private sealed class Hosted : IHostedPaymentGateway
     {
         public PaymentMode Mode { get; set; } = PaymentMode.HostedTest;

@@ -17,14 +17,21 @@ public sealed record FundingPair
 }
 public sealed record FundingEntry(FundingCase Case, FundingPair Pair);
 
+// The activity feed deliberately excludes notes, bank references, fingerprints and document content.
+public sealed record FundingLog(int EventId, int CaseId, DateTime AtUtc, string Action, long? Paisa, int? ActorId, bool HasFile);
+
 public interface IFundingRepository : IRepository<FundingCase>
 {
     Task<FundingPair?> PairAsync(int startupId, int investorId, DateTime now, CancellationToken ct);
     Task<FundingPair?> PairAsync(int connectionId, DateTime now, CancellationToken ct);
+    Task<List<FundingPair>> ConnectionsAsync(int? startupId, int? investorId, DateTime now, CancellationToken ct);
+    Task<List<FundingLog>> HistoryAsync(int[] allowedIds, CancellationToken ct);
+    Task<List<FundingLog>> ReviewedAsync(int actorId, CancellationToken ct);
     Task<List<FundingEntry>> ListAsync(int? founder, int? sender, DateTime now, CancellationToken ct);
     Task<List<PublishedInvestment>> SharedAsync(int? startup, int? investor, DateTime now, CancellationToken ct);
     Task<List<int>> DueAsync(DateTime now, CancellationToken ct);
     Task<bool> HasGatewayReviewAsync(int connectionId, int exceptCaseId, CancellationToken ct);
+    Task<bool> ActiveAsync(int connectionId, CancellationToken ct);
     Task<bool> UnresolvedAsync(int connectionId, CancellationToken ct);
     Task<FundingCase?> LoadAsync(int id, CancellationToken ct);
     Task<FundingCase?> ByOrderAsync(string order, CancellationToken ct);

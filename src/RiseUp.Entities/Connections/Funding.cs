@@ -21,6 +21,11 @@ public sealed class FundingCase : BaseEntity, IConcurrencyAware
         _ when Active => (UpdatedAtUtc ?? CreatedAtUtc).AddDays(7),
         _ => null
     };
+    public const string ReferenceMismatch = "Bank references differ. Recheck your own entry or ask Finance for help.";
+    public const string ConfirmedAction = "Both parties confirmed the demo investment";
+    public const string Upheld = "Finance upheld the confirmed transfer";
+    public bool GatewayFlag => Attempts.Any(x => x.Status == AttemptStatus.Review);
+    public bool BeforeTransfer => Stage is FundingStatus.Terms or FundingStatus.Choose or FundingStatus.GatewayFailed or FundingStatus.BankProof;
     public const string PartialRefund = "Simulated partial refund recorded";
     public const string GatewayReviewed = "Finance reviewed gateway discrepancy";
     public DateTime? ReconciliationDueUtc { get; set; }

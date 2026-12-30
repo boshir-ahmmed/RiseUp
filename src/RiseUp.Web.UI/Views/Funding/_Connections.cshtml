@@ -1,0 +1,66 @@
+@model FundingDashboard
+@{
+    var investor = CurrentActor.From(User).IsInvestor;
+    var grouped = Model.Entries.ToLookup(x => x.Pair.Id, x => x.Case);
+    var documents = Model.History.Where(x => x.HasFile && (x.Action == "Terms proposed" || x.ActorId == CurrentActor.From(User).AccountId)).ToList();
+}
+<section class="sect mt6" id="connections">
+    <div class="fund-between">
+        <h2>@(investor ? "Make an offer" : "Connected investors")</h2>
+        <a class="link" href="/discover/connected">Manage connections →</a>
+    </div>
+    <p class="mut sm mt3">External investment records have separate approvals. Their amounts stay outside the sandbox totals.</p>
+    @if (Model.Connections.Count == 0)
+    {
+        <a class="btn mt4" href="@(investor ? "/startups" : "/investors")">@(investor ? "Find startups" : "Find investors")</a>
+    }
+    @foreach (var pair in Model.Connections)
+    {
+        var cases = grouped[pair.Id].ToList();
+        var blocked = cases.FirstOrDefault(f => f.GatewayFlag || f.Stage is Disputed or Appealed) ?? cases.FirstOrDefault(f => f.Active);
+        <div class="fund-between fund-partner">
+            <b>@(investor ? pair.Company : pair.Investor)</b>
+            <div class="row wrap g2">
+                <a class="link sm" href="/investments/@pair.StartupId/@pair.InvestorId">External record</a>
+                @if (blocked != null) { <a class="btn tiny" href="/funding/@blocked.Id">Open RF-@blocked.Id</a> }
+                else if (!pair.Eligible) { <span class="fund-status todo">Verification required</span> }
+                else if (investor) { <a class="btn tiny pri" href="/funding/start/@pair.StartupId/@pair.InvestorId">Start funding</a> }
+            </div>
+        </div>
+    }
+</section>
+<section class="sect mt6">
+    <h2>Agreements &amp; installments</h2>
+    @if (Model.Entries.Count == 0) { <p class="mut">Your agreements will appear here.</p> }
+    @foreach (var group in Model.Entries.Where(x => x.Case.ContractId.HasValue).GroupBy(x => x.Case.ContractId))
+    {
+        var first = group.First();
+        var contract = first.Case.Contract!;
+        var allocated = group.Where(x => x.Case.Stage is not (Closed or TestValidated)).Sum(x => x.Case.AmountPaisa);
+        var remaining = Math.Max(0, contract.TotalPaisa - allocated);
+        var paid = group.FirstOrDefault(x => x.Case.Stage == Confirmed);
+        var canAdd = investor && remaining > 0 && paid != null && first.Pair.Eligible && paid.Case.Beneficiary == first.Pair.Company &&
+            !(contract.PaymentDue < DhakaTime.ToDhakaDate(Model.Now)) &&
+            !grouped[first.Pair.Id].Any(f => f.Active || f.GatewayFlag || f.Stage is Disputed or Appealed);
+        <details class="fund-detail">
+            <summary>@first.Case.Agreement · @(investor ? first.Pair.Company : first.Pair.Investor) · @Ui.Bdt(remaining / 100m) unallocated</summary>
+            <p>Allocated @Ui.Bdt(allocated / 100m) of @Ui.Bdt(contract.TotalPaisa / 100m) · Due @(contract.PaymentDue?.ToString("dd MMM yyyy") ?? "open-ended")</p>
+            <p class="mut sm">Refunds and reversals do not reopen an allocation.</p>
+            @foreach (var entry in group.OrderBy(x => x.Case.Id))
+            {
+                <a class="fund-item" href="/funding/@entry.Case.Id">RF-@entry.Case.Id · @FundingText.Label(entry.Case.Stage) · @Ui.Bdt(entry.Case.AmountPaisa / 100m)</a>
+            }
+            @if (canAdd) { <a class="btn mt3" href="/funding/@(paid!.Case.Id)#installment">Propose another installment</a> }
+        </details>
+    }
+</section>
+@if (documents.Count > 0)
+{
+    <details class="fund-detail mt4">
+        <summary>Private documents · @documents.Count</summary>
+        @foreach (var doc in documents.OrderByDescending(x => x.EventId))
+        {
+            <a class="fund-item" href="/funding/@doc.CaseId/file/@doc.EventId">RF-@doc.CaseId · @doc.Action · @Ui.Dhaka(doc.AtUtc) · PDF</a>
+        }
+    </details>
+}

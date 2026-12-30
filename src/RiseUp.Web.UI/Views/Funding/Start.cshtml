@@ -7,8 +7,9 @@
     var amount = draft?.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
 <div class="fund">
-    <div class="fund-between"><a class="link" href="/investments/@Model.StartupId/@Model.InvestorId">← Investment record</a><span class="fund-test">Sandbox · No real funds</span></div>
+    <div class="fund-between"><a class="link" href="/funding">← Funding</a><span class="fund-test">Sandbox · No real funds</span></div>
     <h1 class="mt5">Start funding</h1>
+    <partial name="_Steps" model="1" />
     <p class="mut">Enter the terms agreed with @Model.Startup outside RiseUp. Payment requires a verified business. Use fictional details only.</p>
     <div class="fund-grid mt6">
         <form class="sect stack g5" method="post" enctype="multipart/form-data" action="/funding/start/@Model.StartupId/@Model.InvestorId" asp-antiforgery="true">
@@ -38,7 +39,7 @@
             <div class="row g2">@foreach(var n in new[]{250000,500000,1200000}) { <button class="btn tiny" type="button" data-amount="@n">@Ui.Bdt(n)</button> }</div>
             <div class="fund-note" id="fund-route" aria-live="polite">Choose an amount to preview eligible payment methods.</div>
             <div class="fund-fields">
-                <label class="field"><span>Agreement reference</span><input class="input" required maxlength="64" name="Agreement" value="@draft?.Agreement" placeholder="e.g. DEMO-2026-04" /></label>
+                <label class="field"><span>Agreement reference (optional)</span><input class="input" maxlength="64" name="Agreement" value="@draft?.Agreement" placeholder="Generated if blank" /></label>
                 <label class="field"><span>Agreed on</span><input class="input" required type="date" max="@today" name="AgreedOn" value="@(draft?.AgreedOn.ToString("yyyy-MM-dd") ?? today)" /></label>
             </div>
             <label class="field"><span>Purpose</span><input class="input" required maxlength="160" name="Purpose" value="@draft?.Purpose" placeholder="e.g. Fleet expansion" /></label>

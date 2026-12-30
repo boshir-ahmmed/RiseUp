@@ -12,7 +12,7 @@ public sealed record FundingAction(Guid Version, string? Command, string? Note =
     DateOnly? ValueDate = null, decimal? Amount = null, bool List = false, bool Disclose = false, bool Sample = false, bool Declared = false,
     int? AttemptId = null);
 public sealed record FundingRoom(FundingCase Case, FundingPair Pair, bool IsInvestor, bool IsFounder,
-    bool Assigned, bool Hosted, decimal Cap, bool BusinessVerified, long AllocatedPaisa, int? AgreementFileId = null, bool OtherGatewayReview = false)
+    bool Assigned, bool Hosted, decimal Cap, bool BusinessVerified, long AllocatedPaisa, int? AgreementFileId = null, bool OtherGatewayReview = false, bool OpenDispute = false, bool PastPaymentDate = false, bool OtherActive = false)
 {
     public decimal Amount => Case.AmountPaisa / 100m;
     public decimal Total => Case.PriorPaisa / 100m + Amount;
@@ -20,7 +20,14 @@ public sealed record FundingRoom(FundingCase Case, FundingPair Pair, bool IsInve
     public bool TermsAllowed => Pair.Eligible && Pair.Accessible && Pair.Company == Case.Beneficiary &&
         Pair.FounderId == Case.FounderId && Pair.SenderId == Case.SenderId;
     public bool NeedsReconciliation => Case.Attempts.Any(a => a.Status == AttemptStatus.Review);
-    public bool PaymentAllowed => TermsAllowed && BusinessVerified && !NeedsReconciliation && !OtherGatewayReview;
+    public bool PaymentAllowed => TermsAllowed && BusinessVerified && !NeedsReconciliation && !OtherGatewayReview &&
+        !PastPaymentDate && !(OpenDispute && Case.Stage is FundingStatus.Choose or FundingStatus.BankProof or FundingStatus.GatewayFailed
+            or FundingStatus.InvestorTotal or FundingStatus.FounderTotal);
+    public bool CanAddInstallment => IsInvestor && Case.Stage == FundingStatus.Confirmed && TermsAllowed &&
+        Remaining > 0 && !PastPaymentDate && !OtherActive && !OpenDispute && !NeedsReconciliation && !OtherGatewayReview;
+    public bool CanReadDebit => IsInvestor || Assigned || IsFounder && Case.MatchedReference != null &&
+        Case.Stage is FundingStatus.InvestorTotal or FundingStatus.FounderTotal or FundingStatus.Confirmed or FundingStatus.Disputed
+            or FundingStatus.Appealed or FundingStatus.Reversed or FundingStatus.Refunded;
     public bool GatewayAllowed => PaymentAllowed && Hosted && Amount >= 10 && Amount <= Cap;
     public SharingState Sharing
     {
@@ -44,6 +51,7 @@ public interface IFundingFacade
     decimal Cap { get; }
     bool Hosted { get; }
     Task ProcessDeadlinesAsync(CancellationToken ct);
+    Task<Result<FundingDashboard>> DashboardAsync(Actor actor, CancellationToken ct);
     Task<Result<List<FundingEntry>>> ListAsync(Actor actor, CancellationToken ct);
     Task<Result<FundingRoom>> GetAsync(Actor actor, int id, CancellationToken ct);
     Task<Result<int>> InstallmentAsync(Actor actor, int id, decimal amount, Guid key, bool declared, CancellationToken ct);

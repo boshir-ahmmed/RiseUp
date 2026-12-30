@@ -56,7 +56,10 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         return Result.Success(new FundingRoom(f, p, actor.IsInvestor, actor.IsFounder,
             Finance(actor) && f.ReviewerId == actor.AccountId, Hosted, Cap, business?.Complete == true,
             f.ContractId is int contract ? await repo.AllocatedAsync(contract, ct) : 0, agreementFile,
-            await repo.HasGatewayReviewAsync(f.ConnectionId, f.Id, ct)));
+            await repo.HasGatewayReviewAsync(f.ConnectionId, f.Id, ct),
+            (f.BeforeTransfer || f.Stage is InvestorTotal or FounderTotal or Confirmed) && await repo.UnresolvedAsync(f.ConnectionId, ct),
+            (f.BeforeTransfer || f.Stage == Confirmed) && f.Contract?.PaymentDue < Today,
+            !f.Active && await repo.ActiveAsync(f.ConnectionId, ct)));
     }
 
     public async Task<Result<int>> InstallmentAsync(Actor actor, int id, decimal amount, Guid key, bool declared, CancellationToken ct)
@@ -84,9 +87,9 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         if (!Enabled || !a.IsInvestor || a.InvestorId != investor) return Guard.Forbidden();
         if (!t.Declared) return Invalid("Confirm the agreed terms before sending.");
         if (!Valid(t.Amount) || t.RequestKey == Guid.Empty || t.AgreedOn == default || t.AgreedOn > Today ||
-            string.IsNullOrWhiteSpace(t.Agreement) || t.Agreement.Length > 64 ||
+            t.Agreement?.Length > 64 ||
             string.IsNullOrWhiteSpace(t.Purpose) || t.Purpose.Length > 160)
-            return Invalid("Enter a positive amount up to ৳99,99,99,999 with up to two decimals, an agreement reference, purpose and valid date.");
+            return Invalid("Enter a positive amount up to ৳99,99,99,999 with up to two decimals, a purpose and valid date.");
         if (t.InvestmentType == null || !FundingAgreement.Types.Contains(t.InvestmentType) ||
             t.Round == null || !FundingAgreement.Rounds.Contains(t.Round) || t.PaymentDue < Today)
             return Invalid("Choose an investment type and round. Leave the payment date blank or select today or later.");
@@ -98,6 +101,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         await using var tx = await uow.BeginTransactionAsync(ct);
         var p = await repo.PairAsync(startup, investor, clock.UtcNow, ct);
         if (p is not { Accessible: true } || a.AccountId != p.SenderId) return Guard.Forbidden();
+        if (await repo.ActiveAsync(p.Id, ct)) return Stale;
         if (await repo.HasGatewayReviewAsync(p.Id, 0, ct))
             return Invalid("Finance must review an earlier checkout for this connection before you propose another transfer.");
         if (await repo.UnresolvedAsync(p.Id, ct)) return Invalid("Resolve the existing investment dispute before proposing new terms.");
@@ -110,7 +114,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
                 InvestmentType = t.InvestmentType, Round = t.Round, PaymentDue = t.PaymentDue,
                 TotalPaisa = (long)((t.AgreementTotal ?? t.Amount) * 100)
             },
-            RequestKey = t.RequestKey, Agreement = t.Agreement.Trim(), Purpose = t.Purpose.Trim(), AgreedOn = t.AgreedOn,
+            RequestKey = t.RequestKey, Agreement = string.IsNullOrWhiteSpace(t.Agreement) ? $"AG-{t.RequestKey:N}" : t.Agreement.Trim(), Purpose = t.Purpose.Trim(), AgreedOn = t.AgreedOn,
             AmountPaisa = (long)(t.Amount * 100), PriorPaisa = await repo.PreviousAsync(p.Id, ct)
         };
         f.Events.Add(termsEvent);
@@ -177,7 +181,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
 
     public async Task<Result> ActAsync(Actor a, int id, FundingAction input, byte[]? pdf, CancellationToken ct)
     {
-        await using var transaction = input.Command is "bank" or "match" or "agree" or "confirm" or "challenge" or "uphold" or "partial-refund" or "refund" or "reverse" or "appeal"
+        await using var transaction = input.Command is "accept" or "receipt" or "deposit" or "bank" or "match" or "agree" or "confirm" or "challenge" or "uphold" or "partial-refund" or "refund" or "reverse" or "appeal"
             ? await uow.BeginTransactionAsync(ct) : null;
         var result = await ApplyAsync(a, id, input, pdf, ct);
         if (transaction != null && result.IsSuccess) await transaction.CommitAsync(ct);
@@ -201,13 +205,15 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             return Result.Failure(Invalid("The agreed payment date has passed. Withdraw these terms and agree a new date."));
         var needsReason = input.Command is "resolve-attempt" or "issue" or "hold" or "fix-debit" or "fix-credit" or "reject"
             or "release" or "challenge" or "appeal" or "uphold" or "reverse" or "partial-refund" or "refund" or "resume";
-        var note = needsReason ? input.Note?.Trim() : null;
+        var note = needsReason || input.Command == "cancel" ? input.Note?.Trim() : null;
         if (note?.Length > 400) return Result.Failure(Invalid("Keep notes under 400 characters."));
         if (needsReason && string.IsNullOrEmpty(note))
             return Result.Failure(Invalid("Give a short reason without including sensitive account details."));
         if (input.Command is "accept" or "bank" or "receipt" or "deposit" or "match" or "agree" or "confirm" &&
             !room.TermsAllowed)
             return Result.Failure(Invalid("Eligibility or the receiving business changed. Resolve verification or close this case before continuing."));
+        if (room.OpenDispute && input.Command is "bank" or "receipt" or "agree" or "confirm")
+            return Result.Failure(Invalid("Resolve the open dispute before proceeding with this transfer."));
         if (input.Command is "bank" or "receipt" or "deposit" or "match" or "agree" or "confirm" && !room.PaymentAllowed)
             return Result.Failure(Invalid(room.NeedsReconciliation || room.OtherGatewayReview ? "Finance must review the gateway result first." : "Complete business verification before proceeding with payment."));
         async Task<Result> Move(FundingStatus next, string action)
@@ -220,8 +226,6 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         if ((input.Command == "agree" && investor && f.Stage == InvestorTotal) ||
             (input.Command == "confirm" && founder && f.Stage == FounderTotal))
         {
-            if (await repo.UnresolvedAsync(f.ConnectionId, ct))
-                return Result.Failure(Invalid("Resolve the open dispute before confirming another transfer."));
             var previous = await repo.PreviousAsync(f.ConnectionId, ct);
             if (f.PriorPaisa != previous)
             {
@@ -235,7 +239,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             case "accept" when founder && f.Stage == Terms:
                 return await Move(Choose, "Founder confirmed terms");
             case "cancel" when (investor || founder) && f.Stage is Terms or Choose or BankProof or GatewayFailed:
-                return await Move(Closed, "Terms withdrawn");
+                return await Move(Closed, founder ? "Founder declined terms" : "Terms withdrawn");
             case "bank" when investor && f.Stage is Choose or GatewayFailed:
                 f.OrderNumber = null; // A failed test attempt remains in the event history.
                 return await Move(BankProof, "Bank transfer selected");
@@ -244,6 +248,9 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             case "receipt" when investor && f.Stage is BankProof or CorrectInvestor:
             case "deposit" when founder && f.Stage is Deposit or CorrectFounder:
                 return await SubmitProofAsync(room, a, input, pdf, ct);
+            case "recheck" when founder && f.Stage == CorrectFounder && f.ReviewerId == null &&
+                    room.Credit?.Note == FundingCase.ReferenceMismatch:
+                return await Move(CorrectInvestor, "Founder checked the reference · investor review requested");
             case "issue" when (investor || founder) && f.Stage is GatewayPending or Deposit or Review or CorrectInvestor or CorrectFounder or InvestorTotal or FounderTotal:
                 return await Move(Hold, "Transfer disputed");
             case "challenge" when (investor || founder) && f.Stage == Confirmed:
@@ -258,7 +265,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
                 f.ReviewerId = null;
                 return await Move(f.Stage, "Reviewer released assignment");
             case "uphold" when reviewer && f.Stage is Disputed or Appealed && room.PaymentAllowed:
-                return await Move(Confirmed, "Finance upheld the confirmed transfer");
+                return await Move(Confirmed, FundingCase.Upheld);
             case "partial-refund" when reviewer && f.Stage is Disputed or Appealed && room.PaymentAllowed:
                 if (input.Amount is not decimal refund || !Valid(refund) || refund >= f.NetPaisa / 100m)
                     return Result.Failure(Invalid("Enter a positive refund below the remaining balance with at most two decimal places."));
@@ -306,7 +313,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             case "agree" when investor && f.Stage == InvestorTotal:
                 return await Move(FounderTotal, "Investor confirmed the total");
             case "confirm" when founder && f.Stage == FounderTotal:
-                return await Move(Confirmed, "Both parties confirmed the demo investment");
+                return await Move(Confirmed, FundingCase.ConfirmedAction);
             case "visibility" when (investor || founder) && f.Stage == Confirmed:
                 var mine = room.Sharing.Mine;
                 if (mine.Saved && mine.List == input.List && mine.Amount == (input.List && input.Disclose))
@@ -357,9 +364,19 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             e.Fingerprint != null && e.Fingerprint == other?.Fingerprint)
             e.Note = "Potential duplicate evidence. Finance review required.";
         else if (e.AmountPaisa != f.AmountPaisa || other != null &&
-            (reference != other.Reference || day != other.ValueDate || other.AmountPaisa != f.AmountPaisa))
+            (day != other.ValueDate || other.AmountPaisa != f.AmountPaisa))
             e.Note = "Transfer details differ. Finance review required.";
-        if (e.Note != null) next = Hold;
+        else if (other != null && reference != other.Reference)
+        {
+            // Only a reference-only mismatch can be retried. Persist every attempt, including across sessions.
+            if (f.ReviewerId == null && f.Events.Count(x => x.Note == FundingCase.ReferenceMismatch) < 2)
+            {
+                next = room.IsInvestor ? CorrectInvestor : CorrectFounder;
+                e.Note = FundingCase.ReferenceMismatch;
+            }
+            else e.Note = "References still differ. Finance review required.";
+        }
+        if (e.Note != null && e.Note != FundingCase.ReferenceMismatch) next = Hold;
         await DeclareAsync(actor, f, input.Command!, input.Version, ct);
         return await MoveAsync(f, next, actor, e, ct);
     }

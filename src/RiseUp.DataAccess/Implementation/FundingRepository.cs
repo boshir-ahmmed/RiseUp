@@ -34,6 +34,24 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
     public Task<FundingPair?> PairAsync(int connectionId, DateTime now, CancellationToken ct) =>
         Pairs(now).SingleOrDefaultAsync(p => p.Id == connectionId, ct);
 
+    public Task<List<FundingPair>> ConnectionsAsync(int? startupId, int? investorId, DateTime now, CancellationToken ct) =>
+        Pairs(now).Where(p => p.Accessible && (p.StartupId == startupId || p.InvestorId == investorId))
+            .OrderBy(p => p.Company).ThenBy(p => p.Investor).ToListAsync(ct);
+
+    public Task<List<FundingLog>> HistoryAsync(int[] allowedIds, CancellationToken ct) =>
+        Db.FundingEvents.Where(e => allowedIds.Contains(e.FundingCaseId)).OrderBy(e => e.Id)
+            .Select(e => new FundingLog(e.Id, e.FundingCaseId, e.CreatedAtUtc, e.Action, e.AmountPaisa, e.ActorId, e.Fingerprint != null))
+            .ToListAsync(ct);
+
+    public Task<List<FundingLog>> ReviewedAsync(int actorId, CancellationToken ct) =>
+        Db.FundingEvents.Where(e => e.ActorId == actorId && (e.Action == "Finance matched the evidence" ||
+            e.Action == FundingCase.GatewayReviewed || e.Action == FundingCase.Upheld || e.Action == FundingCase.PartialRefund ||
+            e.Action == "Simulated full refund recorded" || e.Action == "Simulated reversal recorded" ||
+            e.Action == "Finance closed the case without confirmation"))
+            .OrderByDescending(e => e.Id).Take(30)
+            .Select(e => new FundingLog(e.Id, e.FundingCaseId, e.CreatedAtUtc, e.Action, null, null, false))
+            .ToListAsync(ct);
+
     public Task<List<FundingEntry>> ListAsync(int? founder, int? sender, DateTime now, CancellationToken ct) =>
         (from f in Set.AsNoTracking().Include(f => f.Contract).Include(f => f.Attempts)
          join p in Pairs(now) on f.ConnectionId equals p.Id
@@ -84,6 +102,9 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
     public Task<bool> HasGatewayReviewAsync(int connectionId, int exceptCaseId, CancellationToken ct) =>
         Set.AnyAsync(f => f.ConnectionId == connectionId && f.Id != exceptCaseId &&
             f.Attempts.Any(a => a.Status == AttemptStatus.Review), ct);
+
+    public Task<bool> ActiveAsync(int connectionId, CancellationToken ct) =>
+        Set.AnyAsync(f => f.ConnectionId == connectionId && f.Active, ct);
 
     public Task<bool> UnresolvedAsync(int connectionId, CancellationToken ct) =>
         Set.AnyAsync(f => f.ConnectionId == connectionId &&
