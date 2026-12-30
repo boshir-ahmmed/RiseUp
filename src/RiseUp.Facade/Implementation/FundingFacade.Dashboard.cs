@@ -18,9 +18,12 @@ public sealed partial class FundingFacade
         List<FundingPair> connections = finance ? [] :
             (await repo.ConnectionsAsync(actor.IsFounder ? actor.StartupId : null, actor.IsInvestor ? actor.InvestorId : null, now, ct))
             .Where(p => actor.IsInvestor ? p.SenderId == account : p.FounderId == account).ToList();
+        var external = connections.Count == 0 ? new Dictionary<int, ExternalFundingDecision>() :
+            (await repo.DecisionsAsync(connections.Select(p => p.Id).ToArray(), ct)).ToDictionary(x => x.ConnectionId);
         var history = finance ? await repo.ReviewedAsync(account, ct)
             : await repo.HistoryAsync(entries.Select(x => x.Case.Id).ToArray(), ct);
 
+        var events = history.ToLookup(x => x.CaseId);
         var flagged = entries.Where(x => x.Case.GatewayFlag).Select(x => x.Pair.Id).ToHashSet();
         var disputed = entries.Where(x => x.Case.Stage is Disputed or Appealed).Select(x => x.Pair.Id).ToHashSet();
         var verified = new Dictionary<int, bool>();
@@ -38,7 +41,17 @@ public sealed partial class FundingFacade
                 if (due == null || cutoff < due) due = cutoff;
             }
 
-            FundingRow Row(string next, bool mine = false, bool blocked = false) => new(item, next, mine, due, issue || blocked);
+            string? visibility = null;
+            if (!finance && f.Stage == Confirmed)
+            {
+                var changes = events[f.Id];
+                var since = changes.Where(x => x.Action == FundingCase.DisputeOpened).Select(x => x.EventId).DefaultIfEmpty().Max();
+                bool Saved(int id) => changes.Any(x => x.EventId > since && x.ActorId == id && x.Action == FundingCase.SharingDecision);
+                var listed = p.Eligible && p.Company == f.Beneficiary && f.SenderLists && f.FounderLists && Saved(f.SenderId) && Saved(f.FounderId);
+                visibility = !listed ? "Private" : f.SenderDiscloses && f.FounderDiscloses ? "Amount publicly visible" : "Listed · Amount private";
+            }
+            FundingRow Row(string next, bool mine = false, bool blocked = false) =>
+                new(item, next, mine, due, issue || blocked) { Visibility = visibility };
             if (finance)
             {
                 var action = f.GatewayFlag ? "Review checkout" : f.Stage switch
@@ -92,6 +105,6 @@ public sealed partial class FundingFacade
         }
         return Result.Success(new FundingDashboard(entries, rows.OrderByDescending(x => x.MyTurn)
             .ThenBy(x => x.Finished).ThenBy(x => x.Due ?? DateTime.MaxValue).ToList(), connections, history, now,
-            actor.IsFounder ? connections.FirstOrDefault()?.GoalBdt ?? 0 : 0));
+            actor.IsFounder ? connections.FirstOrDefault()?.GoalBdt ?? 0 : 0, external));
     }
 }

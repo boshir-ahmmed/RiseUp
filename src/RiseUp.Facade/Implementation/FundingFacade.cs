@@ -37,7 +37,8 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
     public async Task<Result<List<FundingEntry>>> ListAsync(Actor actor, CancellationToken ct)
     {
         if (!Enabled || actor.AccountId is null || !(actor.IsFounder || actor.IsInvestor || Finance(actor))) return Guard.Forbidden();
-        var entries = await repo.ListAsync(actor.IsFounder ? actor.AccountId : null, actor.IsInvestor ? actor.AccountId : null, clock.UtcNow, ct);
+        var entries = await repo.ListAsync(actor.IsFounder ? actor.AccountId : null, actor.IsInvestor ? actor.AccountId : null,
+            Finance(actor) ? actor.AccountId : null, clock.UtcNow, ct);
         return Result.Success(entries.Where(x => Member(actor, x.Pair, x.Case) || CanReview(actor, x.Case)).ToList());
     }
 
@@ -369,7 +370,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         else if (other != null && reference != other.Reference)
         {
             // Only a reference-only mismatch can be retried. Persist every attempt, including across sessions.
-            if (f.ReviewerId == null && f.Events.Count(x => x.Note == FundingCase.ReferenceMismatch) < 2)
+            if (f.ReviewerId == null && f.Events.Count(x => x.Note == FundingCase.ReferenceMismatch && x.ValueDate.HasValue) < 2)
             {
                 next = room.IsInvestor ? CorrectInvestor : CorrectFounder;
                 e.Note = FundingCase.ReferenceMismatch;

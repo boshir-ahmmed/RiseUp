@@ -262,6 +262,9 @@ public class SqlServerCommerceTests
                 "Test agreement", Guid.NewGuid(), true, "Equity", "Seed");
             var proposed = await Run<IFundingFacade, Result<int>>(f => f.StartAsync(recipient, startup.Id, investor.Id, terms, default));
             Assert.True(proposed.IsSuccess, proposed.Error.Message);
+            var fundingHome = (await Run<IFundingFacade, Result<FundingDashboard>>(f => f.DashboardAsync(actor, default))).Value!;
+            Assert.Contains(fundingHome.Rows, row => row.Case.Id == proposed.Value && row.MyTurn);
+            Assert.Contains(fundingHome.History, e => e.CaseId == proposed.Value && e.Action == "Terms proposed");
             var fundingRoom = (await Run<IFundingFacade, Result<FundingRoom>>(f => f.GetAsync(actor, proposed.Value, default))).Value!;
             Assert.False(fundingRoom.PaymentAllowed);
             Assert.Equal("Seed", fundingRoom.Case.Contract!.Round);

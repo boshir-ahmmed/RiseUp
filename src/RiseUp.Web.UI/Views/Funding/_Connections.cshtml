@@ -1,8 +1,11 @@
 @model FundingDashboard
 @{
-    var investor = CurrentActor.From(User).IsInvestor;
+    var actor = CurrentActor.From(User);
+    var investor = actor.IsInvestor;
+    bool NeedsReply(int id) => Model.External.TryGetValue(id, out var decision) &&
+        decision.Decision == InvestmentDecision.Pending && decision.ProposedBy != actor.AccountId;
     var grouped = Model.Entries.ToLookup(x => x.Pair.Id, x => x.Case);
-    var documents = Model.History.Where(x => x.HasFile && (x.Action == "Terms proposed" || x.ActorId == CurrentActor.From(User).AccountId)).ToList();
+    var documents = Model.History.Where(x => x.HasFile && (x.Action == "Terms proposed" || x.ActorId == actor.AccountId)).ToList();
 }
 <section class="sect mt6" id="connections">
     <div class="fund-between">
@@ -14,14 +17,23 @@
     {
         <a class="btn mt4" href="@(investor ? "/startups" : "/investors")">@(investor ? "Find startups" : "Find investors")</a>
     }
-    @foreach (var pair in Model.Connections)
+    @foreach (var pair in Model.Connections.OrderByDescending(p => NeedsReply(p.Id)))
     {
         var cases = grouped[pair.Id].ToList();
+        var external = Model.External.GetValueOrDefault(pair.Id);
+        var label = NeedsReply(pair.Id) ? "Review external investment" : external?.Decision switch
+        {
+            InvestmentDecision.Pending => "External record · Waiting",
+            InvestmentDecision.Confirmed => "External record · Confirmed",
+            InvestmentDecision.Declined => "External record · Declined",
+            InvestmentDecision.Withdrawn => "External record · Withdrawn",
+            _ => "Add external record"
+        };
         var blocked = cases.FirstOrDefault(f => f.GatewayFlag || f.Stage is Disputed or Appealed) ?? cases.FirstOrDefault(f => f.Active);
         <div class="fund-between fund-partner">
             <b>@(investor ? pair.Company : pair.Investor)</b>
             <div class="row wrap g2">
-                <a class="link sm" href="/investments/@pair.StartupId/@pair.InvestorId">External record</a>
+                <a class="link sm" href="/investments/@pair.StartupId/@pair.InvestorId">@label</a>
                 @if (blocked != null) { <a class="btn tiny" href="/funding/@blocked.Id">Open RF-@blocked.Id</a> }
                 else if (!pair.Eligible) { <span class="fund-status todo">Verification required</span> }
                 else if (investor) { <a class="btn tiny pri" href="/funding/start/@pair.StartupId/@pair.InvestorId">Start funding</a> }

@@ -432,6 +432,7 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         }
         Assert.Contains("Open-ended", await founder.GetStringAsync(url));
         Assert.Contains("Review offer", await founder.GetStringAsync("/funding?tab=action"));
+        Assert.DoesNotContain($"href=\"{url}\"", await other.GetStringAsync("/funding?tab=action"));
         Assert.Contains("No cases match", await founder.GetStringAsync("/funding?q=nonexistent-case"));
         Assert.Contains("Equity", await founder.GetStringAsync(url));
         await Act(founder, "accept");
@@ -489,7 +490,9 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         await Act(founder, "visibility", true, true);
         Assert.Contains("Amount publicly visible", await founder.GetStringAsync(url));
         await Profiles(true, true);
+        Assert.Contains("Amount publicly visible", await founder.GetStringAsync("/funding"));
         await Act(investor, "visibility");
+        Assert.DoesNotContain("Amount publicly visible", await founder.GetStringAsync("/funding"));
         Assert.Contains("Kept private", await investor.GetStringAsync(url));
         await Profiles(false, false);
         var receipt = await founder.GetStringAsync(url + "/receipt");

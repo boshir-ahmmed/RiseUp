@@ -10,6 +10,7 @@
     var round = Filter("round");
     var type = Filter("type");
     var rows = Model.Rows.Where(r => r.Matches(tab, query, round, type)).ToList();
+    var replies = Model.External.Values.Count(x => x.Decision == InvestmentDecision.Pending && x.ProposedBy != actor.AccountId);
     var actions = Model.Rows.Where(x => x.MyTurn).ToList();
     var tabs = new List<(string Key, string Title)> { ("", "All cases"), ("action", "Your turn"), ("waiting", "Waiting"),
         ("hold", "Issues"), ("gateway", "Gateway tests") };
@@ -48,11 +49,15 @@
             </div>
         </section>
     }
-    else if (Model.Entries.Count > 0) { <p class="fund-note mt4">You’re up to date. No action is required right now.</p> }
-    else if (!finance)
+    else if (Model.Entries.Count > 0 && replies == 0) { <p class="fund-note mt4">You’re up to date. No action is required right now.</p> }
+    else if (!finance && Model.Entries.Count == 0)
     {
         <partial name="_Steps" model="1" />
         <p class="fund-note">@(actor.IsFounder ? "Connected investors can make offers. You review the terms before any simulated payment." : "Choose a connected startup below to propose terms. The founder reviews each offer.")</p>
+    }
+    @if (replies > 0)
+    {
+        <p class="fund-note mt4"><a href="#connections" class="link">External investment requests to review · @replies ↓</a></p>
     }
     @if (finance)
     {
@@ -127,6 +132,7 @@
                 <div>
                     <span class="fund-status @(item.Issue ? "issue" : item.MyTurn ? "todo" : "")">@FundingText.Label(f.Stage)</span>
                     <small>@item.Next</small>
+                    @if (item.Visibility != null) { <small>Profile · @item.Visibility</small> }
                     @if (item.Due is DateTime by) { <small>@(by <= Model.Now ? "Overdue" : "Due") · @Ui.Dhaka(by)</small> }
                 </div>
                 <div class="row wrap g2">

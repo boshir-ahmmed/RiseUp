@@ -26,7 +26,7 @@ For a new demo startup, declare its legal structure and complete **Verification*
 Use separate browser profiles for Sadia, Farhan and Kamal. Sign in with the seeded demo credentials. The Finance administrator also completes the demo MFA challenge.
 
 1. As Sadia Haque, open **Connections → Nodi Freight → Start funding**. Choose an investment type and funding round. Enter a fictional agreement reference, date, purpose and amount. Submit the terms.
-2. As Farhan Kabir, open **Funding activity → Needs action**. Compare the terms and demo account, then confirm. Either party can withdraw before a transfer is submitted.
+2. As Farhan Kabir, open **Funding activity → Your turn**. Compare the terms and demo account, then confirm. Either party can withdraw before a transfer is submitted.
 3. As Sadia, reopen the case in **Funding activity**. Try the two examples below in separate cases. The same connection may have one active case at a time.
 
 ### Example A — Test checkout
@@ -63,9 +63,39 @@ Either participant may dispute a completed bank example. It leaves the profile a
 
 ## Funding dashboards
 
-Open Funding activity from the sidebar or dashboard to see the private totals for accessible cases. Agreed unpaid amounts are accepted transfers awaiting a payment method or evidence. Pending includes unresolved checkouts and reviews. Net raised or invested sums each currently confirmed transfer once. A reversal or refund leaves that sum immediately. Shared startup progress sums only jointly disclosed net amounts, even when other installments are private, and is visible only when the viewer can see the funding goal.
+Open Funding activity from the sidebar or dashboard to see the private totals for accessible cases. Agreed unpaid amounts are accepted transfers awaiting a payment method or evidence. Pending includes submitted bank evidence, corrections and approvals. Proposed terms, holds, disputes and gateway tests do not reduce the remaining goal. The projection assumes accepted unpaid and pending bank transfers both succeed. Net raised or invested sums each currently confirmed transfer once. A reversal or refund leaves that sum immediately. Shared startup progress sums only jointly disclosed net amounts, even when other installments are private, and is visible only when the viewer can see the funding goal.
 
 Open **View or print funding statement** for your accessible cases, or select **View or print acknowledgment** in a completed case. Use **Print or save PDF** to keep a dated copy. Both pages omit bank references and file contents. Review the live case before relying on a past status. RiseUp sends in-app notifications for workflow decisions.
+
+### Managing everything from Funding
+
+Use **Funding → Connections & external records** to propose terms, check a waiting case or respond to an external investment update. Only participants can open external records. Leave the agreement number blank for an automatically generated reference. The agreement ID keeps different agreements separate even when labels match.
+
+| Step | Who acts | Result | If something changes |
+| --- | --- | --- | --- |
+| Offer | Connected investor | Founder receives review request | One active case per connection. Disputes and unresolved gateway results block new offers. |
+| Accept | Founder | Approve or decline, with an optional shared explanation | Both parties can cancel unused terms. Agreements can have a payment date or remain open-ended. |
+| Transfer | Investor | Select a route, submit sample bank evidence or check a hosted test | An earlier payment deadline overrides the regular workflow date for new payments. The test route ends with a separate receipt. |
+| Receive | Founder | Enter independent evidence | A reference-only mismatch permits two retries. Ask the investor to recheck or escalate. A third mismatch, duplicate, different amount or value date goes to Finance. |
+| Verify and confirm | Assigned Finance, investor, founder | Review proof, then obtain two approvals on the same cumulative total | Only the assigned reviewer sees both original entries during comparison. A changed prior balance requires fresh approval. |
+
+No step debits wallet credits or transfers money. Action notifications go to the other participants and the assigned reviewer. An overdue case can change state when the next action runs. Check the resulting case message before retrying.
+
+- Open **Agreements & installments** to see allocations and resume under existing terms. **Private documents** links to your uploads and shared agreements through the existing audited access check.
+- Review proposals, net balances, outstanding approvals, statuses, deadlines, receipt links and approval visibility from **Funding cases**. Search or combine filters. The summary always covers all accessible cases.
+- The chart groups signed changes by the decision date in Dhaka. Opening a dispute removes that transfer. Reinstatement adds its remaining balance on the resolution date. Select monthly, quarterly or yearly periods.
+- **Print statement / PDF** and **Excel** cover private simulations. A pending external revision appears separately in Connections. Finance sees a restricted queue and a log of its own decisions without continued access to finished evidence.
+
+### Optional classroom history
+
+Use a separate Development demo database. Stop the app and run this in Visual Studio Package Manager Console with your configured SQL Server connection.
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+Update-Database -Project RiseUp.DataAccess -StartupProject RiseUp.Web.UI -Context RiseUpDbContext -Args '--seed-demo --funding-examples'
+```
+
+This runs the existing full demo installer plus up to 60 private examples on eligible fixture connections without prior funding cases. The installer rejects non-demo databases. For a disposable SQLite demo set `Seed__IncludeFundingExamples=true` at startup. The seed records a one-time marker and leaves public consents off. Skip this command to keep the current database unchanged. These dashboard changes require no new migration.
 
 ## Engineering notes
 

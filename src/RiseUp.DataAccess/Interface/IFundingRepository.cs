@@ -15,6 +15,7 @@ public sealed record FundingPair
     public required bool Eligible { get; init; }
     public required bool Accessible { get; init; }
 }
+public sealed record ExternalFundingDecision(int ConnectionId, InvestmentDecision Decision, int ProposedBy);
 public sealed record FundingEntry(FundingCase Case, FundingPair Pair);
 
 // The activity feed deliberately excludes notes, bank references, fingerprints and document content.
@@ -25,9 +26,10 @@ public interface IFundingRepository : IRepository<FundingCase>
     Task<FundingPair?> PairAsync(int startupId, int investorId, DateTime now, CancellationToken ct);
     Task<FundingPair?> PairAsync(int connectionId, DateTime now, CancellationToken ct);
     Task<List<FundingPair>> ConnectionsAsync(int? startupId, int? investorId, DateTime now, CancellationToken ct);
+    Task<List<ExternalFundingDecision>> DecisionsAsync(int[] connectionIds, CancellationToken ct);
     Task<List<FundingLog>> HistoryAsync(int[] allowedIds, CancellationToken ct);
     Task<List<FundingLog>> ReviewedAsync(int actorId, CancellationToken ct);
-    Task<List<FundingEntry>> ListAsync(int? founder, int? sender, DateTime now, CancellationToken ct);
+    Task<List<FundingEntry>> ListAsync(int? founder, int? sender, int? reviewer, DateTime now, CancellationToken ct);
     Task<List<PublishedInvestment>> SharedAsync(int? startup, int? investor, DateTime now, CancellationToken ct);
     Task<List<int>> DueAsync(DateTime now, CancellationToken ct);
     Task<bool> HasGatewayReviewAsync(int connectionId, int exceptCaseId, CancellationToken ct);

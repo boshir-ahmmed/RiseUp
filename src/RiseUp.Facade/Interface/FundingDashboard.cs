@@ -7,6 +7,7 @@ namespace RiseUp.Facade.Investments;
 
 public sealed record FundingRow(FundingEntry Entry, string Next, bool MyTurn, DateTime? Due, bool Issue)
 {
+    public string? Visibility { get; init; }
     public FundingCase Case => Entry.Case;
     public bool Finished => !Case.Active && !Issue;
     public bool HasReceipt => Case.Stage is Confirmed or TestValidated or Refunded or Reversed;
@@ -44,7 +45,8 @@ public sealed record FundingRow(FundingEntry Entry, string Next, bool MyTurn, Da
 public sealed record FundingChange(DateOnly Day, decimal Amount);
 public sealed record FundingPeriod(DateOnly Start, decimal Movement, decimal Closing);
 public sealed record FundingDashboard(List<FundingEntry> Entries, List<FundingRow> Rows,
-    List<FundingPair> Connections, List<FundingLog> History, DateTime Now, decimal Goal)
+    List<FundingPair> Connections, List<FundingLog> History, DateTime Now, decimal Goal,
+    IReadOnlyDictionary<int, ExternalFundingDecision> External)
 {
     // Reconstruct inclusion changes on the decision date. A dispute removes its then-current
     // contribution. Resolution restores only the remaining portion, even after multiple refunds.

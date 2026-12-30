@@ -38,6 +38,11 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
         Pairs(now).Where(p => p.Accessible && (p.StartupId == startupId || p.InvestorId == investorId))
             .OrderBy(p => p.Company).ThenBy(p => p.Investor).ToListAsync(ct);
 
+    public Task<List<ExternalFundingDecision>> DecisionsAsync(int[] connectionIds, CancellationToken ct) =>
+        Db.InvestmentRevisions.Where(r => connectionIds.Contains(r.ConnectionId) &&
+                !Db.InvestmentRevisions.Any(later => later.ConnectionId == r.ConnectionId && later.Id > r.Id))
+            .Select(r => new ExternalFundingDecision(r.ConnectionId, r.Decision, r.ProposedByAccountId)).ToListAsync(ct);
+
     public Task<List<FundingLog>> HistoryAsync(int[] allowedIds, CancellationToken ct) =>
         Db.FundingEvents.Where(e => allowedIds.Contains(e.FundingCaseId)).OrderBy(e => e.Id)
             .Select(e => new FundingLog(e.Id, e.FundingCaseId, e.CreatedAtUtc, e.Action, e.AmountPaisa, e.ActorId, e.Fingerprint != null))
@@ -52,10 +57,14 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
             .Select(e => new FundingLog(e.Id, e.FundingCaseId, e.CreatedAtUtc, e.Action, null, null, false))
             .ToListAsync(ct);
 
-    public Task<List<FundingEntry>> ListAsync(int? founder, int? sender, DateTime now, CancellationToken ct) =>
+    public Task<List<FundingEntry>> ListAsync(int? founder, int? sender, int? reviewer, DateTime now, CancellationToken ct) =>
         (from f in Set.AsNoTracking().Include(f => f.Contract).Include(f => f.Attempts)
          join p in Pairs(now) on f.ConnectionId equals p.Id
          where (founder == null || f.FounderId == founder) && (sender == null || f.SenderId == sender)
+             && (reviewer == null || (f.ReviewerId == null || f.ReviewerId == reviewer) &&
+                 (f.ReviewerId == reviewer || f.Stage == FundingStatus.Review || f.Stage == FundingStatus.Hold ||
+                  f.Stage == FundingStatus.Disputed || f.Stage == FundingStatus.Appealed ||
+                  f.Attempts.Any(a => a.Status == AttemptStatus.Review)))
          orderby f.Active descending, f.UpdatedAtUtc ?? f.CreatedAtUtc descending, f.Id descending
          select new FundingEntry(f, p)).ToListAsync(ct);
 

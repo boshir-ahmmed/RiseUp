@@ -517,6 +517,25 @@ public class FundingTests
         Assert.Equal(75, summary.Net);
     }
 
+    [Fact]
+    public async Task PracticeDataIsOptInPrivateAndRepeatable()
+    {
+        await using var host = await TestHost.CreateAsync(new() { ["Seed:IncludeFundingExamples"] = "true" },
+            services =>
+            {
+                services.AddSingleton(new FundingOptions(true, 500000));
+                services.AddSingleton<IFundingProtector>(new FundingProtector(new EphemeralDataProtectionProvider()));
+            });
+        var snapshot = await host.Db(db => db.FundingCases.AsNoTracking().ToListAsync());
+        Assert.NotEmpty(snapshot);
+        await host.Run<RiseUp.DataAccess.Seed.DemoDataSeeder, bool>(async seed => { await seed.SeedAsync(); return true; });
+        Assert.Equal(snapshot.Count, await host.Db(db => db.FundingCases.CountAsync()));
+        Assert.All(snapshot, x => Assert.False(x.SenderLists || x.FounderLists));
+        var investor = await host.Investor();
+        var home = (await host.Run<IFundingFacade, Result<FundingDashboard>>(x => x.DashboardAsync(investor, default))).Value!;
+        Assert.Equal(300000, home.Trend("month").Last().Closing);
+    }
+
     private sealed class Hosted : IHostedPaymentGateway
     {
         public PaymentMode Mode { get; set; } = PaymentMode.HostedTest;

@@ -22,6 +22,16 @@
     var partial = f.Stage == Hold || f.Stage is CorrectInvestor or CorrectFounder;
     var eligible = Model.TermsAllowed;
 }
+@if (Model.Finance && !Model.Assigned)
+{
+    <div class="fund">
+        <a href="/funding" class="link">← Funding review</a>
+        <h1 class="mt4">RF-@f.Id · @FundingText.Label(f.Stage)</h1>
+        <p class="mt3">@Model.Pair.Investor → @f.Beneficiary · @Ui.Bdt(Model.Amount) · Simulation only</p>
+        <partial name="_Review" model="Model" />
+    </div>
+    return;
+}
 <div class="fund">
     <div class="fund-between">
         <a class="link" href="/funding">← @(Model.Finance ? "Funding review" : "Funding activity")</a>
@@ -35,11 +45,6 @@
     {
         <partial name="_Steps" model="@(f.Stage == Confirmed ? 6 : FundingRow.Step(f.Stage))" />
     }
-    @if (Model.Finance && !Model.Assigned)
-    {
-        <partial name="_Review" model="Model" />
-        return;
-    }
     @if (f.Stage is Confirmed or TestValidated or Refunded or Reversed && (!Model.Finance || Model.Assigned))
     {
         <a class="btn mt4" href="@url/receipt">View or print acknowledgment →</a>
@@ -47,6 +52,11 @@
     @if (f.DueUtc() is DateTime due)
     {
         <p class="sm mut mt4">@(f.Stage is Terms or Choose or BankProof or GatewayFailed ? "Unused terms expire" : "Escalates to Finance") · @Ui.Dhaka(due)</p>
+    }
+    @if (f.Stage == Closed && f.Events.LastOrDefault(x => x.Action is "Terms withdrawn" or "Founder declined terms" or
+        "Unused proposal expired" or "Finance closed the case without confirmation") is { } closed)
+    {
+        <p class="fund-note mt4"><strong>@closed.Action</strong> @closed.Note</p>
     }
     @if (f.Stage is Disputed or Appealed or Refunded or Reversed)
     {
@@ -108,10 +118,6 @@
                     <div><button class="btn" name="Command" value="release">Return to review queue</button></div>
                 </form>
             }
-        }
-        else if (Model.Finance && f.Stage is not (Hold or Review or Appealed or Disputed))
-        {
-            <partial name="_Review" model="Model" />
         }
     }
     @if (partial)
