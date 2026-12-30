@@ -14,8 +14,8 @@ public sealed class FundingController(IFundingFacade funding, IInvestmentFacade 
     [HttpGet("")]
     public async Task<IActionResult> Index(CancellationToken ct, string? order = null)
     {
-        var result = await funding.ListAsync(Actor, ct);
-        if (!string.IsNullOrEmpty(order) && result.Value?.FirstOrDefault(e => e.Case.Attempts.Any(a => a.OrderNumber == order)) is { } entry)
+        var result = await funding.DashboardAsync(Actor, ct);
+        if (!string.IsNullOrEmpty(order) && result.Value?.Entries.FirstOrDefault(e => e.Case.Attempts.Any(a => a.OrderNumber == order)) is { } entry)
             return Redirect($"/funding/{entry.Case.Id}");
         return result.IsSuccess ? View(result.Value) : Forbid();
     }
@@ -27,7 +27,8 @@ public sealed class FundingController(IFundingFacade funding, IInvestmentFacade 
         var room = await investments.GetAsync(Actor, startup, investor, ct);
         if (room.Value == null) return Forbid();
         var pending = (await funding.ListAsync(Actor, ct)).Value?.FirstOrDefault(x =>
-            x.Pair.StartupId == startup && x.Pair.InvestorId == investor && x.Case.Active);
+            x.Pair.StartupId == startup && x.Pair.InvestorId == investor &&
+            (x.Case.Active || x.Case.GatewayFlag || x.Case.Stage is Entities.Connections.FundingStatus.Disputed or Entities.Connections.FundingStatus.Appealed));
         return pending != null ? Redirect($"/funding/{pending.Case.Id}") : View(room.Value);
     }
 
@@ -65,6 +66,16 @@ public sealed class FundingController(IFundingFacade funding, IInvestmentFacade 
         if (result.Error.Code == ErrorCodes.Forbidden) return Forbid();
         Flash(result);
         return Redirect(result.IsSuccess ? $"/funding/{result.Value}" : $"/funding/{id}");
+    }
+
+    [HttpGet("statement.xlsx")]
+    public async Task<IActionResult> Workbook(CancellationToken ct)
+    {
+        if (!Actor.IsFounder && !Actor.IsInvestor) return Forbid();
+        var result = await funding.ListAsync(Actor, ct);
+        return result.Value is { } rows
+            ? File(FundingWorkbook.Create(rows), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "RiseUp-demo-funding.xlsx")
+            : Forbid();
     }
 
     [HttpGet("statement")]

@@ -1,0 +1,37 @@
+@model FundingDashboard
+@{
+    var period = Context.Request.Query["period"].ToString();
+    var history = Model.Trend(period);
+    var peak = Math.Max(1m, history.Max(x => x.Closing));
+    var portfolio = Model.Entries.Where(x => x.Case.Stage == Confirmed).ToList();
+    var net = portfolio.Sum(x => x.Case.NetPaisa);
+}
+@if (net > 0 || history.Any(x => x.Movement != 0 || x.Closing != 0))
+{
+    <section class="sect mt6" id="trend">
+        <div class="fund-between">
+            <h2>Net funding over time</h2>
+            <div class="row g3 sm"><a class="link" href="?period=month#trend">Monthly</a><a class="link" href="?period=quarter#trend">Quarterly</a><a class="link" href="?period=year#trend">Yearly</a></div>
+        </div>
+        <p class="mut sm mt3">Closing balances and net changes by decision date in Dhaka. The last period is still open.</p>
+        @foreach (var point in history)
+        {
+            var label = period switch { "year" => point.Start.Year.ToString(), "quarter" => $"Q{1 + (point.Start.Month - 1) / 3} {point.Start.Year}", _ => point.Start.ToString("MMM yyyy") };
+            <div class="fund-chart">
+                <span>@label</span>
+                <progress aria-label="@label closing balance" value="@point.Closing.ToString(System.Globalization.CultureInfo.InvariantCulture)" max="@peak.ToString(System.Globalization.CultureInfo.InvariantCulture)"></progress>
+                <b>@Ui.Bdt(point.Closing)</b>
+                <small>@(point.Movement > 0 ? "+" : "")@Ui.Bdt(point.Movement)</small>
+            </div>
+        }
+        @if (net > 0)
+        {
+            <details class="fund-detail"><summary>Funding by round and investment type</summary>
+                @foreach (var g in portfolio.GroupBy(x => (x.Case.Contract?.Round, x.Case.Contract?.InvestmentType)))
+                {
+                    <div class="fund-between fund-partner"><span>@(g.Key.Round ?? "Unspecified") · @g.Key.InvestmentType</span><b>@Ui.Bdt(g.Sum(x => x.Case.NetPaisa) / 100m)</b></div>
+                }
+            </details>
+        }
+    </section>
+}

@@ -1,0 +1,12 @@
+@model int
+@{
+    var labels = new[] { "Offer", "Accept", "Transfer", "Receive", "Verify & confirm" };
+}
+<ol class="fund-steps" aria-label="Funding steps">
+    @for (var i = 1; i <= labels.Length; i++)
+    {
+        <li class="@(i < Model ? "done" : "")" aria-current="@(i == Model ? "step" : null)">
+            <span>@(i < Model ? "✓" : i.ToString())</span> @labels[i - 1]
+        </li>
+    }
+</ol>

@@ -35,7 +35,16 @@ async function run(browser) {
     const investor = await login(browser, 'sadia@padmavc.example');
     const founder = await login(browser, 'farhan@nodifreight.example');
     const finance = await login(browser, 'finance@riseup.example');
-    await investor.goto('/funding/start/1/1');
+    for (const [page, role] of [[investor, 'investor'], [founder, 'founder'], [finance, 'finance']]) {
+        await page.goto('/funding');
+        await page.locator('.fund-find').waitFor();
+        for (const width of [390, 768, 1440]) {
+            await page.setViewportSize({width, height: 960});
+            await checkPage(page, role + '-funding-' + width);
+        }
+    }
+    await investor.locator('a[href="/funding/start/1/1"]').first().click();
+    await investor.waitForURL('**/funding/start/1/1');
     assert.equal(new URL(investor.url()).pathname, '/funding/start/1/1', 'Use a demo with no open case');
     const proposal = investor.locator('form[action="/funding/start/1/1"]');
     await proposal.locator('[name=InvestmentType]').selectOption('Equity');
@@ -73,6 +82,10 @@ async function run(browser) {
     await act(investor,'bank');
     await act(investor,'receipt');
     await act(founder,'deposit');
+    for (const page of [founder, finance]) {
+        await page.goto(room);
+        assert.ok(!(await page.content()).includes(reference + '-TX'));
+    }
     await act(finance,'claim');
     await act(finance,'match');
     await act(investor,'agree');

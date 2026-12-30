@@ -60,3 +60,32 @@
 
 .fund-overview h3{margin:24px 0 10px}
 .fund-overview progress{margin-bottom:12px}
+
+.fund-jump{display:flex;flex-wrap:wrap;gap:12px 20px;margin-block:16px;font-size:var(--fs-15)}
+.fund-priority{display:grid;gap:12px;background-color:var(--brand);color:var(--on-brand);border-radius:var(--r-l);padding:clamp(18px,3vw,32px)}
+.fund-priority .btn{background:var(--paper);color:var(--ink)}
+.fund-steps,.fund-approvals{display:flex;flex-wrap:wrap;gap:10px;list-style:none;padding:0;margin:20px 0}
+.fund-steps li,.fund-approvals li{flex:1 1 115px;border-top:3px solid var(--line);padding:10px 0;font-size:var(--fs-13);color:var(--ink-2)}
+.fund-steps [aria-current],.fund-steps .done,.fund-approvals li{border-color:var(--action);color:var(--leaf-ink)}
+.fund-steps [aria-current]{font-weight:700;background:var(--leaf-tint);padding-inline:8px}
+.fund-steps span{font-weight:700;margin-inline-end:6px}
+.fund-find,.fund-item,.fund-chart,.fund-case{display:grid;align-items:center;gap:10px;min-width:0}
+.fund-find{grid-template-columns:minmax(180px,2fr) 1fr 1fr auto auto}
+.fund-item,.fund-detail,.fund-chart,.fund-case{padding:14px 0;border-bottom:1px solid var(--line)}
+.fund-item{gap:3px}
+.fund-item span,.fund-case small{color:var(--ink-2);font-size:var(--fs-13);display:block;margin-top:4px}
+.fund-item:hover b,.fund-detail summary:hover{color:var(--link)}
+.fund-detail summary{cursor:pointer;font-weight:600}
+.fund-detail[open] summary{margin-bottom:12px}
+.fund-chart{grid-template-columns:100px minmax(0,1fr) 1fr 1fr}
+.fund-chart progress{width:100%;accent-color:var(--action)}
+.fund-case{grid-template-columns:1.3fr 1fr auto}
+.fund .tabs{display:flex;flex-wrap:wrap;gap:12px}
+.fund .tabs a{padding:6px 0}
+.fund :is(section,details,form)[id]{scroll-margin-top:90px}
+@media(max-width:900px){
+ .fund-find,.fund-chart,.fund .fund-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fund-find [type=search]{grid-column:1/-1}
+ .fund-case{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){.fund .fund-fields{grid-template-columns:1fr}.fund-overview{padding:14px}}

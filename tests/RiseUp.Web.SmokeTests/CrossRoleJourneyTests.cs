@@ -405,6 +405,8 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         using var finance = await Login("finance@riseup.example");
         using var other = await Login("imran@angel.example");
         var before = await Balance();
+        Assert.Contains("/funding/start/1/1", await investor.GetStringAsync("/funding"));
+        Assert.DoesNotContain("/funding/start/1/1", await founder.GetStringAsync("/funding"));
         const string start = "/funding/start/1/1";
         var html = await investor.GetStringAsync(start);
         var date = DateTime.UtcNow.ToString("yyyy-MM-dd");
@@ -429,6 +431,9 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
             Assert.Equal(command == "partial-refund" ? "/funding" : url, next);
         }
         Assert.Contains("Open-ended", await founder.GetStringAsync(url));
+        Assert.Contains("Review offer", await founder.GetStringAsync("/funding?tab=action"));
+        Assert.DoesNotContain($"href=\"{url}\"", await other.GetStringAsync("/funding?tab=action"));
+        Assert.Contains("No cases match", await founder.GetStringAsync("/funding?q=nonexistent-case"));
         Assert.Contains("Equity", await founder.GetStringAsync(url));
         await Act(founder, "accept");
         Assert.Contains("Complete business verification", await founder.GetStringAsync(url));
@@ -442,6 +447,8 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.DoesNotContain("TEST-123", creditPage);
         Assert.Contains("name=\"Declared\"", creditPage);
         await Act(founder, "deposit");
+        Assert.DoesNotContain("TEST-123", await founder.GetStringAsync(url));
+        Assert.DoesNotContain("TEST-123", await finance.GetStringAsync(url));
         Assert.Contains("Funding review", await finance.GetStringAsync("/funding"));
         await Act(finance, "claim");
         await Act(finance, "match");
@@ -483,7 +490,9 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         await Act(founder, "visibility", true, true);
         Assert.Contains("Amount publicly visible", await founder.GetStringAsync(url));
         await Profiles(true, true);
+        Assert.Contains("Amount publicly visible", await founder.GetStringAsync("/funding"));
         await Act(investor, "visibility");
+        Assert.DoesNotContain("Amount publicly visible", await founder.GetStringAsync("/funding"));
         Assert.Contains("Kept private", await investor.GetStringAsync(url));
         await Profiles(false, false);
         var receipt = await founder.GetStringAsync(url + "/receipt");
@@ -503,6 +512,19 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await finance.GetAsync(url + "/receipt")).StatusCode);
         Assert.Contains("Partial refunds", await founder.GetStringAsync(url + "/receipt"));
         Assert.Contains("Net confirmed", await investor.GetStringAsync("/funding/statement"));
+        var dashboard = await investor.GetStringAsync("/funding?tab=returned&period=quarter");
+        Assert.Contains("Net funding over time", dashboard);
+        Assert.Contains("Propose another installment", dashboard);
+        Assert.Contains("My recent decisions", await finance.GetStringAsync("/funding"));
+        Assert.DoesNotContain("TEST-123", dashboard);
+        Assert.False((await finance.GetAsync("/funding/statement.xlsx")).IsSuccessStatusCode);
+        using (var book = new System.IO.Compression.ZipArchive(new MemoryStream(await investor.GetByteArrayAsync("/funding/statement.xlsx"))))
+        {
+            using var reader = new StreamReader(book.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+            var xml = await reader.ReadToEndAsync();
+            Assert.Contains("1199874.75", xml);
+            Assert.DoesNotContain("TEST-123", xml);
+        }
         var installment = await investor.GetStringAsync(url);
         Assert.Contains("Your approval needed", installment);
         Assert.DoesNotContain("Withdraw approval", installment);

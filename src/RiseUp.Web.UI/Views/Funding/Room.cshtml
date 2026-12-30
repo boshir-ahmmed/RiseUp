@@ -22,6 +22,16 @@
     var partial = f.Stage == Hold || f.Stage is CorrectInvestor or CorrectFounder;
     var eligible = Model.TermsAllowed;
 }
+@if (Model.Finance && !Model.Assigned)
+{
+    <div class="fund">
+        <a href="/funding" class="link">← Funding review</a>
+        <h1 class="mt4">RF-@f.Id · @FundingText.Label(f.Stage)</h1>
+        <p class="mt3">@Model.Pair.Investor → @f.Beneficiary · @Ui.Bdt(Model.Amount) · Simulation only</p>
+        <partial name="_Review" model="Model" />
+    </div>
+    return;
+}
 <div class="fund">
     <div class="fund-between">
         <a class="link" href="/funding">← @(Model.Finance ? "Funding review" : "Funding activity")</a>
@@ -31,6 +41,10 @@
         <div><h1>@title</h1><p class="mut">RF-@f.Id · @Model.Pair.Investor → @f.Beneficiary</p></div>
         <span class="fund-status @(partial ? "issue" : f.Active ? "todo" : "")">@FundingText.Label(f.Stage)</span>
     </header>
+    @if (f.Stage is not (Closed or Reversed or Refunded or TestValidated or GatewayPending or Hold or Appealed or Disputed))
+    {
+        <partial name="_Steps" model="@(f.Stage == Confirmed ? 6 : FundingRow.Step(f.Stage))" />
+    }
     @if (f.Stage is Confirmed or TestValidated or Refunded or Reversed && (!Model.Finance || Model.Assigned))
     {
         <a class="btn mt4" href="@url/receipt">View or print acknowledgment →</a>
@@ -38,6 +52,11 @@
     @if (f.DueUtc() is DateTime due)
     {
         <p class="sm mut mt4">@(f.Stage is Terms or Choose or BankProof or GatewayFailed ? "Unused terms expire" : "Escalates to Finance") · @Ui.Dhaka(due)</p>
+    }
+    @if (f.Stage == Closed && f.Events.LastOrDefault(x => x.Action is "Terms withdrawn" or "Founder declined terms" or
+        "Unused proposal expired" or "Finance closed the case without confirmation") is { } closed)
+    {
+        <p class="fund-note mt4"><strong>@closed.Action</strong> @closed.Note</p>
     }
     @if (f.Stage is Disputed or Appealed or Refunded or Reversed)
     {
@@ -58,6 +77,15 @@
             You can agree on terms while registration is in progress.
             <a class="link" href="@(founder ? "/verification" : $"/startups/{Model.Pair.StartupId}#business-verification")">Review business checks →</a>
         </p>
+    }
+    @if (Model.OpenDispute)
+    {
+        <p class="fund-note alert">A dispute is open for this connection. New transfers and final approvals are paused.
+            <a class="link" href="/funding?tab=hold">Review issues →</a></p>
+    }
+    @if (Model.PastPaymentDate)
+    {
+        <p class="fund-note alert">The payment date has passed. New payments need fresh terms.</p>
     }
     @if (Model.OtherGatewayReview)
     {
@@ -90,10 +118,6 @@
                     <div><button class="btn" name="Command" value="release">Return to review queue</button></div>
                 </form>
             }
-        }
-        else if (Model.Finance && f.Stage is not (Hold or Review or Appealed or Disputed))
-        {
-            <partial name="_Review" model="Model" />
         }
     }
     @if (partial)
@@ -131,6 +155,11 @@
         }
         else if (f.Stage is InvestorTotal or FounderTotal or Confirmed)
         {
+            <ol class="fund-approvals" aria-label="Final approvals">
+                <li>✓ Finance matched evidence</li>
+                <li>@(f.Stage == InvestorTotal ? "Pending" : "✓") Investor approval</li>
+                <li>@(f.Stage == Confirmed ? "✓" : "Pending") Founder approval</li>
+            </ol>
             <div class="weave fund-sum">
                 <span>@(f.Stage == Confirmed ? "Demo total at confirmation" : "Proposed demo total")</span>
                 <strong>@Ui.Bdt(Model.Total)</strong>
@@ -178,7 +207,7 @@
                     <h2>Check the agreement</h2>
                     <p>Review the amount, purpose and sample business account alongside the agreement. No funds move when you approve.</p>
                     <label class="check"><input type="checkbox" name="Declared" value="true" required /> These terms and the demo recipient are correct.</label>
-                    <div><button class="btn pri" name="Command" value="accept" disabled="@(!eligible)">Confirm terms</button></div>
+                    <div><button class="btn pri" name="Command" value="accept" disabled="@(!eligible || Model.PastPaymentDate)">Confirm terms</button></div>
                 </form>
             }
             else
@@ -197,7 +226,16 @@
         {
             <form method="post" action="@url/act" asp-antiforgery="true">
                 <input type="hidden" name="Version" value="@f.Version" />
-                <button class="btn" name="Command" value="cancel">@(founder ? "Decline terms" : "Withdraw proposal")</button>
+                <label class="field">Reason for declining or withdrawing (optional, shared with both parties)
+                    <input name="Note" class="input" maxlength="400" /></label>
+                <button class="btn mt3" name="Command" value="cancel">@(founder ? "Decline terms" : "Withdraw proposal")</button>
+            </form>
+        }
+        @if (founder && f.Stage == CorrectFounder && f.ReviewerId == null && Model.Credit?.Note == FundingCase.ReferenceMismatch)
+        {
+            <form method="post" action="@url/act" asp-antiforgery="true">
+                <input type="hidden" name="Version" value="@f.Version" />
+                <button class="btn" name="Command" value="recheck">Mine is correct · Ask the investor to recheck</button>
             </form>
         }
         @if (!Model.Finance && f.Stage is GatewayPending or Deposit or CorrectFounder or CorrectInvestor or Review or InvestorTotal or FounderTotal)
@@ -221,9 +259,9 @@
                 <div><button class="btn" name="Command" value="@(f.Stage == Confirmed ? "challenge" : "appeal")">Send to Finance</button></div>
             </form>
         }
-        @if (investor && f.Stage == Confirmed && Model.Remaining > 0 && !Model.NeedsReconciliation && !Model.OtherGatewayReview)
+        @if (Model.CanAddInstallment)
         {
-            <form method="post" action="@url/installment" asp-antiforgery="true" class="sect stack g3">
+            <form method="post" id="installment" action="@url/installment" asp-antiforgery="true" class="sect stack g3">
                 <h2>Propose another installment</h2>
                 <p>@Ui.Bdt(Model.Remaining) available under @f.Agreement. Each installment needs fresh approval and its own evidence.</p>
                 <input type="hidden" name="key" value="@Guid.NewGuid()" />
@@ -232,7 +270,7 @@
                 <div><button class="btn pri">Send installment for review</button></div>
             </form>
         }
-        @if (!f.Active && investor && !Model.NeedsReconciliation && !Model.OtherGatewayReview && f.Stage is not (Disputed or Appealed))
+        @if (!f.Active && investor && !Model.OtherActive && !Model.OpenDispute && !Model.NeedsReconciliation && !Model.OtherGatewayReview && f.Stage is not (Disputed or Appealed))
         {
             <a class="link" href="/funding/start/@Model.Pair.StartupId/@Model.Pair.InvestorId">Start another funding case →</a>
         }
@@ -258,7 +296,7 @@
                     <div><dt>Agreed</dt><dd>@f.AgreedOn.ToString("dd MMM yyyy")</dd></div>
                     <div><dt>Purpose</dt><dd>@f.Purpose</dd></div>
                     <div><dt>Sample bank</dt><dd>Delta Demo · •• 4821</dd></div>
-                    @if ((!founder || Model.Credit != null) && Model.Debit is { } receipt)
+                    @if (Model.CanReadDebit && Model.Debit is { } receipt)
                     {
                         <div><dt>Sent</dt><dd>@Ui.Bdt(receipt.AmountPaisa / 100m)</dd></div>
                         <div><dt>Reference</dt><dd>@receipt.Reference</dd></div>
@@ -266,7 +304,7 @@
                 </dl>
                 @if (!Model.Finance) { <a class="link sm" href="/investments/@Model.Pair.StartupId/@Model.Pair.InvestorId">Investment record →</a> }
             </div>
-            @if (f.Attempts.Count > 0)
+            @if (f.Attempts.Count > 0 && (!Model.Finance || Model.Assigned))
             {
                 <section class="sect">
                     <h2>Checkout history</h2>
@@ -287,7 +325,7 @@
                     }
                 </section>
             }
-            <section class="sect">
+            <section class="sect" id="history">
                 <h2>Case history</h2>
                 <ol class="fund-history">
                 @foreach (var e in f.Events.AsEnumerable().Reverse())
@@ -295,7 +333,7 @@
                     <li><b>@e.Action</b><div class="sm mut">@Ui.Dhaka(e.CreatedAtUtc)</div>
                     @if (e.Action == FundingCase.GatewayReviewed) { <p class="sm">@e.Reference</p> }
                     @if (e.Action == FundingCase.PartialRefund) { <p class="sm">@Ui.Bdt(e.AmountPaisa / 100m)</p> }
-                    @if (e.Note != null) { <p class="sm">@e.Note</p> }
+                    @if (e.Note != null && (!Model.Finance || Model.Assigned)) { <p class="sm">@e.Note</p> }
                     @if (e.Fingerprint != null && (Model.Assigned || e.ActorId == CurrentActor.From(User).AccountId))
                     { <a class="link sm" href="@url/file/@e.Id">Download private PDF</a> }
                     </li>
