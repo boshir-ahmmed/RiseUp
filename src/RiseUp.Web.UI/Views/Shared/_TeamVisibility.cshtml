@@ -1,5 +1,5 @@
 @model (int Id, bool Show, bool FromStartup)
-<form class="stack team-visibility-form" method="post" action="/team/@Model.Id/visibility" asp-antiforgery="true">
+<form data-edits="Visibility saved" class="stack team-visibility-form" method="post" action="/team/@Model.Id/visibility" asp-antiforgery="true">
     <input type="hidden" name="fromStartup" value="@Model.FromStartup.ToString().ToLowerInvariant()" />
     <div class="row wrap sb">
         <label class="check"><input type="checkbox" role="switch" name="show" value="true" checked="@Model.Show" /> Show on startup page</label>

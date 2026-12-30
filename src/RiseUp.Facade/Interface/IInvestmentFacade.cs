@@ -6,7 +6,14 @@ using RiseUp.Framework.Results;
 namespace RiseUp.Facade.Investments;
 
 public sealed record InvestmentUpdate(int Id, decimal AmountBdt, DateOnly AsOf, InvestmentDecision Decision, bool ProposedByMe, bool HasEvidence, bool MyPublicationConsent = false, bool MyAmountConsent = false);
-public sealed record InvestmentRoom(int StartupId, string Startup, int InvestorId, string Investor, InvestmentUpdate? Latest, InvestmentUpdate? Published);
+public sealed record InvestmentRoom(int StartupId, string Startup, int InvestorId, string Investor, InvestmentUpdate? Latest, InvestmentUpdate? Published,
+    SharingState? Sharing = null);
+
+public readonly record struct SharingChoice(bool Saved, bool List, bool Amount);
+public sealed record SharingState(SharingChoice Mine, SharingChoice Other, bool Listed)
+{
+    public bool AmountVisible => Listed && Mine.Amount && Other.Amount;
+}
 
 public interface IInvestmentFacade
 {

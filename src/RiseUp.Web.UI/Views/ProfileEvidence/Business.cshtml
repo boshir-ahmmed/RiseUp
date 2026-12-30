@@ -49,6 +49,12 @@
         </aside>
         <div class="stack">
         @if (Model.Error != null) { <div class="note holud" role="alert">@Model.Error</div> }
+        @if (!c.Reviewer && BusinessForms.IsSubmitted(item))
+        {
+            <div class="note leaf" role="status"><partial name="_Icon" model='"check"' /><div><strong>Submitted for review</strong>
+                <p class="sm">Your details are with the verification team. You can review them below. No further action is needed unless the team requests an update.</p></div>
+            </div>
+        }
         @if (item.ReviewNote != null) {
             <div class="note @(verified ? "nil" : "holud")"><div><strong>Reviewer message</strong><p>@item.ReviewNote</p></div></div>
         }

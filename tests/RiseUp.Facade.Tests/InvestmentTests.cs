@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using RiseUp.Facade.Common;
 using RiseUp.Facade.Investments;
 using RiseUp.Facade.Media;
@@ -46,6 +47,13 @@ public class InvestmentTests
         Assert.Empty(await Run(f => f.ForInvestorAsync(i, default)));
         Assert.True((await Run(f => f.PublicationConsentAsync(investor, s, i, first, true, false, default))).IsSuccess);
         Assert.Null(Assert.Single(await Run(f => f.ForInvestorAsync(i, default))).AmountBdt);
+        var state = (await Run(f => f.GetAsync(founder, s, i, default))).Value!.Sharing!;
+        Assert.True(state.Listed);
+        Assert.True(state.Mine.Amount);
+        Assert.False(state.Other.Amount);
+        Assert.False(state.AmountVisible);
+        Assert.True((await Run(f => f.PublicationConsentAsync(investor, s, i, first, true, false, default))).IsSuccess);
+        Assert.Equal(2, await h.Db(db => db.AdminAudit.CountAsync(a => a.Action == "Investment publication consent" && a.Target == $"investment:{first}")));
         Assert.True((await Run(f => f.PublicationConsentAsync(investor, s, i, first, true, true, default))).IsSuccess);
         var published = Assert.Single(await Run(f => f.ForInvestorAsync(i, default)));
         Assert.Equal(published, Assert.Single(await Run(f => f.ForStartupAsync(s, default))));
@@ -63,6 +71,10 @@ public class InvestmentTests
         Assert.True((await Propose(founder, second, 180000m)).IsSuccess);
         Assert.True((await Decide(investor, await Latest(), true)).IsSuccess);
         var third = await Latest();
+        Assert.True((await Run(f => f.PublicationConsentAsync(founder, s, i, first, false, false, default))).IsFailure);
+        var updated = (await Run(f => f.GetAsync(founder, s, i, default))).Value!.Sharing!;
+        Assert.False(updated.Mine.Saved);
+        Assert.False(updated.Other.Saved);
         Assert.Empty(await Run(f => f.ForStartupAsync(s, default)));
         Assert.True((await Run(f => f.PublicationConsentAsync(founder, s, i, third, true, true, default))).IsSuccess);
         Assert.True((await Run(f => f.PublicationConsentAsync(investor, s, i, third, true, true, default))).IsSuccess);

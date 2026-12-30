@@ -5,7 +5,9 @@
     var c = state.Checks;
     var pitch = Context.Request.Query["pitch"].ToString();
     var returnId = int.TryParse(pitch, out var id) && id > 0 && actor.IsInvestor ? id : 0;
-    var identity = state.IsVerified ? "Verified" : c.Identity switch
+    var pendingAffiliation = Model is EvidencePageViewModel page && actor.IsInvestor &&
+        page.Items.Any(e => e.InvestorId == actor.InvestorId && e.AwaitingReview);
+    var identity = Model is VerificationPageViewModel { Identity.AwaitingReview: true } ? "In review" : state.IsVerified ? "Verified" : c.Identity switch
     {
         VerificationStatus.Pending => "In review",
         VerificationStatus.Rejected => "Review feedback",
@@ -26,7 +28,7 @@
         }
         else
         {
-            <a href="@evidence"><strong>Affiliation</strong><span>@(c.AffiliationVerified ? "Approved" : "Review evidence")</span></a>
+            <a href="@evidence"><strong>Affiliation</strong><span>@(pendingAffiliation ? "In review" : c.AffiliationVerified ? "Approved" : "Review evidence")</span></a>
             <a href="/settings#investment-preferences"><strong>Pitch preferences</strong><span>@(!c.IntakeConfigured ? "Review requirements" : c.Receiving && state.IsVerified ? "Receiving pitches" : "Receiving off")</span></a>
         }
     </nav>

@@ -8,7 +8,7 @@
 }
 @if (Model.FounderLegalName is not null)
 {
-    <form class="card pad stack" method="post" action="/me/public-name" asp-antiforgery="true">
+    <form class="card pad stack" method="post" action="/me/public-name" data-edits="Name saved" asp-antiforgery="true">
         <label class="field"><span>Public name (optional)</span><input class="input" name="publicName" maxlength="60" value="@Model.PublicName" autocomplete="nickname" aria-describedby="public-name-help" /></label>
         <p class="sm mut" id="public-name-help">Choose the name shown on your startup page, comments and conversations. If you leave it blank, your public label is “Founder”. Your legal name stays private.</p>
         <div><button class="btn">Save public name</button></div>
@@ -36,12 +36,12 @@
         @if (Model.ListingStatus?.IsCofounder == true) { <a class="link" href="/profile-evidence">Verify co-founder identity</a> }
         <p>Your name, role, photo and professional details can appear on your startup’s public page after you approve and your founder selects your listing for display.</p>
         <form method="post" action="/team/listing-consent" asp-antiforgery="true">@if (Model.ListingStatus?.MemberApproved != true) { <button class="btn pri" name="approve" value="true">Approve my listing</button> }
-            else { <button class="btn" name="approve" value="false">Keep my listing private</button> }</form>
+            else { <button class="btn" name="approve" value="false">Withdraw listing approval</button> }</form>
     </section>
 }
 
 @if (!Model.IsTeamMember && !Model.IsAdmin) {
     <section class="sect stack"><h2>Contact sharing</h2><p>Your email is shared automatically after a connection is accepted. Phone sharing is optional.</p>
-        <form method="post" action="/me/contact-sharing" asp-antiforgery="true"><label class="check"><input type="checkbox" name="share" value="true" checked="@(!Model.HideContactPhone)" /> Share my phone with accepted connections</label><button class="btn pri">Save contact preference</button></form>
+        <form method="post" action="/me/contact-sharing" data-edits="Preference saved" asp-antiforgery="true"><label class="check"><input type="checkbox" name="share" value="true" checked="@(!Model.HideContactPhone)" /> Share my phone with accepted connections</label><button class="btn pri">Save contact preference</button></form>
     </section>
 }

@@ -3,6 +3,7 @@
 @{ Layout = "_AppLayout"; ViewData["Title"] = "Business and affiliation evidence"; var actor = CurrentActor.From(User);
     var other = Model.Items.Where(e => e.StartupId == null || !e.Required && e.SubmittedDetails == null ||
         e.SubmittedDetails == null && (e.StorageKey != null || e.ReferenceUrl != null)).ToList();
+    var affiliation = actor.IsInvestor ? other.Where(e => e.InvestorId == actor.InvestorId).MaxBy(e => e.Id) : null;
     var reviewer = actor.IsAdmin(AdminRole.VerificationAdmin) || actor.IsAdmin(AdminRole.SuperAdmin); }
 <section class="profile-page"><div>
 <header class="head"><div><h1>@(actor.IsTeamMember ? "Team identity" : actor.IsInvestor ? "Organization and role" : actor.IsFounder ? "Business verification" : "Business and affiliation evidence")</h1><p>Files, official references and review notes stay private. Document verification is separate from founder identity.</p></div></header>
@@ -36,17 +37,39 @@
     <p class="mut mb4">Submit each file separately. Replacing evidence resets your identity check until review. <a class="link" href="/me/edit#identity">Review public listing consent</a></p>
     <div class="grid cols-2">
     @foreach (var selfie in new[] { false, true }) {
-        <form class="card pad stack" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
+        var previous = other.Where(e => selfie ? e.Label == "Selfie" : e.Label is "NID" or "Passport").MaxBy(e => e.Id);
+        var received = previous is { AwaitingReview: true } or { Approved: true };
+        <section class="card pad stack">
             <h2>@(selfie ? "2. Selfie" : "1. Government ID")</h2>
+            @if (previous != null)
+            {
+                <a class="link sm" href="#evidence-@previous.Id">@(previous.AwaitingReview ? "Received · Waiting for review" :
+                    previous.Approved ? "View approval and expiry" : "Review feedback") →</a>
+            }
+            <details open="@(!received)" class="review-action">
+            <summary class="link">@(received ? "Replace document" : "Upload document")</summary>
+        <form class="stack mt3" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
             @if (selfie) { <input type="hidden" name="label" value="Selfie" /> }
             else { <label class="field">ID type<select class="input" name="label"><option>NID</option><option>Passport</option></select></label> }
             <label class="field">@(selfie ? "JPEG or PNG" : "PDF, JPEG or PNG") · up to 10 MB<input class="input" type="file" name="file" accept="@(selfie ? ".jpg,.jpeg,.png" : ".pdf,.jpg,.jpeg,.png")" required /></label>
             <button class="btn pri">Submit @(selfie ? "selfie" : "ID")</button>
         </form>
+        </details>
+        </section>
     }
     </div>
 } else if (actor.IsFounder || actor.IsInvestor) {
-    <details open="@actor.IsInvestor" class="card pad"><summary>@(actor.IsFounder ? "Add optional supporting evidence" : actor.IsInvestor ? "Verify organization and role" : "Verify co-founder identity")</summary>
+    @if (affiliation != null)
+    {
+        <div class="card pad stack g2">
+            <h2>@affiliation.Label</h2>
+            <p>@(affiliation.AwaitingReview ? "Affiliation submitted · Waiting for review" :
+                affiliation.Approved && !(affiliation.ExpiresAtUtc <= Clock.UtcNow) ? "Affiliation approved" :
+                "Review your affiliation")</p>
+            <a class="link sm" href="#evidence-@affiliation.Id">View details and feedback →</a>
+        </div>
+    }
+    <details open="@(actor.IsInvestor && affiliation == null)" class="card pad review-action"><summary>@(actor.IsFounder ? "Add optional supporting evidence" : affiliation == null ? "Verify organization and role" : "Submit a different affiliation")</summary>
     <form class="stack mt4" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
         @if (actor.IsInvestor) {
             <input type="hidden" name="pitch" value="@Context.Request.Query["pitch"]" />
@@ -87,7 +110,9 @@ else if (reviewer) { <p class="card empty">No other evidence to review.</p> }
                 <details><summary>Retire an additional or legacy requirement</summary><form class="stack" method="post" action="/profile-evidence/@item.Id/retire" asp-antiforgery="true"><p>Evidence remains private. A revised checklist needs fresh scope confirmation.</p><label class="field"><span>Why it no longer applies</span><textarea class="input" name="reason" minlength="20" maxlength="1000" required></textarea></label><button class="btn">Retire requirement</button></form></details>
             }
             @if (item.StorageKey is not null) { <form method="post" action="/profile-evidence/@item.Id/preview" asp-antiforgery="true"><button class="btn">Preview private evidence</button></form> }
-            @if (!item.InvestorId.HasValue || item.AwaitingReview) {
+            @if (item.AwaitingReview || !item.InvestorId.HasValue) {
+                <details class="review-action" open="@item.AwaitingReview">
+                <summary class="link">@(item.AwaitingReview ? "Review submission" : "Revisit decision")</summary>
                 <form class="stack" method="post" action="/profile-evidence/@item.Id/review" asp-antiforgery="true">
                     <input type="hidden" name="version" value="@item.Version" />
                     <input type="hidden" name="required" value="@item.Required.ToString().ToLowerInvariant()" />
@@ -99,15 +124,20 @@ else if (reviewer) { <p class="card empty">No other evidence to review.</p> }
                     <label class="field"><span>Decision reason</span><textarea class="input" name="note" minlength="5" maxlength="1000" required></textarea></label>
                     <div class="row wrap"><button class="btn pri" name="approve" value="true">Approve</button><button class="btn" name="approve" value="false">Request correction</button></div>
                 </form>
+                </details>
             }
         } else if (item.Required && actor.IsFounder && item.LegalStructure == Model.OwnerStructure) {
             <a href="/profile-evidence/business/@item.Id">View current check</a>
         } else if (actor.IsTeamMember) { <p>Use the ID and selfie forms above to submit new evidence.</p> } else if (actor.IsFounder && item.LegalStructure != Model.OwnerStructure) { <p class="sm mut">Historical checklist. Use the current legal structure’s rows for new submissions.</p> } else {
-            <form class="stack" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
+            <details class="review-action" open="@(!item.AwaitingReview && (!item.Approved || expired))">
+            <summary class="link">@(item.AwaitingReview ? "Replace submission" : item.Approved ? "Update or renew evidence" : "Submit corrected evidence")</summary>
+            <form class="stack mt3" method="post" action="/profile-evidence" enctype="multipart/form-data" asp-antiforgery="true">
+                @if (actor.IsInvestor) { <input type="hidden" name="pitch" value="@Context.Request.Query["pitch"]" /> }
                 <input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="label" value="@item.Label" />
                 <label class="field"><span>Official reference</span><input class="input" type="url" name="referenceUrl" maxlength="200" /></label>
                 <label class="field"><span>@(item.Approved ? "Renewal evidence" : "Upload evidence")</span><input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" /></label><button class="btn">Submit for review</button>
             </form>
+            </details>
         }
     </section>
 }

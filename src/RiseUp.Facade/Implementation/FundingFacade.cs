@@ -249,7 +249,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             case "challenge" when (investor || founder) && f.Stage == Confirmed:
                 f.ReviewerId = null;
                 f.SenderLists = f.FounderLists = f.SenderDiscloses = f.FounderDiscloses = false;
-                return await Move(Disputed, "Confirmed transfer disputed");
+                return await Move(Disputed, FundingCase.DisputeOpened);
             case "appeal" when (investor || founder) && f.Stage is Refunded or Reversed &&
                 !f.Events.Any(e => e.Action == "Decision appealed"):
                 f.ReviewerId = null;
@@ -308,6 +308,9 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             case "confirm" when founder && f.Stage == FounderTotal:
                 return await Move(Confirmed, "Both parties confirmed the demo investment");
             case "visibility" when (investor || founder) && f.Stage == Confirmed:
+                var mine = room.Sharing.Mine;
+                if (mine.Saved && mine.List == input.List && mine.Amount == (input.List && input.Disclose))
+                    return Result.Success("Your sharing choices are already saved.");
                 var wasShared = Shared(f);
                 var wasDisclosed = wasShared && f.FounderDiscloses && f.SenderDiscloses;
                 if (investor) { f.SenderLists = input.List; f.SenderDiscloses = input.List && input.Disclose; }

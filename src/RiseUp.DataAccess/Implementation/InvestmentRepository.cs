@@ -7,6 +7,13 @@ namespace RiseUp.DataAccess.Repositories;
 
 public sealed class InvestmentRepository(RiseUpDbContext db) : Repository<InvestmentRevision>(db), IInvestmentRepository
 {
+    // The consent flags alone cannot distinguish an explicit private choice from no response.
+    // History is used for the UI only. It never grants publication.
+    public Task<List<int>> PublicationRespondentsAsync(int revisionId, CancellationToken ct) =>
+        Db.AdminAudit.Where(a => a.Target == $"investment:{revisionId}" && a.Action == "Investment publication consent"
+                && a.ActorAccountId.HasValue)
+            .Select(a => a.ActorAccountId!.Value).Distinct().ToListAsync(ct);
+
     public Task<InvestmentRevision?> LatestAsync(int connectionId, bool confirmedOnly, CancellationToken ct) =>
         Set.AsNoTracking().Where(r => r.ConnectionId == connectionId && (!confirmedOnly || r.Decision == InvestmentDecision.Confirmed))
             .OrderByDescending(r => r.Id).FirstOrDefaultAsync(ct);

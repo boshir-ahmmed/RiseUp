@@ -32,7 +32,21 @@ public sealed class InvestmentFacade(IInvestmentRepository investments, IConnect
         var published = latest?.Decision == InvestmentDecision.Confirmed ? latest : await investments.LatestAsync(pair.ConnectionId, true, ct);
         InvestmentUpdate? Row(InvestmentRevision? r) => r is null ? null :
             new(r.Id, r.AmountPaisa / 100m, r.AsOf, r.Decision, r.ProposedByAccountId == actor.AccountId, r.EvidenceKey is not null, actor.IsFounder ? r.CompanyApprovedPublication : r.InvestorApprovedPublication, actor.IsFounder ? r.CompanyApprovedAmount : r.InvestorApprovedAmount);
-        return Result.Success(new InvestmentRoom(startupId, pair.StartupName, investorId, pair.InvestorName, Row(latest), Row(published)));
+        SharingState? sharing = null;
+        if (published is { } record)
+        {
+            var respondents = await investments.PublicationRespondentsAsync(record.Id, ct);
+            var company = new SharingChoice(record.CompanyApprovedPublication ||
+                respondents.Contains(actor.IsFounder ? actor.AccountId!.Value : pair.OtherAccountId),
+                record.CompanyApprovedPublication, record.CompanyApprovedAmount);
+            var investor = new SharingChoice(record.InvestorApprovedPublication ||
+                respondents.Contains(actor.IsInvestor ? actor.AccountId!.Value : pair.OtherAccountId),
+                record.InvestorApprovedPublication, record.InvestorApprovedAmount);
+            var listed = company.List && investor.List &&
+                (await investments.ListPublishedAsync(startupId, investorId, clock.UtcNow, ct)).Count > 0;
+            sharing = actor.IsFounder ? new(company, investor, listed) : new(investor, company, listed);
+        }
+        return Result.Success(new InvestmentRoom(startupId, pair.StartupName, investorId, pair.InvestorName, Row(latest), Row(published), sharing));
     }
 
     public async Task<Result> ProposeAsync(Actor actor, int startupId, int investorId, int previousId, decimal amount, DateOnly asOf, UploadedFile? file, CancellationToken ct)
@@ -84,7 +98,13 @@ public sealed class InvestmentFacade(IInvestmentRepository investments, IConnect
         var pair = await AccessAsync(actor, startupId, investorId, ct);
         if (pair is null) return Result.Failure(Guard.Forbidden());
         var revision = await investments.GetByIdAsync(revisionId, ct);
-        if (revision?.ConnectionId != pair.ConnectionId || revision.Decision != InvestmentDecision.Confirmed) return Stale();
+        if (revision?.ConnectionId != pair.ConnectionId || revision.Decision != InvestmentDecision.Confirmed ||
+            (await investments.LatestAsync(pair.ConnectionId, true, ct))?.Id != revisionId) return Stale();
+        var listed = actor.IsFounder ? revision.CompanyApprovedPublication : revision.InvestorApprovedPublication;
+        var disclosed = actor.IsFounder ? revision.CompanyApprovedAmount : revision.InvestorApprovedAmount;
+        if (listed == publish && disclosed == (publish && showAmount) &&
+            (listed || (await investments.PublicationRespondentsAsync(revisionId, ct)).Contains(actor.AccountId!.Value)))
+            return Result.Success("Your publication choices are already saved.");
         if (actor.IsFounder)
         {
             revision.CompanyApprovedPublication = publish;
@@ -96,7 +116,8 @@ public sealed class InvestmentFacade(IInvestmentRepository investments, IConnect
             revision.InvestorApprovedAmount = publish && showAmount;
         }
         await activity.AuditAsync(actor, "Investment publication consent", $"investment:{revisionId}", $"listing:{publish}; amount:{publish && showAmount}", ct: ct);
-        return await SaveAsync("Publication preferences saved. The listing and amount each require approval from both parties.", ct);
+        return await SaveAsync(publish ? "Publication preferences saved. Both parties control what appears on profiles."
+            : "This investment is private. You can change your approval later.", ct);
     }
 
     public async Task<Result<Stream>> OpenEvidenceAsync(Actor actor, int startupId, int investorId, int revisionId, CancellationToken ct)

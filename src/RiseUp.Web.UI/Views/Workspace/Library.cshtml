@@ -22,7 +22,7 @@ else
         {
             <div id="document-@d.Id" data-scan-row="@d.Id" data-scan="@d.Scan" class="library-file"><div class="row wrap"><partial name="_Icon" model='"file l"' /><div class="grow basis"><b class="wrap-any">@d.FileName</b><p class="sm mut">@d.Kind · @((d.SizeBytes / 1048576.0).ToString("0.0")) MB</p></div><span class="tag badge @Ui.StatusClass(d.Scan.ToString())" data-scan-status role="status">@(d.Scan == ScanStatus.Pending ? "Scanning — sharing unlocks after a clean result" : "Scan: " + d.Scan)</span></div>
                 @if (d.Kind != DocumentKind.PitchDeck) {
-                    <form class="row wrap mt3 lib-cat" method="post" action="/library/@d.Id/category" asp-antiforgery="true">
+                    <form class="row wrap mt3 lib-cat" data-edits="Category saved" method="post" action="/library/@d.Id/category" asp-antiforgery="true">
                         <label class="field"><span>Document category</span><select class="input" name="kind">@foreach (var kind in new[] { DocumentKind.Supporting, DocumentKind.Financial, DocumentKind.Legal }) { <option value="@kind" selected="@(d.Kind == kind)">@kind</option> }</select></label><button class="btn tiny">Save category</button>
                     </form>
                 }

@@ -33,11 +33,12 @@
             <h2>Confirmed investment</h2>
             <p class="money mt3"><b>@Ui.Bdt(published.AmountBdt)</b><span class="mut">as of @published.AsOf.ToString("dd MMM yyyy")</span></p>
             <p class="mt3"><span class="tag leaf">@(published.HasEvidence ? "Document verified by counterparty" : "Confirmed by both parties")</span></p>
-            <form class="stack g3 mt4" method="post" action="@url/@published.Id/publication" asp-antiforgery="true">
-                <label class="check"><input type="checkbox" name="publish" value="true" checked="@published.MyPublicationConsent" /> I approve listing this investment publicly.</label>
-                <label class="check"><input type="checkbox" name="showAmount" value="true" checked="@published.MyAmountConsent" /> I also approve publishing the amount.</label>
-                <button class="btn pri" style="justify-self:start">Save my approval</button>
-            </form>
+            @if (Model.Sharing is { } state)
+            {
+                var panel = new PublicationPanel(state, $"{url}/{published.Id}/publication",
+                    CurrentActor.From(User).IsInvestor, Model.StartupId, Model.InvestorId);
+                <partial name="_PublicationPanel" model="panel" />
+            }
             @if (published.HasEvidence) { <div><a class="link" href="@url/@published.Id/evidence">Download supporting PDF</a></div> }
         </section>
     }
@@ -46,6 +47,10 @@
         <section class="card pad stack">
             <h2>@(pending.ProposedByMe ? "Awaiting confirmation" : "Review proposed investment")</h2>
             <p><strong>@Ui.Bdt(pending.AmountBdt)</strong> total received as of @pending.AsOf.ToString("dd MMM yyyy").</p>
+            @if (pending.ProposedByMe)
+            {
+                <p class="sm mut">Sent to @(CurrentActor.From(User).IsInvestor ? Model.Startup : Model.Investor). They can confirm or decline this proposal.</p>
+            }
             @if (pending.HasEvidence) { <a class="link" href="@url/@pending.Id/evidence">Download supporting PDF</a> }
             @if (!pending.ProposedByMe)
             {

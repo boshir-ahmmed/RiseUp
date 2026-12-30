@@ -28,7 +28,12 @@ public sealed class FundingCase : BaseEntity, IConcurrencyAware
     public long PartialRefundPaisa { get; set; }
     public long NetPaisa => AmountPaisa - PartialRefundPaisa;
     public const string SharingDecision = "Demo profile sharing updated";
-    public bool SharedBy(int accountId) => Events.Any(e => e.ActorId == accountId && e.Action == SharingDecision);
+    public const string DisputeOpened = "Confirmed transfer disputed";
+    public bool SharedBy(int accountId)
+    {
+        var reset = Events.LastOrDefault(e => e.Action == DisputeOpened)?.Id ?? 0;
+        return Events.Any(e => e.Id > reset && e.ActorId == accountId && e.Action == SharingDecision);
+    }
     public Guid Version { get; set; }
     public Guid RequestKey { get; set; }
     public int ConnectionId { get; set; }

@@ -7,7 +7,7 @@
     @if (Model.DeliveryEnabled) {
         <form method="post" action="/me/phone/request" asp-antiforgery="true" class="stack">
             <label class="field"><span>Mobile number</span><input class="input" type="tel" autocomplete="tel" name="number" value="@(Model.PendingNumber ?? Model.Number)" required maxlength="30" /></label>
-            <div><button class="btn">Send SMS code</button></div>
+            <div><button class="btn">@(Model.PendingNumber is null ? "Send SMS code" : "Send a new code")</button></div>
         </form>
         @if (Model.PendingNumber is not null) {
             <form method="post" action="/me/phone/confirm" asp-antiforgery="true" class="stack">

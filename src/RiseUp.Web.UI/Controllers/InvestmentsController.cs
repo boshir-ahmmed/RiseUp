@@ -61,6 +61,7 @@ public sealed class InvestmentsController(IInvestmentFacade investments, IFileSt
     [HttpPost("{revisionId:int}/publication")]
     public async Task<IActionResult> Publication(int startupId, int investorId, int revisionId, bool publish, bool showAmount, CancellationToken ct)
     {
+        if (!ModelState.IsValid) return BadRequest();
         Flash(await investments.PublicationConsentAsync(Actor, startupId, investorId, revisionId, publish, showAmount, ct));
         return Redirect($"/investments/{startupId}/{investorId}");
     }

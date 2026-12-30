@@ -170,6 +170,9 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         data["version"] = Hidden(form, "version");
         data["intent"] = "submit";
         await Submit(founder, form, path, data);
+        var waiting = await founder.GetStringAsync(path);
+        Assert.Contains("Submitted for review", waiting);
+        Assert.DoesNotContain("name=\"intent\"", waiting);
         var submitted = await reviewer.GetStringAsync(path);
         Assert.Contains("PRIVATE-TL-441", submitted);
         var review = new Dictionary<string, string> { ["version"] = Hidden(submitted, "version"), ["decision"] = "Changes", ["note"] = "Confirm the private holder name" };
@@ -193,6 +196,9 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         var scopePage = await reviewer.GetStringAsync(path);
         await Submit(reviewer, scopePage, "/profile-evidence/checklist",
             new() { ["scopeFingerprint"] = Hidden(scopePage, "scopeFingerprint"), ["startupId"] = "1", ["confirm"] = "true", ["note"] = "Reviewed applicable trade and tax requirements." });
+        var confirmedScope = await reviewer.GetStringAsync(path);
+        Assert.Contains("Scope confirmed", confirmedScope);
+        Assert.DoesNotContain("Confirm checklist scope", confirmedScope);
         var profile = await investor.GetStringAsync("/startups/1");
         Assert.Contains("1 of 2 checks verified", profile);
         Assert.Contains("1 of 2 required checks verified", await founder.GetStringAsync("/verification"));
@@ -463,12 +469,22 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         }
         await Profiles(false, false);
         await Act(investor, "visibility", true, true);
+        var saved = await investor.GetStringAsync(url);
+        Assert.Contains("Approval saved", saved);
+        Assert.Contains("Awaiting founder approval", saved);
+        Assert.Contains("Edit approval", saved);
+        Assert.Contains("Withdraw approval", saved);
+        Assert.Contains("Your approval needed", await founder.GetStringAsync(url));
         await Profiles(false, false);
         await Act(founder, "visibility", true);
+        Assert.Contains("Publicly listed", await investor.GetStringAsync(url));
+        Assert.Contains("Amount private", await investor.GetStringAsync(url));
         await Profiles(true, false);
         await Act(founder, "visibility", true, true);
+        Assert.Contains("Amount publicly visible", await founder.GetStringAsync(url));
         await Profiles(true, true);
         await Act(investor, "visibility");
+        Assert.Contains("Kept private", await investor.GetStringAsync(url));
         await Profiles(false, false);
         var receipt = await founder.GetStringAsync(url + "/receipt");
         Assert.Contains("SIMULATED", receipt);
@@ -488,6 +504,8 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.Contains("Partial refunds", await founder.GetStringAsync(url + "/receipt"));
         Assert.Contains("Net confirmed", await investor.GetStringAsync("/funding/statement"));
         var installment = await investor.GetStringAsync(url);
+        Assert.Contains("Your approval needed", installment);
+        Assert.DoesNotContain("Withdraw approval", installment);
         Assert.Contains("Propose another installment", installment);
         var nextCase = await Submit(investor, installment, url + "/installment", new()
         {
@@ -538,12 +556,24 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         }
 
         await Consent(investor, true, true);
+        var saved = await investor.GetStringAsync(room);
+        Assert.Contains("Approval saved", saved);
+        Assert.Contains("Awaiting founder approval", saved);
+        Assert.Contains("Edit approval", saved);
+        Assert.Contains("Withdraw approval", saved);
+        Assert.Contains("Your approval needed", await founder.GetStringAsync(room));
         await CheckProfiles(false, false);
         await Consent(founder, true, false);
+        var listed = await investor.GetStringAsync(room);
+        Assert.Contains("Publicly listed", listed);
+        Assert.Contains("Amount private", listed);
         await CheckProfiles(true, false);
         await Consent(founder, true, true);
+        Assert.Contains("Amount publicly visible", await investor.GetStringAsync(room));
         await CheckProfiles(true, true);
         await Consent(investor, false, false);
+        Assert.Contains("Kept private", await investor.GetStringAsync(room));
+        Assert.DoesNotContain("Publicly listed", await founder.GetStringAsync(room));
         await CheckProfiles(false, false);
     }
 

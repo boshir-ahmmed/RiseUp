@@ -78,7 +78,18 @@ async function run(browser) {
     await act(investor,'agree');
     await act(founder,'confirm');
     await act(investor,'visibility');
+    await investor.goto(room);
+    const choices = investor.locator('.publication-panel');
+    assert.match(await choices.innerText(), /Awaiting founder approval/);
+    assert.ok(!(await choices.locator('[name=List]').isVisible()));
+    await choices.locator('summary').click();
+    assert.ok(await choices.locator('button[value=visibility]').isDisabled());
+    await choices.locator('[name=List]').uncheck();
+    assert.ok(await choices.locator('[name=Disclose]').isDisabled());
+    await choices.locator('[data-cancel-approval]').click();
     await act(founder,'visibility');
+    await investor.reload();
+    assert.match(await choices.innerText(), /Amount publicly visible/);
     for (const [page,url,name] of [[investor,'/investors/1','investor'],[founder,'/startups/1','startup']]) {
         await page.goto(url);
         assert.match(await page.locator('#confirmed-investments').innerText(), /Demo total/i);

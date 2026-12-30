@@ -22,7 +22,7 @@
             <article class="qa" id="@entry.Anchor" aria-labelledby="prompt-@entry.Anchor">
                 <div class="row wrap sb">
                     <span class="sm mut">@(entry.IsRequest ? "Information request" : "Question") · @entry.AskedBy · @Ui.Ago(entry.AskedAtUtc)</span>
-                    <span class="tag badge @(answered ? "leaf" : "")">@(answered ? "Answered" : "Unanswered")</span>
+                    <span class="tag badge @(answered ? "leaf" : "")">@(answered ? "Answered" : Model.CanAnswer && !Model.StartupSuspended ? "Your reply needed" : Model.ViewerIsInvestor && Model.Status == RequestStatus.Pending ? "Awaiting founder reply" : "Unanswered")</span>
                 </div>
                 <p class="mt2" id="prompt-@entry.Anchor"><strong>@entry.Prompt</strong></p>
                 @if (answered)
