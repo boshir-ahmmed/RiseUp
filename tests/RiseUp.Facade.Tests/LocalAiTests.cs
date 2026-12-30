@@ -33,6 +33,14 @@ public class LocalAiTests
     private static object Response(string answer, string model = "qwen3guard") =>
         new { model, choices = new[] { new { finish_reason = "stop", message = new { content = answer } } } };
 
+    // Trade licence questions share one direction and everything else shares another.
+    private static object Embedding(string text, int index)
+    {
+        var embedding = new float[1024];
+        embedding[text.Contains("licence", StringComparison.OrdinalIgnoreCase) ? 0 : 1] = 1;
+        return new { index, embedding };
+    }
+
     [Theory]
     [InlineData("Safety: Safe\nCategories: None", SafetyOutcome.Approve)]
     [InlineData("Safety: Unsafe\nCategories: Violent", SafetyOutcome.Reject)]
@@ -117,7 +125,8 @@ public class LocalAiTests
         using var server = new LocalInference("test", new Handler(_ => Response("Open your wallet.", "qwen3-instruct")));
         var facade = new AssistantFacade(NullLogger<AssistantFacade>.Instance, new QwenGuide(server, new BgeEmbeddings(server)));
         var result = await facade.AskAsync(Founder, new(), "Balance", null, null, null, false, default);
-        Assert.True(result.Generated);
+        Assert.False(result.Generated);
+        Assert.Contains("credit balance", result.Answer);
         Assert.Equal("/wallet", result.Links[0].Href);
     }
     [Fact]
@@ -163,29 +172,46 @@ public class LocalAiTests
     }
 
     [Fact]
-    public async Task ComplexQuestionReturnsImmediateGuideThenGroundedAnswer()
+    public async Task ModelChoosesAmongCheckedGuidesAndNeverWritesTheAnswer()
     {
-        string? system = null;
+        // Even a model that ignores its instructions can only point at a guide. Its words never reach the member.
+        string? list = null;
+        var reply = "2";
         var handler = new Handler(payload =>
         {
-            system = payload.GetProperty("messages")[0].GetProperty("content").GetString();
-            return Response("Use the issuer and the dates on the licence. Attach proof only when requested.", "qwen3-instruct");
+            if (payload.TryGetProperty("input", out var input))
+                return new { data = input.EnumerateArray().Select((item, index) => Embedding(item.GetString()!, index)).ToArray() };
+            list = payload.GetProperty("messages")[1].GetProperty("content").GetString();
+            return Response(reply, "qwen3-instruct");
         });
         using var server = new LocalInference("test", handler);
         var assistant = new AssistantFacade(NullLogger<AssistantFacade>.Instance, new QwenGuide(server, new BgeEmbeddings(server)));
         const string question = "What should I enter for my trade licence?";
         var quick = await assistant.AskAsync(Founder, new(), question, null, null, null, true, default);
-        Assert.True(quick.AutoExplain);
         Assert.Equal(0, handler.Count);
+        Assert.True(quick.AutoExplain);
         Assert.Equal("trade", quick.Topic);
         Assert.Contains("issuer", quick.Answer);
         var answer = await assistant.AskAsync(Founder, new(), question, null, null, null, false, default);
-        Assert.True(answer.Generated);
-        Assert.Contains("licence number", system);
+        Assert.False(answer.Generated);
+        Assert.Equal(quick.Answer, answer.Answer);
+        Assert.Null(list);
+        var chosen = await assistant.AskAsync(Founder, new(), question, null, null, null, false, default, choose: true);
+        Assert.True(chosen.Generated);
+        Assert.Contains("2. " + chosen.Answer, list);
+        foreach (var bad in new[] { "0", "99", "Visit https://invalid.example", "Your credit is always refunded." })
+        {
+            reply = bad;
+            var kept = await assistant.AskAsync(Founder, new(), question, null, null, null, false, default, choose: true);
+            Assert.False(kept.Generated);
+            Assert.Equal(quick.Answer, kept.Answer);
+        }
         Assert.Equal("/profile-evidence", Assert.Single(answer.Links).Href);
         var next = await assistant.AskAsync(Founder, new(), "Then?", answer.Topic, null, null, true, default);
         Assert.Contains("Add proof", next.Answer);
-        var noMatch = await assistant.AskAsync(Founder, new(), "How does this unfamiliar thing work?", null, null, null, true, default);
+        // Until the examples are loaded, an unfamiliar question gets no guess and the page asks again.
+        var loading = new AssistantFacade(NullLogger<AssistantFacade>.Instance, new QwenGuide(server, new BgeEmbeddings(server)));
+        var noMatch = await loading.AskAsync(Founder, new(), "Purple quartz behaves strangely today?", null, null, null, true, default);
         Assert.True(noMatch.AutoExplain);
         Assert.Empty(noMatch.Links);
         Assert.DoesNotContain("All tools", noMatch.Answer);
@@ -206,5 +232,43 @@ public class LocalAiTests
             "How do I receive pitches?", null, null, null, true, default);
         Assert.Equal("/requests", receiving.Links[0].Href);
         Assert.Contains("already on", receiving.Answer);
+    }
+
+    [Fact]
+    public async Task PreparedVectorsSurviveARestartAndDamagedFilesAreIgnored()
+    {
+        var folder = Directory.CreateTempSubdirectory("riseup-ai-");
+        try
+        {
+            var file = Path.Combine(folder.FullName, "embeddings.bin");
+            var handler = new Handler(p => new { data = p.GetProperty("input").EnumerateArray().Select((x, i) => Embedding(x.GetString()!, i)).ToArray() });
+            using var server = new LocalInference("test", handler);
+            await new QwenGuide(server, new BgeEmbeddings(server, file)).PrepareAsync(["trade licence", "wallet"], default);
+            Assert.Equal(1, handler.Count);
+            Assert.DoesNotContain("wallet", await File.ReadAllTextAsync(file));
+            await new QwenGuide(server, new BgeEmbeddings(server, file)).PrepareAsync(["trade licence", "wallet"], default);
+            Assert.Equal(1, handler.Count);
+            await File.WriteAllBytesAsync(file, (await File.ReadAllBytesAsync(file))[..500]);
+            await new QwenGuide(server, new BgeEmbeddings(server, file)).PrepareAsync(["trade licence", "wallet"], default);
+            Assert.Equal(2, handler.Count);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
+    public void TokenFileIsReadAtStartupAndMissingModelsAreExplained()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, "test\n");
+            IConfiguration Settings(string path) => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+                { ["Ai:LocalModels"] = "true", ["Ai:LocalTokenFile"] = path }).Build();
+            using var provider = new ServiceCollection().AddAi(Settings(file)).BuildServiceProvider();
+            Assert.IsType<QwenGuard>(provider.GetRequiredService<IContentSafetyModel>());
+            var error = Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddAi(Settings(file + ".missing")));
+            Assert.Contains("not running", error.Message);
+        }
+        finally { File.Delete(file); }
     }
 }

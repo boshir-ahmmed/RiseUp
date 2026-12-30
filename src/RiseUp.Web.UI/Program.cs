@@ -98,6 +98,7 @@ if (emailEnabled || builder.Configuration["Payments:Gateway"] is "SSLCOMMERZ" or
 builder.Services.AddSignalR();
 builder.Services.AddHealthChecks().AddDbContextCheck<RiseUpDbContext>("database");
 if (builder.Configuration.GetValue("Jobs:Enabled", true)) builder.Services.AddHostedService<ScheduledJobs>();
+if (builder.Configuration.GetValue<bool>("Ai:LocalModels")) builder.Services.AddHostedService<LocalAiPreparation>();
 
 var app = builder.Build();
 

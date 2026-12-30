@@ -57,6 +57,24 @@ public sealed class MatchingFacade(IStartupRepository startups, IInvestorReposit
         }).ToList());
     }
 
+    public async Task PrepareAsync(CancellationToken ct)
+    {
+        // The model keeps up to 4,096 texts. Leave room for profiles edited later.
+        await ReadAsync((after, size) => startups.MatchCandidatesAsync(0, after, size, ct), s => ToProfile(s));
+        await ReadAsync((after, size) => investors.MatchCandidatesAsync(0, after, size, ct), i => ToProfile(i, false));
+
+        async Task ReadAsync<T>(Func<int, int, Task<IReadOnlyList<T>>> fetch, Func<T, MatchProfile> project) where T : Entities.Common.BaseEntity
+        {
+            for (int after = 0, pages = 0; pages < 3; pages++)
+            {
+                var page = await fetch(after, 500);
+                if (page.Count > 0) await ranker.PrepareAsync(page.Select(project).ToList(), ct);
+                if (page.Count < 500) break;
+                after = page[^1].Id;
+            }
+        }
+    }
+
     // Evaluate all eligible profiles in ID order, keeping only one page and the best matches.
     private async Task<(List<MatchScore> Scores, Dictionary<int, T> Profiles, string Engine, bool Fallback)>
         RankPagesAsync<T>(MatchProfile subject, int take, Func<int, int, Task<IReadOnlyList<T>>> fetch,

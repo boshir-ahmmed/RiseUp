@@ -37,15 +37,15 @@ internal static partial class GuideCatalog
                 "আগে Startup profile পূরণ করে প্রকাশ করুন। Recommended থেকে আপনার খাত ও পর্যায়ের সঙ্গে মানানসই বিনিয়োগকারী খুঁজুন। Pitch Studio-তে উপকরণ তৈরি করে আলাদা নোট পাঠান। পিচ পাঠালেই বিনিয়োগ নিশ্চিত হয় না।",
                 "Age Startup profile puron kore publish korun. Recommended e apnar industry ar stage er sathe mile emon investor khujun. Pitch Studio te materials ready kore alada note pathan. Pitch pathalei funding guaranteed na.",
                 new("Startup profile", "/settings#startup-editor"), new("Recommended investors", "/discover"), new("Pitch Studio", "/pitches"));
-            yield return new("pitch", "send a pitch|pitch studio|pitch|pitches|deck|পিচ|পিচ পাঠাতে|পিচিং|pich|pitch pathabo",
+            yield return new("pitch", "send a pitch|pitch studio|pitch|pitches|পিচ|পিচ পাঠাতে|পিচিং|pich|pitch pathabo",
                 "Open Pitch Studio, check the package, then choose Send a pitch. Select an investor and write your own note. One credit is charged only on delivery.",
                 "Pitch Studio-তে প্যাকেজ দেখে Send a pitch খুলুন। বিনিয়োগকারী বেছে নিজের নোট লিখুন। পিচ পৌঁছালে এক ক্রেডিট কাটবে।",
                 "Pitch Studio te package check kore Send a pitch khulun. Investor beche nijer note likhun. Deliver hole ek credit katbe.",
                 new("Pitch Studio", "/pitches"), new("Pitch checklist", "/pitches?tab=guide"), new("Send a pitch", "/pitches?tab=send"));
             yield return new("credits", "wallet|balance|payment|orders|credits|credit|tokens|টোকেন|ওয়ালেট|ক্রেডিট|পেমেন্ট|টাকা|taka",
-                "Check your balance in Wallet. Review payment orders for a pending purchase and Credit history for charges.",
-                "Wallet-এ ব্যালেন্স দেখুন। বাকি পেমেন্টের জন্য Payment orders আর খরচের জন্য Credit history খুলুন।",
-                "Wallet e balance dekhun. Pending payment er jonno Payment orders ar khoroch dekhte Credit history khulun.",
+                "Wallet shows your credit balance and lets you buy more. If you paid but the credits are missing, check that order’s status in Payment orders. Credit history lists every charge. Sending a pitch costs 1 credit.",
+                "Wallet-এ ক্রেডিটের ব্যালেন্স দেখুন ও নতুন ক্রেডিট কিনুন। টাকা দেওয়ার পরও ক্রেডিট না এলে Payment orders-এ অর্ডারের অবস্থা দেখুন। খরচের তালিকা Credit history-তে আছে। একটি পিচ পাঠাতে ১ ক্রেডিট লাগে।",
+                "Wallet e credit balance dekhun ar notun credit kinun. Taka deyar poreo credit na ashle Payment orders e order er status dekhun. Khorocher list Credit history te ache. Ekta pitch pathate 1 credit lage.",
                 new("Wallet", "/wallet"), new("Payment orders", "/wallet#orders"), new("Credit history", "/wallet#history"));
             yield return new("startup", "startup profile|publish|publication|traction|প্রকাশ|স্টার্টআপ প্রোফাইল|startup page",
                 checks.Published ? "Your startup page is published. Edit company details in Startup profile." : "Complete Startup profile, then review the publication requirements.",
@@ -78,9 +78,12 @@ internal static partial class GuideCatalog
         if (a.IsFounder || a.IsInvestor)
         {
             yield return new("identity", "verification|verify|verified|identity|nid|rejected|যাচাই|ভেরিফাই|ভেরিফিকেশন|পরিচয়|ভেরিফিকেশন স্ট্যাটাস",
-                "Open Verification for your identity status and any review feedback. Use the indicated next step.",
-                "পরিচয় যাচাইয়ের অবস্থা ও পর্যালোচকের মতামত দেখতে Verification খুলুন। সেখানকার নির্দেশনা অনুসরণ করুন।",
-                "Identity status ar feedback dekhte Verification khulun. Sekhane deya step follow korun.",
+                a.IsFounder ? "A reviewer checks your identity so investors know a real person is behind the startup. You need this approval before you can send a pitch. Open Verification to see your status, any feedback and the next step."
+                    : "A reviewer checks your identity so founders know a real investor is behind the profile. You need this approval before you can receive pitches. Open Verification to see your status, any feedback and the next step.",
+                a.IsFounder ? "স্টার্টআপের পেছনে একজন আসল মানুষ আছেন, বিনিয়োগকারীরা যেন তা জানতে পারেন, তাই একজন পর্যালোচক আপনার পরিচয় যাচাই করেন। পিচ পাঠানোর আগে এই অনুমোদন লাগে। অবস্থা, মতামত ও পরের ধাপ দেখতে Verification খুলুন।"
+                    : "প্রোফাইলের পেছনে একজন আসল বিনিয়োগকারী আছেন, প্রতিষ্ঠাতারা যেন তা জানতে পারেন, তাই একজন পর্যালোচক আপনার পরিচয় যাচাই করেন। পিচ পাওয়ার আগে এই অনুমোদন লাগে। অবস্থা, মতামত ও পরের ধাপ দেখতে Verification খুলুন।",
+                a.IsFounder ? "Startup er pichone ekjon real manush achen, investor ra jeno ta jante pare, tai ekjon reviewer apnar identity check koren. Pitch pathanor age ei approval lagbe. Status, feedback ar porer step dekhte Verification khulun."
+                    : "Profile er pichone ekjon real investor achen, founder ra jeno ta jante pare, tai ekjon reviewer apnar identity check koren. Pitch pawar age ei approval lagbe. Status, feedback ar porer step dekhte Verification khulun.",
                 new("Verification", "/verification"), new(a.IsFounder ? "Business verification" : "Affiliation", "/profile-evidence"));
             yield return new("requests", a.IsFounder ? "requests|request|invitations|invitation|আমন্ত্রণ" : "requests|pitches|pitch|invitation|invitations|পিচ|আমন্ত্রণ",
                 "Open your requests to review incoming items and check their status before responding.",
@@ -98,14 +101,15 @@ internal static partial class GuideCatalog
                 "Open your file library to see documents available to you.", "আপনার জন্য উপলব্ধ ফাইলগুলো লাইব্রেরিতে দেখুন।",
                 "Apnar available file gulo library te dekhun.", new GuideLink(a.IsFounder ? "Library" : "Shared files", "/library"));
             yield return new("dashboard", "dashboard|analytics|ড্যাশবোর্ড",
-                "Open Dashboard for your activity overview.", "কাজের সারাংশ দেখতে Dashboard খুলুন।",
-                "Activity dekhte Dashboard khulun.", new GuideLink("Dashboard", "/dashboard"));
+                a.IsFounder ? "Dashboard shows your activity, including how many times your profile was viewed." : "Open Dashboard for your activity overview.",
+                a.IsFounder ? "Dashboard-এ আপনার কাজের সারাংশ এবং প্রোফাইল কতবার দেখা হয়েছে তা পাবেন।" : "কাজের সারাংশ দেখতে Dashboard খুলুন।",
+                a.IsFounder ? "Dashboard e apnar activity ar profile kotobar dekha hoyeche ta paben." : "Activity dekhte Dashboard khulun.", new GuideLink("Dashboard", "/dashboard"));
         }
         if (a.IsFounder || a.IsInvestor || a.IsTeamMember)
             yield return new("messages", "messages|message|inbox|conversation|chat|meeting|মেসেজ|বার্তা|মিটিং",
-                "Open Messages and select a conversation. Meeting controls are inside the conversation.",
-                "Messages-এ একটি কথোপকথন খুলুন। সেখানেই মিটিংয়ের অপশন পাবেন।",
-                "Messages e conversation khulun. Sekhane meeting option paben.", new GuideLink("Messages", "/conversations"));
+                "Open Messages and select a conversation. To arrange a meeting, use Meetings inside it and offer up to 3 times. The call itself happens on your own video app.",
+                "Messages-এ একটি কথোপকথন খুলুন। মিটিং ঠিক করতে ভেতরের Meetings থেকে সর্বোচ্চ ৩টি সময় প্রস্তাব করুন। কল হবে আপনার নিজের ভিডিও অ্যাপে।",
+                "Messages e conversation khulun. Meeting thik korte bhitorer Meetings theke 3 ta porjonto shomoy propose korun. Call hobe apnar nijer video app e.", new GuideLink("Messages", "/conversations"));
         if (a.IsTeamMember)
             yield return new("team-check", "verify|verification|identity|পরিচয়|যাচাই",
                 "Open Verification to review your team identity checks.", "দলের পরিচয় যাচাই করতে Verification খুলুন।",
@@ -137,6 +141,7 @@ internal static partial class GuideCatalog
         yield return new("startups", "startup|startups|স্টার্টআপ",
             "Open Startups and filter the directory.", "Startups খুলে ফিল্টার দিয়ে খুঁজুন।",
             "Startups e filter diye khujun.", new GuideLink("Browse startups", "/startups"));
+        foreach (var topic in Policies(a)) yield return topic;
         yield return new("tools", "tools|help|support|guide|সাহায্য|সহায়তা",
             "What are you trying to do? Tell me which page you’re on and where you got stuck. I can guide you through the next step.",
             "কী করতে চাইছেন? কোন পাতায় কোথায় আটকে গেছেন বললে পরের ধাপ দেখাতে পারি।",
