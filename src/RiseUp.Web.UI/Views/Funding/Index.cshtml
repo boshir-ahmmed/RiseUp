@@ -23,7 +23,7 @@
 <div class="fund">
     <div class="fund-between"><span class="fund-test">Sandbox · No real funds</span>
         @if (finance) { <a class="link" href="/admin/finance">Payments &amp; ledger →</a> }
-        else { <a class="link" href="#connections">Connections &amp; external records ↓</a> }
+        else { <a class="link" href="#connections">External records ↓</a> }
     </div>
     <header class="fund-between mt5">
         <h1>@title</h1>
@@ -36,6 +36,17 @@
         @if (actor.IsInvestor) { <a class="btn pri" href="#connections">Make an offer</a> }
         </div>
     </header>
+    <nav class="fund-jump" aria-label="Funding sections">
+        <a class="link" href="#cases">Cases</a>
+        @if (!finance)
+        {
+            <a class="link" href="#connections">Connections</a>
+            <a class="link" href="#agreements">Agreements</a>
+            <a class="link" href="#documents">Documents</a>
+            @if (actor.IsFounder) { <a class="link" href="/settings#funding-goal">Edit funding goal</a> }
+        }
+        @if (Model.History.Count > 0) { <a class="link" href="#activity">@(finance ? "My decisions" : "Activity")</a> }
+    </nav>
     @if (actions.FirstOrDefault() is { } first)
     {
         <section class="weave fund-priority mt5">
@@ -145,7 +156,7 @@
     @if (!finance) { <partial name="_Connections" model="Model" /> }
     @if (Model.History.Count > 0)
     {
-        <section class="sect mt6">
+        <section class="sect mt6" id="activity">
             <h2>@(finance ? "My recent decisions" : "Recent activity")</h2>
             @foreach (var e in Model.History.OrderByDescending(e => e.EventId).Take(10))
             {

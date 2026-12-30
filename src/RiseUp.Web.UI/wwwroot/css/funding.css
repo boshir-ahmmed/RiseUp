@@ -61,7 +61,8 @@
 .fund-overview h3{margin:24px 0 10px}
 .fund-overview progress{margin-bottom:12px}
 
-.fund-priority{display:grid;gap:12px;background:var(--leaf-ink);color:white;border-radius:var(--r-l);padding:clamp(18px,3vw,32px)}
+.fund-jump{display:flex;flex-wrap:wrap;gap:12px 20px;margin-block:16px;font-size:var(--fs-15)}
+.fund-priority{display:grid;gap:12px;background-color:var(--brand);color:var(--on-brand);border-radius:var(--r-l);padding:clamp(18px,3vw,32px)}
 .fund-priority .btn{background:var(--paper);color:var(--ink)}
 .fund-steps,.fund-approvals{display:flex;flex-wrap:wrap;gap:10px;list-style:none;padding:0;margin:20px 0}
 .fund-steps li,.fund-approvals li{flex:1 1 115px;border-top:3px solid var(--line);padding:10px 0;font-size:var(--fs-13);color:var(--ink-2)}

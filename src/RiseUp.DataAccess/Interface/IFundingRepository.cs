@@ -25,6 +25,7 @@ public interface IFundingRepository : IRepository<FundingCase>
 {
     Task<FundingPair?> PairAsync(int startupId, int investorId, DateTime now, CancellationToken ct);
     Task<FundingPair?> PairAsync(int connectionId, DateTime now, CancellationToken ct);
+    Task<decimal> FounderGoalAsync(int startupId, int founderId, CancellationToken ct);
     Task<List<FundingPair>> ConnectionsAsync(int? startupId, int? investorId, DateTime now, CancellationToken ct);
     Task<List<ExternalFundingDecision>> DecisionsAsync(int[] connectionIds, CancellationToken ct);
     Task<List<FundingLog>> HistoryAsync(int[] allowedIds, CancellationToken ct);

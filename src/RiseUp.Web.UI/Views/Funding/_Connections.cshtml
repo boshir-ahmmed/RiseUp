@@ -41,7 +41,7 @@
         </div>
     }
 </section>
-<section class="sect mt6">
+<section class="sect mt6" id="agreements">
     <h2>Agreements &amp; installments</h2>
     @if (Model.Entries.Count == 0) { <p class="mut">Your agreements will appear here.</p> }
     @foreach (var group in Model.Entries.Where(x => x.Case.ContractId.HasValue).GroupBy(x => x.Case.ContractId))
@@ -66,13 +66,17 @@
         </details>
     }
 </section>
-@if (documents.Count > 0)
-{
-    <details class="fund-detail mt4">
-        <summary>Private documents · @documents.Count</summary>
+<section id="documents" class="sect mt6">
+    <h2>Private documents · @documents.Count</h2>
+    @if (documents.Count == 0)
+    {
+        <p class="mut sm mt3">Agreement PDFs and your own bank evidence will appear here. Sample entries have no attached file.</p>
+    }
+    else
+    {
         @foreach (var doc in documents.OrderByDescending(x => x.EventId))
         {
             <a class="fund-item" href="/funding/@doc.CaseId/file/@doc.EventId">RF-@doc.CaseId · @doc.Action · @Ui.Dhaka(doc.AtUtc) · PDF</a>
         }
-    </details>
-}
+    }
+</section>

@@ -105,6 +105,7 @@ public sealed partial class FundingFacade
         }
         return Result.Success(new FundingDashboard(entries, rows.OrderByDescending(x => x.MyTurn)
             .ThenBy(x => x.Finished).ThenBy(x => x.Due ?? DateTime.MaxValue).ToList(), connections, history, now,
-            actor.IsFounder ? connections.FirstOrDefault()?.GoalBdt ?? 0 : 0, external));
+            actor.IsFounder && actor.StartupId is int startup ? connections.FirstOrDefault()?.GoalBdt ??
+                await repo.FounderGoalAsync(startup, account, ct) : 0, external));
     }
 }

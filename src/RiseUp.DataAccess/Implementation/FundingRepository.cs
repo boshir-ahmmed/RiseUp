@@ -34,6 +34,10 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
     public Task<FundingPair?> PairAsync(int connectionId, DateTime now, CancellationToken ct) =>
         Pairs(now).SingleOrDefaultAsync(p => p.Id == connectionId, ct);
 
+    public Task<decimal> FounderGoalAsync(int startupId, int founderId, CancellationToken ct) =>
+        Db.Startups.Where(x => x.Id == startupId && x.OwnerAccountId == founderId && !x.IsDeleted && !x.IsSuspended)
+            .Select(x => x.FundingGoalBdt).SingleOrDefaultAsync(ct);
+
     public Task<List<FundingPair>> ConnectionsAsync(int? startupId, int? investorId, DateTime now, CancellationToken ct) =>
         Pairs(now).Where(p => p.Accessible && (p.StartupId == startupId || p.InvestorId == investorId))
             .OrderBy(p => p.Company).ThenBy(p => p.Investor).ToListAsync(ct);
