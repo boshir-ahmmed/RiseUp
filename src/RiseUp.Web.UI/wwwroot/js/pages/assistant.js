@@ -43,10 +43,10 @@ function setup() {
     welcome.hidden = !!turns.length;
     log.replaceChildren();
     for (const turn of turns) {
-      const { question, answer, generated, links, canExplain } = turn;
+      const { question, answer, links, canExplain } = turn;
       log.append(node('p', question, 'guide-question'));
       if (!answer) continue;
-      log.append(node('span', generated ? 'RiseUp AI' : 'RiseUp guide', 'guide-source'), node('p', answer));
+      log.append(node('span', turn.generated ? 'RiseUp guide · chosen by AI' : 'RiseUp guide', 'guide-source'), node('p', answer));
       const actions = node('div', '', 'guide-links');
       for (const link of links) {
         const url = new URL(link.href, location.origin);
@@ -62,8 +62,8 @@ function setup() {
         follow.dataset.follow = '';
         log.append(follow);
       }
-      if (!request && !generated && canExplain && turn === turns.at(-1)) {
-        const explain = node('button', turn.topic === 'clarify' ? 'Find with AI' : 'Explain with AI');
+      if (!request && canExplain && turn === turns.at(-1)) {
+        const explain = node('button', turn.topic === 'clarify' ? 'Find with AI' : 'Not what you meant? Look again with AI');
         explain.type = 'button';
         explain.dataset.explain = '';
         explain.disabled = busy;
@@ -95,7 +95,7 @@ function setup() {
     const controller = new AbortController();
     request = controller;
     async function send(quick) {
-      const result = await post('/assistant/ask', { ...payload, quick }, controller.signal);
+      const result = await post('/assistant/ask', { ...payload, quick, choose: explain }, controller.signal);
       if (request !== controller || !result.ok) throw new Error();
       Object.assign(turn, result.value);
     }
@@ -111,10 +111,10 @@ function setup() {
       }
       // The initial answer stays available while local inference runs. A new question cancels it.
       busy = false;
-      status.textContent = turn.topic === 'clarify' ? 'Searching RiseUp with local AI…' : 'Thinking with local AI…';
+      status.textContent = 'Looking for the best guide with local AI…';
       draw();
       await send(false);
-      status.textContent = turn.generated || turn.topic === 'clarify' ? '' : 'Showing the verified guide.';
+      status.textContent = explain && !turn.generated ? 'No better guide was found.' : '';
     } catch {
       if (request !== controller) return;
       if (!turn.answer) {

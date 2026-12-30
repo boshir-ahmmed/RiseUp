@@ -12,15 +12,27 @@ public static class DependencyInjection
         services.Configure<AiOptions>(configuration.GetSection("Ai"));
         var local = configuration.GetValue<bool>("Ai:LocalModels");
         var provider = configuration["Ai:ContentSafetyProvider"] ?? (local ? "Qwen3Guard" : isProduction ? "Disabled" : "Sandbox");
+        string? cache = null;
         if (local || provider == "Qwen3Guard")
         {
             var token = configuration["Ai:LocalToken"];
+            // The launcher writes a new key for every run. A file path keeps it out of process settings and saved profiles.
+            if (string.IsNullOrWhiteSpace(token) && configuration["Ai:LocalTokenFile"] is { Length: > 0 } file)
+            {
+                // Same default folder as tools/ai/run.py when RISEUP_AI_HOME is not set.
+                file = Environment.ExpandEnvironmentVariables(file).Replace("%RISEUP_AI_HOME%",
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".riseup-ai"));
+                if (!File.Exists(file))
+                    throw new InvalidOperationException("The local AI models are not running. Start them with Start-RiseUp-AI.cmd --models-only, then start RiseUp again.");
+                token = File.ReadAllText(file).Trim();
+                cache = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!, "embeddings.bin");
+            }
             if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("Missing Ai:LocalToken.");
             services.AddSingleton(_ => new LocalInference(token));
         }
         if (local)
         {
-            services.AddSingleton<BgeEmbeddings>();
+            services.AddSingleton(p => new BgeEmbeddings(p.GetRequiredService<LocalInference>(), cache));
             services.AddSingleton<IGuideModel, QwenGuide>();
         }
         if (provider == "Sandbox" && !isProduction)

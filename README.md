@@ -15,7 +15,7 @@ by the RiseUp master prompt (see `ARCHITECTURE.md`).
 
 ## Desktop assistant and local AI
 
-On Windows x64 with .NET 10 and Python 3.12+, double-click **Start-RiseUp-AI.cmd**. On Linux x64 run `python3 tools/ai/run.py`. The [local AI guide](docs/local-ai.md) covers the first download, hardware needs, optional models, privacy and fallback behavior.
+On Windows x64 with .NET 10 and Python 3.12+, double-click **Start-RiseUp-AI.cmd** for the demo, or **Start-RiseUp-AI-My-Database.cmd** to use your own database settings. In Visual Studio use the profile **RiseUp (local AI)**. On Linux x64 run `python3 tools/ai/run.py`. The [local AI guide](docs/local-ai.md) covers the first download, hardware needs, optional models, privacy and fallback behavior.
 
 ## Keep Visual Studio Community in sync with GitHub
 

@@ -7,6 +7,12 @@ public sealed class MatchRanker(IAiMatchingService ai, ILogger<MatchRanker> logg
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(8);
 
+    /// <summary>Background use only: no page is waiting, so the eight-second limit does not apply.</summary>
+    public async Task PrepareAsync(IReadOnlyList<MatchProfile> profiles, CancellationToken ct)
+    {
+        foreach (var batch in profiles.Chunk(48)) await ai.RankAsync(batch[0], batch, ct);
+    }
+
     public async Task<(IReadOnlyList<MatchScore> Scores, string Engine, bool Fallback)> RankAsync(MatchProfile subject, IReadOnlyList<MatchProfile> candidates, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
