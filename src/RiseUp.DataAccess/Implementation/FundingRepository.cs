@@ -81,6 +81,10 @@ public sealed class FundingRepository(RiseUpDbContext db) : Repository<FundingCa
             .OrderBy(f => f.Id).Select(f => f.Id).Take(50).ToListAsync(ct);
     }
 
+    public Task<bool> HasGatewayReviewAsync(int connectionId, int exceptCaseId, CancellationToken ct) =>
+        Set.AnyAsync(f => f.ConnectionId == connectionId && f.Id != exceptCaseId &&
+            f.Attempts.Any(a => a.Status == AttemptStatus.Review), ct);
+
     public Task<bool> UnresolvedAsync(int connectionId, CancellationToken ct) =>
         Set.AnyAsync(f => f.ConnectionId == connectionId &&
             (f.Stage == FundingStatus.Disputed || f.Stage == FundingStatus.Appealed), ct);

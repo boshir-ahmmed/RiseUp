@@ -11,19 +11,28 @@ public sealed partial class FundingFacade
 {
     public async Task<Result<string>> CheckoutAsync(Actor actor, int id, Guid version, Uri? origin, CancellationToken ct)
     {
-        var room = (await GetAsync(actor, id, ct)).Value;
-        if (room is not { IsInvestor: true, GatewayAllowed: true, Pair.Eligible: true } ||
-            room.Case.Stage is not (Choose or GatewayFailed) || room.Case.Beneficiary != room.Pair.Company)
-            return Guard.Forbidden("Sandbox checkout is unavailable for these terms.");
-        var f = room.Case;
-        if (f.Version != version) return Stale;
-        if (f.DueUtc() <= clock.UtcNow || f.Contract?.PaymentDue < Today) return Invalid("The payment deadline passed. Review funding activity.");
-        var order = $"RF-{Guid.NewGuid():N}"[..29];
-        f.OrderNumber = order;
-        var attempt = new FundingPaymentAttempt { OrderNumber = order, AmountPaisa = f.AmountPaisa };
-        f.Attempts.Add(attempt);
-        var saved = await MoveAsync(f, GatewayPending, actor, new() { Action = "Test checkout requested", Note = order }, ct);
-        if (!saved.IsSuccess) return saved.Error;
+        FundingRoom? room;
+        FundingCase f;
+        string order;
+        FundingPaymentAttempt attempt;
+        // Reserve the order under the same serializable check as proposals. Never hold locks over HTTP.
+        await using (var tx = await uow.BeginTransactionAsync(ct))
+        {
+            room = (await GetAsync(actor, id, ct)).Value;
+            if (room is not { IsInvestor: true, GatewayAllowed: true, Pair.Eligible: true } ||
+                room.Case.Stage is not (Choose or GatewayFailed) || room.Case.Beneficiary != room.Pair.Company)
+                return Guard.Forbidden("Sandbox checkout is unavailable for these terms.");
+            f = room.Case;
+            if (f.Version != version) return Stale;
+            if (f.DueUtc() <= clock.UtcNow || f.Contract?.PaymentDue < Today) return Invalid("The payment deadline passed. Review funding activity.");
+            order = $"RF-{Guid.NewGuid():N}"[..29];
+            f.OrderNumber = order;
+            attempt = new FundingPaymentAttempt { OrderNumber = order, AmountPaisa = f.AmountPaisa };
+            f.Attempts.Add(attempt);
+            var saved = await MoveAsync(f, GatewayPending, actor, new() { Action = "Test checkout requested", Note = order }, ct);
+            if (!saved.IsSuccess) return saved.Error;
+            await tx.CommitAsync(ct);
+        }
         // Only synthetic billing details leave the demo. Never disclose user or bank evidence.
         var customer = new CheckoutCustomer("RiseUp Demo", "sandbox@example.com", "01700000000",
             new BillingAddress("Demo Road", "Dhaka", "1000", "Bangladesh"), origin);
@@ -75,6 +84,8 @@ public sealed partial class FundingFacade
             (await verification.BusinessStatusAsync(pair.StartupId, ct))?.Complete != true)
         {
             // Preserve the selected route and any completed bank transfer when an older order changes.
+            // A new flag on a previously completed case needs a new claim.
+            if (!InQueue(f)) f.ReviewerId = null;
             attempt.Status = AttemptStatus.Review;
             return await MoveAsync(f, current ? Hold : f.Stage, Actor.System,
                 new() { Action = current ? "Gateway response requires review" : "Earlier checkout requires review", Note = order }, ct);

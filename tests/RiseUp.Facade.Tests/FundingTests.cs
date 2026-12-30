@@ -202,7 +202,10 @@ public class FundingTests
         var finance = await host.Admin("finance");
         Task<T> Run<T>(Func<IFundingFacade, Task<T>> action) => host.Run(action);
         var terms = new FundingTerms(500000, "D-01", DateOnly.FromDateTime(host.Clock.UtcNow), "Test", Guid.NewGuid(), Declared: true, InvestmentType: "Equity", Round: "Seed");
-        var id = (await Run(x => x.StartAsync(investor, 1, 1, terms, default))).Value;
+        var pdf = "%PDF-1.7 fictional agreement"u8.ToArray();
+        var id = (await Run(x => x.StartAsync(investor, 1, 1, terms, default, pdf))).Value;
+        var file = (await Run(x => x.GetAsync(founder, id, default))).Value!.AgreementFileId!.Value;
+        Task<Result<byte[]>> Open(Actor who) => Run(x => x.OpenAsync(who, id, file, default));
         Task<FundingCase> Read() => host.Db(db => db.FundingCases.Include(x => x.Attempts).SingleAsync());
         async Task Act(Actor actor, string command, int? attempt = null)
         {
@@ -243,16 +246,80 @@ public class FundingTests
         Assert.Equal(first.OrderNumber, await host.Db(db => db.FundingEvents
             .Where(e => e.Action == FundingCase.GatewayReviewed).Select(e => e.Reference).SingleAsync()));
         await Act(investor, "cancel");
+        var replacement = terms with { RequestKey = Guid.NewGuid() };
+        Task<Result<int>> Restart() => Run(x => x.StartAsync(investor, 1, 1, replacement, default));
+        Assert.False((await Restart()).IsSuccess);
         host.Clock.Advance(TimeSpan.FromDays(3));
         await Run(async x => { await x.ProcessDeadlinesAsync(default); return true; });
         var closed = await Read();
         Assert.Null(closed.ReviewerId);
         Assert.Equal(FundingStatus.Closed, closed.Stage);
         await Act(finance, "claim");
+        Assert.Equal(pdf, (await Open(finance)).Value);
         await Act(finance, "resolve-attempt", closed.Attempts.Single(x => x.Status == AttemptStatus.Review).Id);
         Assert.Null((await Read()).ReconciliationDueUtc);
         Assert.All((await Read()).Attempts, x => Assert.Equal(AttemptStatus.Resolved, x.Status));
         Assert.Equal(2, await host.Db(db => db.FundingEvents.CountAsync(e => e.Action == "Earlier checkout requires review")));
+        Assert.Null((await Read()).ReviewerId);
+        Assert.False((await Open(finance)).IsSuccess);
+        Assert.Empty((await Run(x => x.ListAsync(finance, default))).Value!);
+        // Older databases can still contain a completed assignment.
+        await host.Db(async db =>
+        {
+            (await db.FundingCases.SingleAsync()).ReviewerId = finance.AccountId;
+            return await db.SaveChangesAsync();
+        });
+        Assert.False((await Open(finance)).IsSuccess);
+        Assert.Equal(pdf, (await Open(founder)).Value);
+        Assert.True((await Restart()).IsSuccess);
+    }
+
+    [Fact]
+    public async Task LatePaymentOnClosedCaseBlocksAlreadyAcceptedReplacementUntilResolved()
+    {
+        var gateway = new Hosted { Outcome = ProviderOutcome.Failed };
+        await using var host = await Demo(gateway);
+        await host.Db(FundingFixture.VerifyAsync);
+        var investor = await host.Investor();
+        var founder = await host.Founder();
+        var finance = await host.Admin("finance");
+        Task<T> Run<T>(Func<IFundingFacade, Task<T>> action) => host.Run(action);
+        async Task<FundingRoom> Read(int id) => (await Run(x => x.GetAsync(investor, id, default))).Value!;
+        async Task<Result> Act(Actor who, int id, string command, int? attempt = null)
+        {
+            var input = new FundingAction((await Read(id)).Case.Version, command, "Demo review", Declared: true, AttemptId: attempt);
+            return await Run(x => x.ActAsync(who, id, input, null, default));
+        }
+        async Task<int> Accept()
+        {
+            var terms = new FundingTerms(500000, "D-01", DateOnly.FromDateTime(host.Clock.UtcNow), "Test", Guid.NewGuid(), true, "Equity", "Seed");
+            var id = (await Run(x => x.StartAsync(investor, 1, 1, terms, default))).Value;
+            Assert.True((await Act(founder, id, "accept")).IsSuccess);
+            return id;
+        }
+        var first = await Accept();
+        var v = (await Read(first)).Case.Version;
+        Assert.True((await Run(x => x.CheckoutAsync(investor, first, v, null, default))).IsSuccess);
+        Assert.True((await Run(x => x.ReconcileAsync(gateway.Order, default))).IsSuccess);
+        Assert.True((await Act(investor, first, "cancel")).IsSuccess);
+        var next = await Accept();
+        var version = (await Read(next)).Case.Version;
+        Task<Result<string>> Checkout() => Run(x => x.CheckoutAsync(investor, next, version, null, default));
+        gateway.Outcome = ProviderOutcome.Paid;
+        Assert.True((await Run(x => x.ReconcileAsync(gateway.Order, default))).IsSuccess);
+        var blocked = await Read(next);
+        Assert.True(blocked.OtherGatewayReview);
+        Assert.False(blocked.NeedsReconciliation);
+        Assert.False(blocked.PaymentAllowed);
+        Assert.False((await Checkout()).IsSuccess);
+        Assert.False((await Act(investor, next, "bank")).IsSuccess);
+        Assert.Equal(1, gateway.Calls);
+        Assert.Empty((await Read(next)).Case.Attempts);
+        Assert.True((await Act(finance, first, "claim")).IsSuccess);
+        var attempt = Assert.Single((await Read(first)).Case.Attempts);
+        Assert.True((await Act(finance, first, "resolve-attempt", attempt.Id)).IsSuccess);
+        Assert.True((await Checkout()).IsSuccess);
+        Assert.Equal(2, gateway.Calls);
     }
 
     [Fact]
@@ -518,6 +585,7 @@ public class FundingTests
         Assert.True((await Act(founder, "confirm")).IsSuccess);
         Assert.False((await Act(founder, "confirm", version: version)).IsSuccess);
         Assert.Equal(FundingStatus.Confirmed, (await Read()).Stage);
+        Assert.False((await Open(finance)).IsSuccess);
         Assert.Equal(8, await host.Db(db => db.AdminAudit.CountAsync(a => a.Action == "Funding declaration v1")));
         Assert.Equal(0, await host.Db(db => db.InvestmentRevisions.CountAsync()));
         id = (await Start(proposal with { RequestKey = Guid.NewGuid() })).Value;

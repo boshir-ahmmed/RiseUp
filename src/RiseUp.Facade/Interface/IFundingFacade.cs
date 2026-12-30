@@ -12,7 +12,7 @@ public sealed record FundingAction(Guid Version, string? Command, string? Note =
     DateOnly? ValueDate = null, decimal? Amount = null, bool List = false, bool Disclose = false, bool Sample = false, bool Declared = false,
     int? AttemptId = null);
 public sealed record FundingRoom(FundingCase Case, FundingPair Pair, bool IsInvestor, bool IsFounder,
-    bool Assigned, bool Hosted, decimal Cap, bool BusinessVerified, long AllocatedPaisa, int? AgreementFileId = null)
+    bool Assigned, bool Hosted, decimal Cap, bool BusinessVerified, long AllocatedPaisa, int? AgreementFileId = null, bool OtherGatewayReview = false)
 {
     public decimal Amount => Case.AmountPaisa / 100m;
     public decimal Total => Case.PriorPaisa / 100m + Amount;
@@ -20,7 +20,7 @@ public sealed record FundingRoom(FundingCase Case, FundingPair Pair, bool IsInve
     public bool TermsAllowed => Pair.Eligible && Pair.Accessible && Pair.Company == Case.Beneficiary &&
         Pair.FounderId == Case.FounderId && Pair.SenderId == Case.SenderId;
     public bool NeedsReconciliation => Case.Attempts.Any(a => a.Status == AttemptStatus.Review);
-    public bool PaymentAllowed => TermsAllowed && BusinessVerified && !NeedsReconciliation;
+    public bool PaymentAllowed => TermsAllowed && BusinessVerified && !NeedsReconciliation && !OtherGatewayReview;
     public bool GatewayAllowed => PaymentAllowed && Hosted && Amount >= 10 && Amount <= Cap;
     public bool Finance => !IsInvestor && !IsFounder;
     public FundingEvent? Debit => Case.Events.LastOrDefault(e => e.Action == "Transfer receipt submitted");

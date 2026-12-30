@@ -59,6 +59,11 @@
             <a class="link" href="@(founder ? "/verification" : $"/startups/{Model.Pair.StartupId}#business-verification")">Review business checks →</a>
         </p>
     }
+    @if (Model.OtherGatewayReview)
+    {
+        <p class="fund-note alert">Another checkout for this connection is under Finance review. Payments are paused.
+            <a class="link" href="/funding?tab=gateway">View checkout history →</a></p>
+    }
     @if (Model.NeedsReconciliation)
     {
         <p class="fund-note alert">Finance needs to review a gateway response. Do not pay again. This result adds nothing to investment totals.</p>
@@ -225,7 +230,7 @@
                 <div><button class="btn" name="Command" value="@(f.Stage == Confirmed ? "challenge" : "appeal")">Send to Finance</button></div>
             </form>
         }
-        @if (investor && f.Stage == Confirmed && Model.Remaining > 0)
+        @if (investor && f.Stage == Confirmed && Model.Remaining > 0 && !Model.NeedsReconciliation && !Model.OtherGatewayReview)
         {
             <form method="post" action="@url/installment" asp-antiforgery="true" class="sect stack g3">
                 <h2>Propose another installment</h2>
@@ -236,7 +241,7 @@
                 <div><button class="btn pri">Send installment for review</button></div>
             </form>
         }
-        @if (!f.Active && investor && f.Stage is not (Disputed or Appealed))
+        @if (!f.Active && investor && !Model.NeedsReconciliation && !Model.OtherGatewayReview && f.Stage is not (Disputed or Appealed))
         {
             <a class="link" href="/funding/start/@Model.Pair.StartupId/@Model.Pair.InvestorId">Start another funding case →</a>
         }

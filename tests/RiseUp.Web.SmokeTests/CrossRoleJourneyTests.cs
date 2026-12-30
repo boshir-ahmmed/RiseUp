@@ -420,7 +420,7 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
                 ["Declared"] = "true", ["List"] = list.ToString(), ["Disclose"] = disclose.ToString(),
                 ["Amount"] = amount, ["Note"] = "Demo reason", ["ValueDate"] = date, ["Sample"] = "true"
             });
-            Assert.Equal(url, next);
+            Assert.Equal(command == "partial-refund" ? "/funding" : url, next);
         }
         Assert.Contains("Open-ended", await founder.GetStringAsync(url));
         Assert.Contains("Equity", await founder.GetStringAsync(url));
@@ -483,6 +483,8 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         await Act(finance, "claim");
         Assert.DoesNotContain("value=\"partial-refund\"", await founder.GetStringAsync(url));
         await Act(finance, "partial-refund", amount: "125.25");
+        Assert.Equal(HttpStatusCode.NotFound, (await finance.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await finance.GetAsync(url + "/receipt")).StatusCode);
         Assert.Contains("Partial refunds", await founder.GetStringAsync(url + "/receipt"));
         Assert.Contains("Net confirmed", await investor.GetStringAsync("/funding/statement"));
         var installment = await investor.GetStringAsync(url);

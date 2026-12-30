@@ -122,6 +122,8 @@ public sealed class FundingController(IFundingFacade funding, IInvestmentFacade 
             var room = await funding.GetAsync(Actor, id, ct);
             return room.IsSuccess ? View("Room", room.Value) : NotFound();
         }
+        if (Actor.IsAnyAdmin && result.IsSuccess && !(await funding.GetAsync(Actor, id, ct)).IsSuccess)
+            return Redirect("/funding");
         return Redirect($"/funding/{id}");
     }
 

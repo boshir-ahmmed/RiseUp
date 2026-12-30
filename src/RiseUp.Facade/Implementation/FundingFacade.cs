@@ -27,7 +27,10 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
     private static bool Member(Actor a, FundingPair p, FundingCase f) => p.Accessible && p.FounderId == f.FounderId &&
         p.SenderId == f.SenderId && (a.IsFounder && a.StartupId == p.StartupId && a.AccountId == p.FounderId ||
         a.IsInvestor && a.InvestorId == p.InvestorId && a.AccountId == p.SenderId);
-    private static bool InQueue(FundingCase f) => f.Stage is Review or Hold or Disputed or Appealed || f.ReviewerId.HasValue || f.Attempts.Any(x => x.Status == AttemptStatus.Review);
+    // A historical reviewer ID alone must never grant access to completed cases.
+    private static bool InQueue(FundingCase f) => f.Stage is Review or Hold or Disputed or Appealed ||
+        (f.ReviewerId.HasValue && f.Stage is CorrectInvestor or CorrectFounder or Deposit or InvestorTotal or FounderTotal) ||
+        f.Attempts.Any(x => x.Status == AttemptStatus.Review);
     private static bool CanReview(Actor a, FundingCase f) => Finance(a) && InQueue(f) &&
         (f.ReviewerId is null || f.ReviewerId == a.AccountId);
 
@@ -52,7 +55,8 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             agreementFile = await repo.AgreementFileAsync(f, ct);
         return Result.Success(new FundingRoom(f, p, actor.IsInvestor, actor.IsFounder,
             Finance(actor) && f.ReviewerId == actor.AccountId, Hosted, Cap, business?.Complete == true,
-            f.ContractId is int contract ? await repo.AllocatedAsync(contract, ct) : 0, agreementFile));
+            f.ContractId is int contract ? await repo.AllocatedAsync(contract, ct) : 0, agreementFile,
+            await repo.HasGatewayReviewAsync(f.ConnectionId, f.Id, ct)));
     }
 
     public async Task<Result<int>> InstallmentAsync(Actor actor, int id, decimal amount, Guid key, bool declared, CancellationToken ct)
@@ -94,6 +98,8 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
         await using var tx = await uow.BeginTransactionAsync(ct);
         var p = await repo.PairAsync(startup, investor, clock.UtcNow, ct);
         if (p is not { Accessible: true } || a.AccountId != p.SenderId) return Guard.Forbidden();
+        if (await repo.HasGatewayReviewAsync(p.Id, 0, ct))
+            return Invalid("Finance must review an earlier checkout for this connection before you propose another transfer.");
         if (await repo.UnresolvedAsync(p.Id, ct)) return Invalid("Resolve the existing investment dispute before proposing new terms.");
         if (!p.Eligible) return Invalid("Check investor verification and affiliation, founder verification and startup publication before funding.");
         var f = new FundingCase
@@ -123,6 +129,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
     private async Task<Result> MoveAsync(FundingCase f, FundingStatus next, Actor a, FundingEvent e, CancellationToken ct)
     {
         f.Stage = next;
+        if (!InQueue(f)) f.ReviewerId = null;
         if (next == Closed) f.MatchedReference = null; // Keep the original evidence events for audit.
         if (f.ReviewerId.HasValue && f.Attempts.Any(x => x.Status == AttemptStatus.Review))
             f.ReconciliationDueUtc ??= clock.UtcNow.AddDays(3);
@@ -170,7 +177,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
 
     public async Task<Result> ActAsync(Actor a, int id, FundingAction input, byte[]? pdf, CancellationToken ct)
     {
-        await using var transaction = input.Command is "agree" or "confirm" or "challenge" or "uphold" or "partial-refund" or "refund" or "reverse" or "appeal"
+        await using var transaction = input.Command is "bank" or "match" or "agree" or "confirm" or "challenge" or "uphold" or "partial-refund" or "refund" or "reverse" or "appeal"
             ? await uow.BeginTransactionAsync(ct) : null;
         var result = await ApplyAsync(a, id, input, pdf, ct);
         if (transaction != null && result.IsSuccess) await transaction.CommitAsync(ct);
@@ -202,7 +209,7 @@ public sealed partial class FundingFacade(IFundingRepository repo, IUnitOfWork u
             !room.TermsAllowed)
             return Result.Failure(Invalid("Eligibility or the receiving business changed. Resolve verification or close this case before continuing."));
         if (input.Command is "bank" or "receipt" or "deposit" or "match" or "agree" or "confirm" && !room.PaymentAllowed)
-            return Result.Failure(Invalid(room.NeedsReconciliation ? "Finance must review the gateway result first." : "Complete business verification before proceeding with payment."));
+            return Result.Failure(Invalid(room.NeedsReconciliation || room.OtherGatewayReview ? "Finance must review the gateway result first." : "Complete business verification before proceeding with payment."));
         async Task<Result> Move(FundingStatus next, string action)
         {
             if (input.Command is "accept" or "match" or "agree" or "confirm")
