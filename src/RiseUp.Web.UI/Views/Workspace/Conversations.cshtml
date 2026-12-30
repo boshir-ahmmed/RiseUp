@@ -101,7 +101,9 @@ else
                             else if (mt.Expired) { <p class="xs mut">All times have passed. Propose new times to continue.</p> }
                             else if (mt.Status == MeetingStatus.Proposed)
                             {
-                                foreach (var slot in mt.SlotsUtc)
+                                <p class="xs mut">@(mt.CanAccept ? "Choose a time to confirm this meeting." :
+                                    mt.CanCancel ? "Proposal sent · Awaiting a time selection." : "Waiting for a time to be confirmed.")</p>
+                                @foreach (var slot in mt.SlotsUtc)
                                 {
                                     <div class="row wrap sb sm slot">@Ui.Dhaka(slot) (Dhaka)
                                         @if (mt.CanAccept && slot > DateTime.UtcNow) { <form method="post" action="/meetings/@mt.Id/accept" class="inline" asp-antiforgery="true"><input type="hidden" name="slotTicks" value="@slot.Ticks" /><input type="hidden" name="conversationId" value="@sel.Summary.Id" /><button class="btn pri tiny">Accept</button></form> }</div>

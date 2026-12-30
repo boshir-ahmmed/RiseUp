@@ -1,0 +1,87 @@
+@model PublicationPanel
+@{
+    var state = Model.Choices;
+    var mine = state.Mine;
+    var other = state.Other;
+    var demo = Model.FundingVersion.HasValue;
+    var role = Model.IsInvestor ? "Founder" : "Investor";
+    var waiting = Model.IsInvestor ? "Awaiting founder approval" : "Awaiting investor approval";
+    var next = !mine.Saved ? "Your approval needed" :
+        !mine.List ? "Kept private" : !other.Saved ? waiting :
+        !other.List ? "Listing private" :
+        !state.Listed ? "Both approved · Profile eligibility required" : "Publicly listed";
+    var tone = state.Listed ? "leaf" : !mine.Saved || (mine.List && !other.Saved) ? "holud" : "";
+    var explanation = state.AmountVisible ? "Both profiles show this investment and its amount." :
+        state.Listed ? "Both profiles show this investment. The amount stays private unless both people approve it." :
+        mine.List && other.List ? "Both parties approved listing. Publication is paused until the profile requirements are met." :
+        mine.List && !other.Saved ? $"Your choices are saved. The {role.ToLowerInvariant()} still needs to respond." :
+        mine.Saved && !mine.List ? "Neither profile shows this entry. You can change your choice at any time." :
+        mine.List ? "The other party chose to keep this investment private." :
+        "Both parties must approve the listing. Sharing the amount is a separate choice.";
+    string Answer(SharingChoice choice, bool amount) => !choice.Saved ? "Pending" :
+        (amount ? choice.Amount : choice.List) ? "Approved" : "Private";
+}
+<section class="publication-panel" aria-label="Publication approvals">
+    <header class="row wrap sb g2">
+        <h2>@(demo ? "Demo profile visibility" : "Profile visibility")</h2>
+        <span class="tag badge @tone">@next</span>
+    </header>
+    <p class="sm mut">@if (demo) { <text>Simulated transfer only. </text> }@explanation</p>
+    <table class="approval-table" aria-label="Approval by party">
+        <thead><tr><th scope="col">Permission</th><th scope="col">You</th><th scope="col">@role</th></tr></thead>
+        <tbody>
+        @foreach (var amount in new[] { false, true })
+        {
+            <tr>
+                <th scope="row">@(amount ? "Show amount" : "List investment")</th>
+                @foreach (var choice in new[] { mine, other })
+                {
+                    var answer = Answer(choice, amount);
+                    <td><span class="approval-answer" data-answer="@answer">@answer</span></td>
+                }
+            </tr>
+        }
+        </tbody>
+    </table>
+    <div class="approval-result row wrap sb g2">
+        <strong>@(state.AmountVisible ? "Amount publicly visible" : "Amount private")</strong>
+        @if (mine.Saved)
+        {
+            <span class="row sm g1"><partial name="_Icon" model='"check s"' />@(mine.List ? "Approval saved" : "Privacy choice saved")</span>
+        }
+    </div>
+    <div class="approval-actions">
+        <details class="approval-edit" open="@(!mine.Saved)">
+            <summary class="btn">@(mine.Saved ? "Edit approval" : "Choose what to share")</summary>
+            <form method="post" action="@Model.Action" asp-antiforgery="true" class="stack g3 mt3" data-approval data-saved="@(mine.Saved ? "yes" : "no")">
+                @if (demo) { <input type="hidden" name="Version" value="@Model.FundingVersion" /> }
+                <label class="check"><input type="checkbox" data-list name="@(demo ? "List" : "publish")" value="true" checked="@mine.List" />
+                    @(demo ? "List this simulated transfer on both profiles" : "List this investment on both profiles")</label>
+                <label class="check"><input type="checkbox" data-amount name="@(demo ? "Disclose" : "showAmount")" value="true" checked="@mine.Amount" />
+                    Also show the amount publicly</label>
+                <div class="row wrap g2">
+                    <button class="btn pri" name="@(demo ? "Command" : null)" value="@(demo ? "visibility" : null)">@(mine.Saved ? "Save changes" : "Save my approval")</button>
+                    @if (mine.Saved) { <button class="btn ghost" type="button" data-cancel-approval hidden>Cancel</button> }
+                </div>
+            </form>
+        </details>
+        @if (mine.List)
+        {
+            <form method="post" action="@Model.Action" asp-antiforgery="true">
+                @if (demo)
+                {
+                    <input type="hidden" name="Version" value="@Model.FundingVersion" />
+                    <input type="hidden" name="Command" value="visibility" />
+                }
+                <button class="btn ghost" data-confirm="Withdraw both permissions? This entry and its amount will be hidden from both profiles.">Withdraw approval</button>
+            </form>
+        }
+    </div>
+    @if (state.Listed || demo)
+    {
+        <div class="row wrap g4 sm">
+            <a class="link" href="/startups/@Model.StartupId#confirmed-investments">Startup profile →</a>
+            <a class="link" href="/investors/@Model.InvestorId#confirmed-investments">Investor profile →</a>
+        </div>
+    }
+</section>

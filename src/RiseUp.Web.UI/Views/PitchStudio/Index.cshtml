@@ -215,7 +215,7 @@ else if (Model.Tab == "sent")
         {
             <tr><td><a href="/investors/@s.InvestorId" class="b">@s.InvestorName</a><div class="sm dim">Package revision @(s.PackageVersion ?? 0)@(s.InfoRequested ? " · more info requested" : "")</div></td>
                 <td class="sm">@Ui.Dhaka(s.SentAtUtc)</td>
-                <td><span class="tag badge @Ui.StatusClass(s.Status.ToString())">@(s.Status == RequestStatus.Rejected ? "Declined" : s.Status.ToString())</span>@if (s.Status == RequestStatus.Pending) {<div class="sm dim mt2">@Ui.Left(s.ExpiresAtUtc - DateTime.UtcNow) left</div>}</td>
+                <td><span class="tag badge @Ui.StatusClass(s.Status.ToString())">@(s.Status == RequestStatus.Rejected ? "Declined" : s.Status.ToString())</span>@if (s.Status == RequestStatus.Pending) {<div class="sm dim mt2">@(s.Unanswered > 0 ? "Reply needed" : "Awaiting investor decision") · @Ui.Left(s.ExpiresAtUtc - DateTime.UtcNow) left</div>}</td>
                 <td>@if (s.Stats.OpenedAtUtc is DateTime o) {<span class="tag badge leaf">@Ui.Ago(o)</span>} else {<span class="tag badge">Not yet</span>}</td>
                 <td><div class="bar"><i style="--v:@(s.Stats.PitchWatch)%"></i></div><span class="sm dim">@s.Stats.PitchWatch%</span></td>
                 <td class="sm">@s.Stats.SlidesViewed viewed</td><td class="sm">@s.Stats.DocsViewed/@s.AttachedDocuments</td>

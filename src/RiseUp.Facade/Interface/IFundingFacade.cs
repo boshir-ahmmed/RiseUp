@@ -22,6 +22,18 @@ public sealed record FundingRoom(FundingCase Case, FundingPair Pair, bool IsInve
     public bool NeedsReconciliation => Case.Attempts.Any(a => a.Status == AttemptStatus.Review);
     public bool PaymentAllowed => TermsAllowed && BusinessVerified && !NeedsReconciliation && !OtherGatewayReview;
     public bool GatewayAllowed => PaymentAllowed && Hosted && Amount >= 10 && Amount <= Cap;
+    public SharingState Sharing
+    {
+        get
+        {
+            SharingChoice Choice(int id, bool list, bool amount) =>
+                Case.SharedBy(id) ? new(true, list, list && amount) : default;
+            var sender = Choice(Case.SenderId, Case.SenderLists, Case.SenderDiscloses);
+            var founder = Choice(Case.FounderId, Case.FounderLists, Case.FounderDiscloses);
+            var listed = TermsAllowed && sender.List && founder.List && Case.Stage == FundingStatus.Confirmed;
+            return IsInvestor ? new(sender, founder, listed) : new(founder, sender, listed);
+        }
+    }
     public bool Finance => !IsInvestor && !IsFounder;
     public FundingEvent? Debit => Case.Events.LastOrDefault(e => e.Action == "Transfer receipt submitted");
     public FundingEvent? Credit => Case.Events.LastOrDefault(e => e.Action == "Deposit evidence submitted");

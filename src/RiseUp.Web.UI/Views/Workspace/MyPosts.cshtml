@@ -108,7 +108,14 @@
                 </div><div><h3>@(string.IsNullOrWhiteSpace(name) ? "Untitled " + noun : name)</h3>
                     <small>@p.Category.Label() @if (p.PublishedAtUtc is DateTime date) {<text> · @Ui.Dhaka(date)</text>}</small></div></div>
                 <div class="entry-actions">
-                    <span class="tag badge @(live ? "leaf" : "")">@(p.IsHidden ? "Hidden" : live ? Model.StartupPublished ? "Published" : "Approved — startup private" : "Draft")</span>
+                    @if (p.PendingState == ModerationState.PendingCheck)
+                    {
+                        <span class="tag badge holud">@(live ? "Update in review" : "Submitted for review")</span>
+                    }
+                    else
+                    {
+                        <span class="tag badge @(live ? "leaf" : "")">@(p.IsHidden ? "Hidden" : live ? Model.StartupPublished ? "Published" : "Approved — startup private" : "Draft")</span>
+                    }
                     @if (p.PendingState is ModerationState.Rejected or ModerationState.AiUnavailable) { <span class="sm">@(p.PendingState == ModerationState.Rejected ? "Needs revision" : "Awaiting safety check") @(p.PendingState == ModerationState.Rejected ? SafetyFeedback.For(p.ReasonCode) : "")</span> }
                     @if (live) { <a class="link" href="/posts/@p.Id">View</a> } <a class="link" href="/my-posts?edit=@p.Id">Edit</a>
                     @if (verified && live && Model.StartupPublished && !p.HasOpenPromotion && Model.Packages.Count > 0)

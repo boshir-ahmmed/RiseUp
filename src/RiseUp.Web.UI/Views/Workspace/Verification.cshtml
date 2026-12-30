@@ -40,8 +40,10 @@
 </section>
 @if (!identity.AwaitingReview)
 {
-    <form class="sect stack identity-upload" id="evidence" method="post" action="/verification" enctype="multipart/form-data" asp-antiforgery="true">
-        <h2>@(identity.Status == VerificationStatus.Verified ? "Renew verification" : "Submit documents")</h2>
+    <details id="evidence" class="review-action" open="@(identity.Status != VerificationStatus.Verified)">
+        <summary class="link">@(identity.Status == VerificationStatus.Verified ? "Renew verification" : "Submit identity documents")</summary>
+    <form class="sect stack identity-upload" method="post" action="/verification" enctype="multipart/form-data" asp-antiforgery="true">
+
         <p>A reviewer compares your government-issued ID with your uploaded selfie. Both files remain private.</p>
         <label class="field"><span>Identity document type</span><select class="input" name="identityKind"><option>NID</option><option>Passport</option></select></label>
         <div class="grid cols-2">
@@ -51,6 +53,7 @@
         <p class="sm mut">ID accepts PDF, JPEG or PNG. Selfies accept JPEG or PNG. Each file can be up to 10 MB. <a href="/legal/privacy">How RiseUp handles identity documents</a></p>
         <button class="btn pri" style="justify-self:start">Submit for manual review</button>
     </form>
+    </details>
 }
 </div><aside>
 @if (Model.FounderEvidence is null)

@@ -27,7 +27,7 @@
                 <div class="field"><span>Logo</span><div class="row wrap"><partial name="_Brand" model='(s.Name, s.ColorIndex, string.Empty, s.LogoUrl)' /><label class="btn tiny upl">Upload logo<input type="file" accept="image/jpeg,image/png,image/webp" data-crop="logo" data-action="/settings/startup/logo" /></label>@if (s.LogoUrl is not null) {<form method="post" action="/settings/startup/logo/remove" class="inline" asp-antiforgery="true"><button class="btn ghost tiny">Remove</button></form>}</div><div class="help"><span>Square · up to 2 MB</span></div></div>
                 <div class="field"><span>Cover image</span><div class="cover-prev" style="height:64px;@Ui.CoverStyle(s.CoverUrl)"></div><div class="row wrap mt2"><label class="btn tiny upl">Upload cover<input type="file" accept="image/jpeg,image/png,image/webp" data-crop="cover" data-action="/settings/startup/cover" /></label>@if (s.CoverUrl is not null) {<form method="post" action="/settings/startup/cover/remove" class="inline" asp-antiforgery="true"><button class="btn ghost tiny">Remove</button></form>}</div></div>
             </div><div class="err" data-crop-error role="alert"></div></div>
-        <form class="sect stack" method="post" id="startup-editor" action="/settings/startup" asp-antiforgery="true">
+        <form class="sect stack" method="post" id="startup-editor" data-edits="No changes" action="/settings/startup" asp-antiforgery="true">
             <header><h2>Startup profile</h2></header><p class="sm mut">Complete the required fields before publishing. Founder identity and business documents are reviewed separately.</p>
             <label class="field"><span>Startup name</span><input class="input" name="Name" value="@s.Name" maxlength="100" required /></label>
             <label class="field"><span>Tagline</span><input class="input" name="Tagline" value="@s.Tagline" maxlength="120" data-count="120" /></label>
@@ -67,7 +67,7 @@
         @if (Model.Investor is not null)
         {
             var mandate = Model.Investor.Card;
-            <partial name="_AccountChecks" /><form class="sect stack mt8" id="investment-preferences" method="post" action="/settings/investment-preferences" asp-antiforgery="true">
+            <partial name="_AccountChecks" /><form class="sect stack mt8" id="investment-preferences" data-edits="No changes" method="post" action="/settings/investment-preferences" asp-antiforgery="true">
                 <header><h2>Investment preferences</h2></header>
                 <label class="field"><span>Investor type</span><select class="input" name="InvestorType" required><option value="">Choose type</option>@foreach (var type in new[] { mandate.Type, "Angel", "VC", "CVC", "Family office", "Fund", "Other" }.Where(t => !string.IsNullOrWhiteSpace(t)).Distinct()) { <option value="@type" selected="@(mandate.Type == type)">@type</option> }</select></label>
                 <label class="check"><input type="checkbox" name="AnyIndustry" value="true" checked="@mandate.AnyIndustry" /> Any industry</label>
