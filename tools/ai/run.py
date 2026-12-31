@@ -33,7 +33,7 @@ RESTARTS, STEADY = 5, 600
 WITHOUT = {
     "bge-m3": "Ask RiseUp compares spelling only and matching uses profile fields.",
     "qwen3guard": "Posts and pitch notes cannot be approved until it is back.",
-    "qwen3-instruct": "Ask RiseUp still answers, but cannot look again with AI.",
+    "qwen3-instruct": "Ask RiseUp still answers, but cannot look again with AI. Posts and pitch notes in Bangla or Banglish cannot be approved.",
 }
 BINARIES = {
     "Linux": ("ubuntu-x64.tar.gz", "e3af15e0604373e34f4bd707c98ba506541aa2dc7a6a19a2649cccfb21ff05df"),
@@ -87,7 +87,8 @@ def require_free(ports):
             try:
                 probe.bind(("127.0.0.1", port))
             except OSError:
-                raise SystemExit(f"Port {port} is in use. RiseUp AI may already be running in another window. Close it and try again.")
+                raise SystemExit(f"Port {port} is in use. RiseUp AI may already be running in another window."
+                                 " Keep using that one, or close it and try again.")
 
 
 def launch(binary, keyfile, model):
@@ -182,10 +183,11 @@ def main():
     parser.add_argument("--models-only", action="store_true",
                         help="run only the models, for the 'RiseUp (local AI)' profile in Visual Studio")
     options = parser.parse_args()
+    # Checked before install, because Windows cannot replace the runtime files that a running copy is using.
+    require_free([model[2] for model in MODELS] + ([] if options.models_only or options.download_only else [options.port]))
     binary = install()
     if options.download_only:
         return
-    require_free([model[2] for model in MODELS] + ([] if options.models_only else [options.port]))
     processes = {}
     stopping = threading.Event()
     keyfile = CACHE / "session.key"

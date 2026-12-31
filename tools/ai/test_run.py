@@ -1,6 +1,7 @@
 """Checks the model watcher without starting a model. Run: python -B -m unittest discover -s tools/ai"""
 import contextlib
 import io
+import sys
 import threading
 import unittest
 from unittest import mock
@@ -98,6 +99,29 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(len(launched), run.RESTARTS)
         self.assertIn("bge-m3 could not be started: Not enough memory", text)
         self.assertIn("stays off", text)
+
+
+class StartTests(unittest.TestCase):
+    def start(self, *flags, taken):
+        def require_free(ports):
+            if taken in ports:
+                raise SystemExit(f"Port {taken} is in use.")
+
+        with mock.patch.object(sys, "argv", ["run.py", *flags]), mock.patch.object(run, "require_free", require_free), \
+                mock.patch.object(run, "install", side_effect=RuntimeError("unpacked")) as install:
+            try:
+                run.main()
+            except (SystemExit, RuntimeError) as error:
+                return str(error), install.called
+
+    def test_a_second_start_explains_itself_before_touching_files_in_use(self):
+        for flags in ([], ["--models-only"], ["--download-only"]):
+            self.assertEqual(self.start(*flags, taken=18782), ("Port 18782 is in use.", False))
+        self.assertEqual(self.start(taken=run.WEB_PORT), (f"Port {run.WEB_PORT} is in use.", False))
+
+    def test_the_site_port_matters_only_when_the_site_is_started(self):
+        for flag in ("--models-only", "--download-only"):
+            self.assertEqual(self.start(flag, taken=run.WEB_PORT), ("unpacked", True))
 
 
 if __name__ == "__main__":

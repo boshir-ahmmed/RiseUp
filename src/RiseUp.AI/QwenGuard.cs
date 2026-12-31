@@ -7,7 +7,10 @@ public sealed class QwenGuard(LocalInference server, IOptions<AiOptions> options
 {
     private const string Version = "Qwen3Guard-Gen-4B-Q4_K_M";
     private static readonly ContentSafetyResult Unavailable = new(SafetyOutcome.Unavailable, null, Version);
-    public TimeSpan Timeout => TimeSpan.FromMinutes(2);
+    // A post of the maximum length takes one model about two minutes on a four-core laptop. Banglish and Bangla need both
+    // models, one after the other. The total stays under the five minutes a browser waits for an answer.
+    private static readonly TimeSpan OneModel = TimeSpan.FromSeconds(140);
+    public TimeSpan Timeout => 2 * OneModel;
 
     public async Task<ContentSafetyResult> CheckAsync(string purpose, string text, CancellationToken ct = default)
     {
@@ -18,9 +21,17 @@ public sealed class QwenGuard(LocalInference server, IOptions<AiOptions> options
         if (SubmissionRules.Reason(text) is string reason)
             return new(SafetyOutcome.Reject, reason, Version);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(Timeout);
+        var both = BanglishCheck.Applies(text);
+        deadline.CancelAfter(both ? Timeout : OneModel);
         try
         {
+            // First, because it is quicker and a clear refusal needs no further check. Anything but SAFE stops here.
+            if (both)
+            {
+                var opinion = await BanglishCheck.ReviewAsync(server, text, deadline.Token);
+                if (opinion != SafetyOutcome.Approve)
+                    return new(opinion, opinion == SafetyOutcome.Reject ? "unsafe_content" : null, BanglishCheck.Version);
+            }
             // The GGUF embeds Qwen3Guard's own prompt-moderation template.
             var response = await server.GenerateAsync(true, text, null, deadline.Token);
             var lines = response.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.TrimEntries);
