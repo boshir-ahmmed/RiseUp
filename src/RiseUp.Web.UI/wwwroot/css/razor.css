@@ -131,6 +131,16 @@ p.empty{color:var(--ink-2);max-width:none}
 .role h2{font-size:var(--fs-18)}
 
 /* ---------- feed ---------- */
+@media (min-width:1101px){
+  .home-feed>aside{
+    max-height:calc(100vh - var(--bar) - var(--s12));
+    max-height:calc(100dvh - var(--bar) - var(--s12));
+    overflow-y:auto;
+    overscroll-behavior-y:contain;
+    scrollbar-width:none;
+  }
+  .home-feed>aside::-webkit-scrollbar{display:none}
+}
 .welcome{border-radius:var(--r-l);padding:clamp(24px,4vw,44px);margin-bottom:var(--s8)}
 .welcome .btn.ghost{color:#fff}
 .composer{display:flex;align-items:center;gap:var(--s3);padding:var(--s4);border:1px solid var(--line);border-radius:var(--r-l);margin-bottom:var(--s5)}
