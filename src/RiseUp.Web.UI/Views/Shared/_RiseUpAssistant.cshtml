@@ -1,3 +1,4 @@
+@inject RiseUp.Facade.Assistance.IAssistantFacade Assistant
 @{
     var user = CurrentActor.From(User);
     string[] prompts = user.IsFounder
@@ -8,7 +9,7 @@
         ? ["How do I verify my identity?", "Messages kothay?"]
         : ["How do I find startups?", "Investor khujbo kivabe?", "সাহায্য কোথায় পাব?"];
 }
-<section id="rise-guide" aria-labelledby="guide-title" data-viewer="@user.ViewerKey" hidden>
+<section id="rise-guide" aria-labelledby="guide-title" data-viewer="@user.ViewerKey" data-cloud="@(Assistant.Writes ? "true" : "false")" hidden>
     <header>
         <span class="guide-mark" aria-hidden="true"><partial name="_Icon" model='"compass"' /></span>
         <h2 id="guide-title">Ask RiseUp</h2>
@@ -35,6 +36,13 @@
             <textarea rows="2" maxlength="500" placeholder="Ask about RiseUp…" aria-label="Your question" required></textarea>
             <button type="submit" aria-label="Send question"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
         </div>
-        <small>For guidance only. Keep personal details private.</small>
+        @if (Assistant.Writes)
+        {
+            <small>AI can make mistakes. Your question and recent chat go to Claude, a cloud AI. Keep personal details out. <a class="link" href="/legal/privacy#assistant">Privacy</a></small>
+        }
+        else
+        {
+            <small>For guidance only. Keep personal details private.</small>
+        }
     </form>
 </section>

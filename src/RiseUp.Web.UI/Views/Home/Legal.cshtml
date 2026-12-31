@@ -1,4 +1,5 @@
 @model string
+@inject RiseUp.Facade.Assistance.IAssistantFacade Assistant
 @{
     var title = Model switch { "terms" => "Terms of Use", "privacy" => "Privacy Policy", "retention" => "Data Retention Policy", "guidelines" => "Community Guidelines", _ => "Legal" };
     ViewData["Title"] = title;
@@ -21,6 +22,13 @@
             <p>RiseUp asks founders for an NID or passport and a trade licence. A company licence also needs registration evidence showing the founder’s authority. Investors submit identity evidence and a professional or company credential.</p>
             <p>RiseUp stores the files privately and scans them before review. Verification Administrators and Super Admins can open evidence for pending applications after signing in with a second factor. RiseUp records which reviewer opened each document.</p>
             <p>Permanent account deletion closes review access. A scheduled job erases the account’s evidence from primary storage. A documented legal or investigation hold preserves the affected files until a Super Admin releases it.</p>
+        }
+        @if (Model is "privacy" && Assistant.Writes)
+        {
+            <h2 id="assistant">Ask RiseUp and cloud AI</h2>
+            <p>Ask RiseUp uses Claude, a cloud AI run by Anthropic, to write answers. RiseUp sends your question, up to four recent exchanges from this chat, your role, and a few account figures: verification and publication status, credit balance, waiting requests, profile views and unread counts.</p>
+            <p>RiseUp does not add your name, email address, phone number, private messages or documents. It removes email addresses and long numbers that it recognises in what you type, but it cannot catch everything, so leave personal details out. Anthropic may keep these requests for a limited time under its own policies.</p>
+            <p>The chat stays in this browser tab until you clear it, sign out or close the tab. RiseUp does not store it.</p>
         }
     </article>
 </div>

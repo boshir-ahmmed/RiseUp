@@ -16,6 +16,8 @@ function setup() {
   const body = panel.querySelector('.guide-body');
   const close = panel.querySelector('[data-close]');
   const viewer = panel.dataset.viewer;
+  // Set when a cloud AI writes the answers. Without it nothing typed here leaves the RiseUp server.
+  const cloud = panel.dataset.cloud === 'true';
   const key = 'riseup-guide';
   let turns = [], busy = false, request = null;
 
@@ -55,7 +57,7 @@ function setup() {
       const { question, answer, links, canExplain } = turn;
       log.append(node('p', question, 'guide-question'));
       if (!answer) continue;
-      log.append(node('span', turn.generated ? 'RiseUp guide · chosen by AI' : 'RiseUp guide', 'guide-source'), node('p', answer));
+      log.append(node('span', turn.written ? 'RiseUp guide · written by AI' : turn.generated ? 'RiseUp guide · chosen by AI' : 'RiseUp guide', 'guide-source'), node('p', answer));
       const actions = node('div', '', 'guide-links');
       for (const link of links) {
         const url = new URL(link.href, location.origin);
@@ -88,6 +90,7 @@ function setup() {
     request = null;
     busy = false;
     status.textContent = '';
+    turns = turns.filter(t => t.answer);
   }
 
   async function ask(question, explain = false) {
@@ -103,18 +106,22 @@ function setup() {
     const payload = { question, topic: prior?.topic, language: turns.at(-2)?.language, page: turn.page ?? location.pathname };
     const controller = new AbortController();
     request = controller;
-    async function send(quick) {
-      const result = await post('/assistant/ask', { ...payload, quick, choose: explain }, controller.signal);
+    // The cloud needs the recent exchanges to follow the conversation. The server keeps no chat.
+    const history = turns.slice(0, -1).filter(t => t.answer).slice(-4)
+      .map(t => ({ question: t.question.slice(0, 500), answer: t.answer.slice(0, 800) }));
+    async function send(quick, write = false) {
+      const result = await post('/assistant/ask', { ...payload, quick, choose: explain, ...(write && { write, history }) }, controller.signal);
       if (request !== controller || !result.ok) throw new Error();
       Object.assign(turn, result.value);
     }
     try {
       if (!explain) {
-        busy = true;
-        status.textContent = 'Finding an answer…';
+        // Writing takes a few seconds, so it can be stopped or replaced by another question.
+        busy = !cloud;
+        status.textContent = cloud ? 'Writing an answer…' : 'Finding an answer…';
         draw();
-        await send(true);
-        status.textContent = '';
+        await send(true, cloud);
+        status.textContent = turn.backup ? 'The cloud AI could not answer this one, so this is the standard guide.' : '';
         save();
         if (!turn.autoExplain) return;
       }
@@ -142,7 +149,9 @@ function setup() {
   }
 
   stop.addEventListener('click', () => {
+    const waiting = turns.at(-1);
     cancel();
+    if (waiting && !waiting.answer && !input.value) input.value = waiting.question;
     draw();
     input.focus();
   });

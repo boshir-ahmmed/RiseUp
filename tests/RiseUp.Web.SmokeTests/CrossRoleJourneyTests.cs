@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using RiseUp.DataAccess;
 using RiseUp.DataAccess.Seed;
+using RiseUp.Entities.Abstractions;
 using RiseUp.Entities.Common;
 
 namespace RiseUp.Web.SmokeTests;
@@ -60,6 +61,54 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<RiseUpDbContext>();
         return await db.Wallets.Where(w => w.StartupId == 1).Select(w => w.WelcomeBalance + w.PurchasedBalance).SingleAsync();
+    }
+
+    private sealed class SimulatedWriter : IGuideWriter
+    {
+        internal readonly List<GuideQuestion> Asked = [];
+        public Task<WrittenGuide?> WriteAsync(GuideQuestion question, CancellationToken ct)
+        {
+            Asked.Add(question);
+            return Task.FromResult(question.Question.Contains("fail") ? null : new WrittenGuide("Open Wallet to see your balance.", ["credits"], true));
+        }
+    }
+
+    [Fact]
+    public async Task CloudAssistantIsDisclosedAndFallsBackToThePreparedGuide()
+    {
+        using (var local = Browser())
+        {
+            Assert.Contains("data-cloud=\"false\"", await local.GetStringAsync("/startups"));
+            Assert.DoesNotContain("Anthropic", await local.GetStringAsync("/legal/privacy"));
+        }
+        var writer = new SimulatedWriter();
+        using var cloud = factory.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<IGuideWriter>(writer)));
+        using var guest = cloud.CreateClient(new() { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
+        var html = await guest.GetStringAsync("/startups");
+        Assert.Contains("data-cloud=\"true\"", html);
+        Assert.Contains("cloud AI", html);
+        Assert.Contains("Anthropic", await guest.GetStringAsync("/legal/privacy"));
+        guest.DefaultRequestHeaders.Add("X-CSRF-TOKEN", Capture(html, "name=\"csrf-token\" content=\"([^\"]+)\""));
+        async Task<(HttpStatusCode Code, string Text)> Ask(object body)
+        {
+            using var response = await guest.PostAsJsonAsync("/assistant/ask", body);
+            return (response.StatusCode, await response.Content.ReadAsStringAsync());
+        }
+        object[] Turns(int count) => [.. Enumerable.Range(0, count).Select(i => new { question = $"Question {i}", answer = new string('ক', 800) })];
+
+        var written = await Ask(new { question = "How do I join?", quick = true, write = true, history = Turns(4) });
+        Assert.Equal(HttpStatusCode.OK, written.Code);
+        Assert.Contains("\"written\":true", written.Text);
+        // A visitor has no wallet, so naming that guide cannot produce its button.
+        Assert.DoesNotContain("/wallet", written.Text);
+        Assert.Equal(4, Assert.Single(writer.Asked).History.Count);
+        Assert.Null(writer.Asked[0].Viewer);
+
+        Assert.Contains("\"backup\":true", (await Ask(new { question = "Will this fail?", quick = true, write = true })).Text);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Ask(new { question = "How do I join?", write = true, history = Turns(5) })).Code);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Ask(new { question = "How do I join?", write = true, history = new[] { new { question = "", answer = "" } } })).Code);
+        await Ask(new { question = "How do I join?", quick = true });
+        Assert.Equal(2, writer.Asked.Count);
     }
 
     [Fact]

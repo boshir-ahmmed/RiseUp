@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using RiseUp.AI.Sandbox;
 using RiseUp.Entities.Abstractions;
 
@@ -36,6 +37,9 @@ public static class DependencyInjection
             services.AddSingleton(p => new BgeEmbeddings(p.GetRequiredService<LocalInference>(), cache));
             services.AddSingleton<IGuideModel, QwenGuide>();
         }
+        var cloud = configuration.GetSection("Ai:Cloud").Get<CloudGuideOptions>() ?? new();
+        if (cloud.Enabled)
+            services.AddSingleton<IGuideWriter>(p => new ClaudeGuide(cloud, p.GetRequiredService<ILogger<ClaudeGuide>>()));
         if (provider == "Sandbox" && !isProduction)
             services.AddSingleton<IContentSafetyModel, SandboxContentSafetyModel>();
         else if (provider == "Qwen3Guard")

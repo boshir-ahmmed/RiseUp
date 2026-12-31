@@ -20,6 +20,8 @@ public sealed class RiseUpFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Development");
         builder.UseSetting("Database:Provider", "SqliteDemo");
         builder.UseSetting("ConnectionStrings:RiseUpDemo", $"Data Source={_db}");
+        // A developer may have turned this off for their own database. The temporary one always needs its tables.
+        builder.UseSetting("Database:InitializeOnStartup", "true");
         builder.UseSetting("Seed:IncludeNetwork", "false");
         builder.UseSetting("Jobs:Enabled", "false");
         builder.UseSetting("RateLimits:AuthPerMinute", "1000");

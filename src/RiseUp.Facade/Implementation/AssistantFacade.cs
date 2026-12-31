@@ -6,12 +6,15 @@ using RiseUp.Facade.Profiles;
 
 namespace RiseUp.Facade.Assistance;
 
-public sealed class AssistantFacade(ILogger<AssistantFacade> log, IGuideModel? model = null) : IAssistantFacade
+public sealed partial class AssistantFacade(ILogger<AssistantFacade> log, IGuideModel? model = null, IGuideWriter? writer = null) : IAssistantFacade
 {
     private static readonly Regex Words = new(@"[^\p{L}\p{M}\p{N}]+", RegexOptions.CultureInvariant);
     internal static string Clean(string value) => Words.Replace(value.ToLowerInvariant(), " ").Trim();
     private static bool Has(string input, string terms) =>
         terms.Split('|').Any(term => (" " + input + " ").Contains(" " + term + " ", StringComparison.Ordinal));
+
+    private static bool Greeting(string text) => text is "hello" or "hi" or "hey" or "hello riseup" or "hi riseup" or "হ্যালো" or "হাই" or "সালাম" or "salam" or "assalamu alaikum" or "আসসালামু আলাইকুম";
+    private static bool Thanks(string text) => text is "thanks" or "thank you" or "thanks a lot" or "ধন্যবাদ" or "dhonnobad";
 
     /// <summary>Language of the reply. Banglish, which is Bangla typed in Latin letters, is answered in Bangla script.</summary>
     private static string Language(string text, string? prior)
@@ -118,12 +121,12 @@ public sealed class AssistantFacade(ILogger<AssistantFacade> log, IGuideModel? m
         var previous = topic == "overview" ? overview : catalog.FirstOrDefault(t => t.Id == topic && t.Id != "tools");
         var current = catalog.FirstOrDefault(t => t.Id is not ("start" or "trade" or "rjsc") && t.Links.Any(l => l.Href == page));
         var context = previous ?? current;
-        if (text is "hello" or "hi" or "hey" or "hello riseup" or "hi riseup" or "হ্যালো" or "হাই" or "সালাম" or "salam" or "assalamu alaikum" or "আসসালামু আলাইকুম")
+        if (Greeting(text))
         {
             var hello = Local("Hi! I’m your RiseUp guide. What would you like to do?", "হ্যালো! আমি RiseUp-এর সহায়ক। কী করতে চান?");
             return new(hello, "start", start.Links, false, false, locale, Suggestion: about);
         }
-        if (text is "thanks" or "thank you" or "thanks a lot" or "ধন্যবাদ" or "dhonnobad")
+        if (Thanks(text))
             return new(Local("You’re welcome! Anything else I can help with?", "স্বাগতম! আর কিছু জানতে চান?"),
                 previous?.Id ?? "start", [], false, false, locale);
 
@@ -139,7 +142,7 @@ public sealed class AssistantFacade(ILogger<AssistantFacade> log, IGuideModel? m
         if ((context?.Id == "team" || entry?.Id == "team") && Has(text, "group access|assigned groups|can they see|can they read|group dekhte|গ্রুপ"))
             entry = catalog.Single(t => t.Id == "team") with
             {
-                English = "Members can read the full history of their assigned conversations. For limited access, choose Selected groups only. Both All options include future groups.",
+                English = GuideCatalog.GroupAccess,
                 Bangla = "সদস্যরা নির্ধারিত গ্রুপের পুরোনো বার্তাও পড়তে পারবেন। সীমিত অনুমতির জন্য Selected groups only বেছে নিন। All দিয়ে শুরু হওয়া দুটি অপশনেই ভবিষ্যতের গ্রুপ অন্তর্ভুক্ত।"
             };
         if (context?.Id is ("business" or "trade" or "rjsc") && entry?.Id == "library"
