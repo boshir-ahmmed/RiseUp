@@ -2,170 +2,62 @@
 @{
     var actor = CurrentActor.From(User);
     var finance = actor.IsAnyAdmin;
-    var title = finance ? "Funding review" : actor.IsFounder ? "Incoming funding" : "Funding activity";
+    var title = finance ? "Funding review" : "Funding activity";
     ViewData["Title"] = title;
-    string Filter(string key) => Context.Request.Query[key].ToString();
-    var tab = Filter("tab");
-    var query = Filter("q");
-    var round = Filter("round");
-    var type = Filter("type");
-    var rows = Model.Rows.Where(r => r.Matches(tab, query, round, type)).ToList();
+    string? Query(string key) => Context.Request.Query[key].ToString() is { Length: > 0 } value ? value : null;
     var replies = Model.External.Values.Count(x => x.Decision == InvestmentDecision.Pending && x.ProposedBy != actor.AccountId);
-    var actions = Model.Rows.Where(x => x.MyTurn).ToList();
-    var tabs = new List<(string Key, string Title)> { ("", "All cases"), ("action", "Your turn"), ("waiting", "Waiting"),
-        ("hold", "Issues"), ("gateway", "Gateway tests") };
-    if (finance) tabs.Add(("mine", "Assigned to me"));
-    else tabs.AddRange([("confirmed", "Confirmed"), ("returned", "Refunds & reversals"), ("complete", "Completed & closed")]);
-    string Name(FundingRow row) => finance ? $"{row.Entry.Pair.Investor} → {row.Case.Beneficiary}" :
-        actor.IsFounder ? row.Entry.Pair.Investor : row.Case.Beneficiary;
-    var deadlines = Model.Rows.Where(x => x.Due.HasValue).OrderBy(x => x.Due).Take(5).ToList();
+    var turns = Model.Rows.Count(x => x.MyTurn) + replies;
+    var people = Model.Connections.Select(p => p.Id)
+        .Union(Model.Entries.Where(x => x.Case.Stage == Confirmed).Select(x => x.Pair.Id)).Count();
+    var agreements = Model.Entries.Where(x => x.Case.ContractId.HasValue).Select(x => x.Case.ContractId).Distinct().Count();
+    var views = finance
+        ? new List<(string Key, string Title, int Count)> { ("cases", "Review queue", Model.Rows.Count), ("activity", "My decisions", 0) }
+        : [("overview", "Overview", 0), ("cases", "Cases", Model.Rows.Count), ("people", actor.IsFounder ? "Investors" : "Startups", people),
+            ("agreements", "Agreements", agreements), ("activity", "Activity", 0)];
+    var filtered = new[] { "tab", "q", "round", "type" }.Any(key => Query(key) != null);
+    var view = views.Any(x => x.Key == Query("view")) ? Query("view") : filtered ? "cases" : views[0].Key;
+    var casesUrl = Url.Action("Index", new { view = "cases", tab = Query("tab"), q = Query("q"), round = Query("round"), type = Query("type") });
 }
-<div class="fund">
-    <div class="fund-between"><span class="fund-test">Sandbox · No real funds</span>
-        @if (finance) { <a class="link" href="/admin/finance">Payments &amp; ledger →</a> }
-        else { <a class="link" href="#connections">External records ↓</a> }
-    </div>
-    <header class="fund-between mt5">
+<div class="fund fund-home">
+    <header class="fund-head">
         <h1>@title</h1>
-        <div class="row wrap g2">
-        @if (!finance && Model.Entries.Count > 0)
-        {
-            <a class="btn" href="/funding/statement">Print statement / PDF</a>
-            <a class="btn" href="/funding/statement.xlsx">Excel</a>
-        }
-        @if (actor.IsInvestor) { <a class="btn pri" href="#connections">Make an offer</a> }
+        <span class="fund-test">Sandbox · No real funds</span>
+        <div class="fund-acts">
+            @if (finance) { <a class="btn" href="/admin/finance">Payments &amp; ledger</a> }
+            else if (Model.Entries.Count > 0)
+            {
+                <details class="fund-pop">
+                    <summary class="btn"><partial name="_Icon" model='"download"' />Export</summary>
+                    <div>
+                        <a href="/funding/statement"><partial name="_Icon" model='"file"' />Statement (print or PDF)</a>
+                        <a href="/funding/statement.xlsx"><partial name="_Icon" model='"grid"' />Excel</a>
+                    </div>
+                </details>
+            }
+            @if (actor.IsInvestor) { <a class="btn pri" href="?view=people" data-show="people">Make an offer</a> }
         </div>
     </header>
-    <nav class="fund-jump" aria-label="Funding sections">
-        <a class="link" href="#cases">Cases</a>
-        @if (!finance)
+    <nav class="tabs fund-tabs" aria-label="Funding sections">
+        @foreach (var (key, label, count) in views)
         {
-            <a class="link" href="#connections">Connections</a>
-            <a class="link" href="#agreements">Agreements</a>
-            <a class="link" href="#documents">Documents</a>
-            @if (actor.IsFounder) { <a class="link" href="/settings#funding-goal">Edit funding goal</a> }
+            <a href="@(key == "cases" ? casesUrl : "?view=" + key)" data-show="@key" aria-current="@(view == key ? "page" : null)">@label
+                @if (key == "overview" && turns > 0) { <span class="fund-turns">@turns<span class="sr"> need your attention</span></span> }
+                else if (count > 0) { <span class="fund-n">@count</span> }
+            </a>
         }
-        @if (Model.History.Count > 0) { <a class="link" href="#activity">@(finance ? "My decisions" : "Activity")</a> }
     </nav>
-    @if (actions.FirstOrDefault() is { } first)
+    @foreach (var (key, _, _) in views)
     {
-        <section class="weave fund-priority mt5">
-            <div class="fund-between"><span>Your turn · @actions.Count</span>
-                @if (first.Due is DateTime due) { <span>@(due <= Model.Now ? "Overdue" : "Due") · @Ui.Dhaka(due) Dhaka</span> }
-            </div>
-            <h2>@first.Next</h2>
-            <p>@Name(first) · @Ui.Bdt(first.Case.AmountPaisa / 100m) · RF-@first.Case.Id</p>
-            <div class="row wrap g3"><a class="btn" href="/funding/@first.Case.Id">Review case →</a>
-                @if (actions.Count > 1) { <a class="btn" href="/funding?tab=action#cases">All @actions.Count actions</a> }
-            </div>
-        </section>
-    }
-    else if (Model.Entries.Count > 0 && replies == 0) { <p class="fund-note mt4">You’re up to date. No action is required right now.</p> }
-    else if (!finance && Model.Entries.Count == 0)
-    {
-        <partial name="_Steps" model="1" />
-        <p class="fund-note">@(actor.IsFounder ? "Connected investors can make offers. You review the terms before any simulated payment." : "Choose a connected startup below to propose terms. The founder reviews each offer.")</p>
-    }
-    @if (replies > 0)
-    {
-        <p class="fund-note mt4"><a href="#connections" class="link">External investment requests to review · @replies ↓</a></p>
-    }
-    @if (finance)
-    {
-        <div class="fund-metrics mt5">
-            <div><span>Ready to claim</span><strong>@actions.Count(x => x.Case.ReviewerId == null)</strong></div>
-            <div><span>My assignments</span><strong>@Model.Rows.Count(x => x.Case.ReviewerId.HasValue)</strong></div>
-            <div><span>Issues</span><strong>@Model.Rows.Count(x => x.Issue)</strong></div>
-            <div><span>Overdue</span><strong>@Model.Rows.Count(x => x.Due <= Model.Now)</strong></div>
+        <div data-view="@key" hidden="@(view != key)">
+            <partial name="@(key switch { "overview" => "_Overview", "cases" => "_Cases", "people" => "_Connections", "agreements" => "_Agreements", _ => "_Activity" })" model="Model" />
         </div>
     }
-    else
+    @foreach (var row in Model.Rows)
     {
-        @if (Model.Entries.Count > 0)
-        {
-            <partial name="_FundingSummary" model="Model.Entries" />
-            <partial name="_Trend" model="Model" />
-        }
-        else if (Model.Goal > 0) { <p class="mt4">Funding goal · @Ui.Bdt(Model.Goal)</p> }
+        <template id="case-@row.Case.Id"><partial name="_CasePanel" model="(row, Model)" /></template>
     }
-    @if (Model.Rows.Count > 0)
-    {
-        <div class="fund-fields mt6">
-            <section class="sect">
-                <h2>Waiting for others</h2>
-                @foreach (var item in Model.Rows.Where(x => !x.MyTurn && !x.Finished).Take(5))
-                {
-                    <a class="fund-item" href="/funding/@item.Case.Id"><b>@Name(item)</b><span>@item.Next · RF-@item.Case.Id</span></a>
-                }
-                @if (Model.Rows.All(x => x.MyTurn || x.Finished)) { <p class="mut mt3">No pending responses.</p> }
-            </section>
-            <section class="sect">
-                <h2>Next dates · Dhaka</h2>
-                @foreach (var item in deadlines)
-                {
-                    <a class="fund-item" href="/funding/@item.Case.Id"><b>@Ui.Dhaka(item.Due!.Value) @(item.Due <= Model.Now ? "· Overdue" : "")</b>
-                        <span>@Name(item) · @item.Next</span></a>
-                }
-                @if (deadlines.Count == 0) { <p class="mut mt3">No upcoming deadlines.</p> }
-            </section>
-        </div>
-    }
-    <section class="sect mt6" id="cases">
-        <h2>@(finance ? "Review queue" : "Funding cases")</h2>
-        <nav class="tabs mt4" aria-label="Funding filters">
-            @foreach (var (key, label) in tabs)
-            {
-                <a asp-action="Index" asp-route-tab="@key" asp-route-q="@query" asp-route-type="@type" asp-route-round="@round"
-                    asp-fragment="cases" aria-current="@(tab == key ? "page" : null)">@label (@Model.Rows.Count(x => x.Matches(key, query, round, type)))</a>
-            }
-        </nav>
-        <form class="fund-find mt4" action="/funding#cases" method="get">
-            <input type="hidden" name="tab" value="@tab" />
-            <input class="input" name="q" type="search" value="@query" placeholder="Name, RF number or agreement" aria-label="Find a funding case" maxlength="100" />
-            <select class="input" name="round" aria-label="Filter by round"><option value="">All rounds</option>
-                @foreach (var option in FundingAgreement.Rounds) { <option selected="@(round == option)">@option</option> }
-            </select>
-            <select class="input" name="type" aria-label="Filter by investment type"><option value="">All types</option>
-                @foreach (var option in FundingAgreement.Types) { <option selected="@(type == option)">@option</option> }
-            </select>
-            <button class="btn">Filter</button><a class="link" href="/funding#cases">Clear</a>
-        </form>
-        @if (rows.Count == 0) { <p class="mut mt4">@(Model.Rows.Count == 0 ? "No cases yet." : "No cases match these filters.")</p> }
-        @foreach (var item in rows)
-        {
-            var f = item.Case;
-            <article class="fund-case">
-                <div><a class="link" href="/funding/@f.Id">RF-@f.Id · @Name(item)</a>
-                    <small>@f.Contract?.Round · @f.Contract?.InvestmentType · @f.Agreement</small>
-                    <small>@(f.Stage == Confirmed ? "Net confirmed" : "Original amount") · @Ui.Bdt((f.Stage == Confirmed ? f.NetPaisa : f.AmountPaisa) / 100m)</small>
-                    @if (f.PartialRefundPaisa > 0) { <small>Partial refunds · @Ui.Bdt(f.PartialRefundPaisa / 100m)</small> }
-                </div>
-                <div>
-                    <span class="fund-status @(item.Issue ? "issue" : item.MyTurn ? "todo" : "")">@FundingText.Label(f.Stage)</span>
-                    <small>@item.Next</small>
-                    @if (item.Visibility != null) { <small>Profile · @item.Visibility</small> }
-                    @if (item.Due is DateTime by) { <small>@(by <= Model.Now ? "Overdue" : "Due") · @Ui.Dhaka(by)</small> }
-                </div>
-                <div class="row wrap g2">
-                    <a class="btn tiny" href="/funding/@f.Id">@(item.MyTurn ? "Review" : "Details")</a>
-                    @if (item.HasReceipt && !finance) { <a class="link sm" href="/funding/@f.Id/receipt">Receipt</a> }
-                </div>
-            </article>
-        }
-    </section>
-    @if (!finance) { <partial name="_Connections" model="Model" /> }
-    @if (Model.History.Count > 0)
-    {
-        <section class="sect mt6" id="activity">
-            <h2>@(finance ? "My recent decisions" : "Recent activity")</h2>
-            @foreach (var e in Model.History.OrderByDescending(e => e.EventId).Take(10))
-            {
-                <div class="fund-between fund-partner">
-                    @if (finance) { <span>RF-@e.CaseId · @e.Action</span> }
-                    else { <a class="link" href="/funding/@e.CaseId">RF-@e.CaseId · @e.Action</a> }
-                    <small>@Ui.Dhaka(e.AtUtc)</small>
-                </div>
-            }
-        </section>
-    }
+    <dialog class="fund-panel" aria-labelledby="fund-panel-title"></dialog>
 </div>
+@section Scripts {
+    <script type="module" src="~/js/pages/funding-home.js" asp-append-version="true"></script>
+}

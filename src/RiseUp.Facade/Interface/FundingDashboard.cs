@@ -8,6 +8,7 @@ namespace RiseUp.Facade.Investments;
 public sealed record FundingRow(FundingEntry Entry, string Next, bool MyTurn, DateTime? Due, bool Issue)
 {
     public string? Visibility { get; init; }
+    public bool Overdue { get; init; }
     public FundingCase Case => Entry.Case;
     public bool Finished => !Case.Active && !Issue;
     public bool HasReceipt => Case.Stage is Confirmed or TestValidated or Refunded or Reversed;
@@ -37,6 +38,8 @@ public sealed record FundingRow(FundingEntry Entry, string Next, bool MyTurn, Da
             "confirmed" => Case.Stage == Confirmed,
             "returned" => Case.PartialRefundPaisa > 0 || Case.Stage is Refunded or Reversed,
             "mine" => Case.ReviewerId.HasValue,
+            "claim" => MyTurn && Case.ReviewerId == null,
+            "late" => Overdue,
             _ => true
         };
     }

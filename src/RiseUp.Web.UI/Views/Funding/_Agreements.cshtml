@@ -1,0 +1,48 @@
+@model FundingDashboard
+@{
+    var actor = CurrentActor.From(User);
+    var investor = actor.IsInvestor;
+    var grouped = Model.Entries.ToLookup(x => x.Pair.Id, x => x.Case);
+    var agreements = Model.Entries.Where(x => x.Case.ContractId.HasValue).GroupBy(x => x.Case.ContractId).ToList();
+    var documents = Model.History.Where(x => x.HasFile && (x.Action == "Terms proposed" || x.ActorId == actor.AccountId)).ToList();
+}
+<section id="agreements">
+    <h2>Agreements &amp; installments</h2>
+    @if (agreements.Count == 0) { <p class="mut mt3">Your agreements will appear here.</p> }
+    @foreach (var group in agreements)
+    {
+        var first = group.First();
+        var contract = first.Case.Contract!;
+        var allocated = group.Where(x => x.Case.Stage is not (Closed or TestValidated)).Sum(x => x.Case.AmountPaisa);
+        var remaining = Math.Max(0, contract.TotalPaisa - allocated);
+        var paid = group.FirstOrDefault(x => x.Case.Stage == Confirmed);
+        var canAdd = investor && remaining > 0 && paid != null && first.Pair.Eligible && paid.Case.Beneficiary == first.Pair.Company &&
+            !(contract.PaymentDue < DhakaTime.ToDhakaDate(Model.Now)) &&
+            !grouped[first.Pair.Id].Any(f => f.Active || f.GatewayFlag || f.Stage is Disputed or Appealed);
+        var share = contract.TotalPaisa > 0 ? Math.Min(100m, 100m * allocated / contract.TotalPaisa) : 0;
+        var due = contract.PaymentDue is { } date && date != DateOnly.MaxValue ? "Payment due " + date.ToString("d MMM yyyy") : "Open-ended";
+        <details class="fund-agreement">
+            <summary class="fund-row">
+                <span class="grow"><b>@(investor ? first.Pair.Company : first.Pair.Investor)</b><small>@Ui.Bdt(contract.TotalPaisa / 100m) agreement · @due</small></span>
+                <span class="fund-share"><span class="fund-meter"><i class="c1" style="@FormattableString.Invariant($"width:{share:0.##}%")"></i></span>
+                    <small>@(remaining > 0 ? Ui.Bdt(remaining / 100m) + " unallocated" : "Fully allocated")</small></span>
+                <partial name="_Icon" model='"down"' />
+            </summary>
+            <p class="mut sm">Agreement @first.Case.Agreement. Allocated @Ui.Bdt(allocated / 100m) of @Ui.Bdt(contract.TotalPaisa / 100m). Refunds and reversals do not reopen an allocation.</p>
+            @foreach (var entry in group.OrderBy(x => x.Case.Id))
+            {
+                <a class="fund-row" href="/funding/@entry.Case.Id" data-case="@entry.Case.Id"><b class="grow">RF-@entry.Case.Id</b><span>@FundingText.Label(entry.Case.Stage)</span><span class="fund-end">@Ui.Bdt(entry.Case.AmountPaisa / 100m)</span></a>
+            }
+            @if (canAdd) { <a class="btn mt3" href="/funding/@(paid!.Case.Id)#installment">Propose another installment</a> }
+        </details>
+    }
+</section>
+<section id="documents" class="fund-block">
+    <h2>Private documents</h2>
+    @if (documents.Count == 0) { <p class="mut mt3">Agreement PDFs and your own bank evidence will appear here. Sample entries have no attached file.</p> }
+    @foreach (var doc in documents.OrderByDescending(x => x.EventId))
+    {
+        <a class="fund-row" href="/funding/@doc.CaseId/file/@doc.EventId"><partial name="_Icon" model='"file"' />
+            <span class="grow"><b>@doc.Action</b><small>RF-@doc.CaseId · PDF</small></span><span class="fund-end">@FundingText.Day(doc.AtUtc)</span></a>
+    }
+</section>

@@ -37,12 +37,18 @@ async function run(browser) {
     const finance = await login(browser, 'finance@riseup.example');
     for (const [page, role] of [[investor, 'investor'], [founder, 'founder'], [finance, 'finance']]) {
         await page.goto('/funding');
-        await page.locator('.fund-find').waitFor();
-        for (const width of [390, 768, 1440]) {
-            await page.setViewportSize({width, height: 960});
-            await checkPage(page, role + '-funding-' + width);
+        await page.locator('.fund-tabs').waitFor();
+        for (const tab of await page.locator('.fund-tabs a').all()) {
+            const view = await tab.getAttribute('data-show');
+            await tab.click();
+            await page.locator('[data-view="' + view + '"]').waitFor();
+            for (const width of [390, 768, 1440]) {
+                await page.setViewportSize({width, height: 960});
+                await checkPage(page, role + '-' + view + '-' + width);
+            }
         }
     }
+    await investor.goto('/funding#connections');
     await investor.locator('a[href="/funding/start/1/1"]').first().click();
     await investor.waitForURL('**/funding/start/1/1');
     assert.equal(new URL(investor.url()).pathname, '/funding/start/1/1', 'Use a demo with no open case');

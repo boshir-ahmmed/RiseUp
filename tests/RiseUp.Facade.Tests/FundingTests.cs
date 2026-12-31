@@ -491,8 +491,15 @@ public class FundingTests
         await Act(founder, "recheck");
         Assert.True((await Row(investor)).MyTurn);
         await Act(investor, "receipt", "SECRET-112");
-        Assert.Equal(FundingStatus.Hold, (await Row(finance)).Case.Stage);
+        var held = await Row(finance);
+        Assert.Equal(FundingStatus.Hold, held.Case.Stage);
+        Assert.True(held.Matches("claim", null, null, null));
+        Assert.False(held.Matches("late", null, null, null));
+        Assert.True((held with { Overdue = true }).Matches("late", null, null, null));
         await Act(finance, "claim");
+        var claimed = await Row(finance);
+        Assert.False(claimed.Matches("claim", null, null, null));
+        Assert.True(claimed.Matches("mine", null, null, null));
         await Act(finance, "reject");
         Assert.Empty((await Home(finance)).Value!.Rows);
         Assert.Single((await Home(finance)).Value!.History);

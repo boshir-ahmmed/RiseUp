@@ -1,0 +1,100 @@
+@model FundingDashboard
+@{
+    var actor = CurrentActor.From(User);
+    var turns = Model.Rows.Where(x => x.MyTurn).ToList();
+    var replies = Model.Connections.Where(p => Model.External.TryGetValue(p.Id, out var x) &&
+        x.Decision == InvestmentDecision.Pending && x.ProposedBy != actor.AccountId).ToList();
+    var waiting = Model.Rows.Where(x => !x.MyTurn && !x.Finished).ToList();
+    var latest = Model.History.OrderByDescending(e => e.AtUtc).ThenByDescending(e => e.EventId).Take(3).ToList();
+    var steps = new[] { ("Offer", "The investor proposes terms"), ("Accept", "The founder reviews them"), ("Transfer", "The investor submits proof"),
+        ("Receive", "The founder checks the deposit"), ("Verify & confirm", "Finance compares, then both confirm") };
+}
+@if (turns.Count + replies.Count > 0)
+{
+    <section class="fund-turn" aria-label="Your turn">
+        @if (turns.FirstOrDefault() is { } first)
+        {
+            <div class="fund-next">
+                <div>
+                    <span class="fund-state @FundingText.Tone(first)">Your turn</span>
+                    <h2>@first.Next</h2>
+                    <p>@FundingText.Party(first, actor) · @Ui.Bdt(first.Case.AmountPaisa / 100m) · RF-@first.Case.Id</p>
+                    @if (first.Due is DateTime due) { <p class="@(first.Overdue ? "fund-late" : null)">@(first.Overdue ? "Overdue since" : "Due") @Ui.Dhaka(due) Dhaka</p> }
+                </div>
+                <a class="btn pri" href="/funding/@first.Case.Id">Review case</a>
+            </div>
+        }
+        @foreach (var row in turns.Skip(1).Take(3))
+        {
+            <a class="fund-row" href="/funding/@row.Case.Id" data-case="@row.Case.Id">
+                <span class="grow"><b>@row.Next</b><small>@FundingText.Party(row, actor) · @Ui.Bdt(row.Case.AmountPaisa / 100m) · RF-@row.Case.Id</small></span>
+                <partial name="_Due" model="row" /><partial name="_Icon" model='"right"' />
+            </a>
+        }
+        @foreach (var pair in replies)
+        {
+            <a class="fund-row" href="/investments/@pair.StartupId/@pair.InvestorId">
+                <span class="grow"><b>Review external investment</b><small>@(actor.IsFounder ? pair.Investor : pair.Company) · Approved separately from sandbox funding</small></span>
+                <partial name="_Icon" model='"right"' />
+            </a>
+        }
+        @if (turns.Count > 4) { <a class="fund-row" href="/funding?tab=action"><span class="grow link">All @turns.Count actions</span></a> }
+    </section>
+}
+else if (Model.Entries.Count > 0)
+{
+    <p class="fund-calm"><partial name="_Icon" model='"check"' />You’re up to date. No action is required right now.</p>
+}
+@if (Model.Entries.Count == 0)
+{
+    <section class="fund-block fund-first">
+        <h2>@(actor.IsFounder ? "Your funding will appear here" : "Make your first offer")</h2>
+        <p>@(actor.IsFounder ? "Connected investors can make offers. You review the terms before any simulated payment." : "Choose a connected startup to propose terms. The founder reviews each offer.")
+            @if (Model.Goal > 0) { <text>Your funding goal is @Ui.Bdt(Model.Goal).</text> }</p>
+        <div class="row wrap g2">
+            @if (actor.IsInvestor) { <a class="btn pri" href="?view=people" data-show="people">Choose a startup</a> }
+            else
+            {
+                <a class="btn pri" href="/investors">Find investors</a>
+                <a class="btn" href="/settings#funding-goal">Edit funding goal</a>
+            }
+        </div>
+        <ol class="fund-how" aria-label="How funding works">
+            @foreach (var (name, text) in steps) { <li><b>@name</b>@text</li> }
+        </ol>
+    </section>
+}
+else
+{
+    <partial name="_FundingSummary" model="Model.Entries" />
+    <partial name="_Trend" model="Model" />
+    <div class="fund-two">
+        @if (waiting.Count > 0)
+        {
+            <section>
+                <div class="fund-between"><h2>Waiting for others</h2>
+                    @if (waiting.Count > 5) { <a class="link sm" href="/funding?tab=waiting">See all @waiting.Count</a> }
+                </div>
+                @foreach (var row in waiting.Take(5))
+                {
+                    <a class="fund-row" href="/funding/@row.Case.Id" data-case="@row.Case.Id">
+                        <span class="grow"><b>@row.Next</b><small>@FundingText.Party(row, actor) · RF-@row.Case.Id</small></span>
+                        <partial name="_Due" model="row" />
+                    </a>
+                }
+            </section>
+        }
+        @if (latest.Count > 0)
+        {
+            <section>
+                <div class="fund-between"><h2>Latest activity</h2><a class="link sm" href="?view=activity" data-show="activity">See all</a></div>
+                @foreach (var e in latest)
+                {
+                    <a class="fund-row" href="/funding/@e.CaseId" data-case="@e.CaseId">
+                        <span class="grow"><b>@e.Action</b><small>RF-@e.CaseId</small></span><span class="fund-end">@FundingText.Day(e.AtUtc)</span>
+                    </a>
+                }
+            </section>
+        }
+    </div>
+}

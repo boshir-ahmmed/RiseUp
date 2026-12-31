@@ -1,0 +1,91 @@
+@model FundingDashboard
+@{
+    var actor = CurrentActor.From(User);
+    var finance = actor.IsAnyAdmin;
+    string? Query(string key) => Context.Request.Query[key].ToString() is { Length: > 0 } value ? value : null;
+    var tab = Query("tab");
+    var query = Query("q");
+    var round = Query("round");
+    var type = Query("type");
+    string? To(string? tab, string? query, string? round, string? type) => Url.Action("Index", new { view = "cases", tab, q = query, round, type });
+    int Count(string? key) => Model.Rows.Count(x => x.Matches(key, query, round, type));
+    var rows = Model.Rows.Where(x => x.Matches(tab, query, round, type)).ToList();
+    var main = new List<(string? Key, string Title)> { (null, "All"), ("action", "Your turn"), ("waiting", "Waiting") };
+    var more = new List<(string? Key, string Title)> { ("hold", "Issues"), ("gateway", "Gateway tests") };
+    if (finance) more.AddRange([("mine", "Assigned to me"), ("claim", "Ready to claim"), ("late", "Overdue")]);
+    else
+    {
+        main.Add(("complete", "Completed"));
+        more.AddRange([("confirmed", "Confirmed"), ("returned", "Refunds & reversals")]);
+    }
+    var chips = new List<(string Label, string? Url)>();
+    if (more.FirstOrDefault(x => x.Key == tab) is { Key: not null } extra) chips.Add((extra.Title, To(null, query, round, type)));
+    if (round != null) chips.Add((round, To(tab, query, null, type)));
+    if (type != null) chips.Add((type, To(tab, query, round, null)));
+}
+<section id="cases">
+    <h2 class="sr">@(finance ? "Review queue" : "Funding cases")</h2>
+    @if (finance)
+    {
+        <nav class="fund-kpis" aria-label="Queue summary">
+            @foreach (var (key, label) in new[] { ("claim", "Ready to claim"), ("mine", "My assignments"), ("hold", "Issues"), ("late", "Overdue") })
+            {
+                <a href="@To(tab == key ? null : key, null, null, null)" aria-current="@(tab == key ? "true" : null)"><strong>@Model.Rows.Count(x => x.Matches(key, null, null, null))</strong>@label</a>
+            }
+        </nav>
+    }
+    <form class="fund-find" action="/funding" method="get">
+        <input type="hidden" name="view" value="cases" />
+        <label class="fund-search"><partial name="_Icon" model='"search"' /><span class="sr">Find a funding case</span>
+            <input class="input" name="q" type="search" value="@query" placeholder="Search name, RF number or agreement" maxlength="100" /></label>
+        <nav class="seg" aria-label="Case status">
+            @foreach (var (key, label) in main)
+            {
+                <a href="@To(key, query, round, type)" aria-current="@(tab == key ? "true" : null)">@label <span class="fund-n">@Count(key)</span></a>
+            }
+        </nav>
+        <details class="fund-pop">
+            <summary class="btn"><partial name="_Icon" model='"sliders"' />Filters@(chips.Count > 0 ? $" ({chips.Count})" : "")</summary>
+            <div class="fund-filters">
+                <label class="field">Status<select class="input" name="tab">
+                    @foreach (var (key, label) in main.Concat(more)) { <option value="@(key ?? "")" selected="@(tab == key)">@label (@Count(key))</option> }
+                </select></label>
+                <label class="field">Round<select class="input" name="round"><option value="">All rounds</option>
+                    @foreach (var option in FundingAgreement.Rounds) { <option selected="@(round == option)">@option</option> }
+                </select></label>
+                <label class="field">Investment type<select class="input" name="type"><option value="">All types</option>
+                    @foreach (var option in FundingAgreement.Types) { <option selected="@(type == option)">@option</option> }
+                </select></label>
+                <button class="btn pri">Apply filters</button>
+            </div>
+        </details>
+    </form>
+    @if (chips.Count > 0)
+    {
+        <div class="fund-chips">
+            @foreach (var (label, url) in chips) { <a href="@url" aria-label="Remove filter @label">@label<partial name="_Icon" model='"x"' /></a> }
+        </div>
+    }
+    @if (rows.Count == 0)
+    {
+        <div class="empty">
+            @if (Model.Rows.Count == 0) { <b>No cases yet.</b><p>@(finance ? "Cases that need Finance will appear here." : actor.IsFounder ? "Offers from connected investors will appear here." : "Your offers will appear here.")</p> }
+            else { <b>No cases match these filters.</b><p>Try another name or clear the filters.</p><a class="btn" href="@To(null, null, null, null)">Clear filters</a> }
+        </div>
+    }
+    else
+    {
+        <div class="fund-case fund-th" aria-hidden="true"><span>@(finance ? "Investor and startup" : actor.IsFounder ? "Investor" : "Startup")</span><span>Status</span><span>Amount</span></div>
+    }
+    @foreach (var row in rows)
+    {
+        var f = row.Case;
+        <a class="fund-row fund-case" href="/funding/@f.Id" data-case="@f.Id">
+            <span><b>@FundingText.Party(row, actor)</b><small>RF-@f.Id@(f.Contract == null ? "" : $" · {f.Contract.Round} · {f.Contract.InvestmentType}")</small></span>
+            <span><span class="fund-state @FundingText.Tone(row)">@FundingText.Label(f.Stage)</span><small>@row.Next</small><partial name="_Due" model="row" /></span>
+            <span class="fund-amount"><b>@Ui.Bdt((f.Stage == Confirmed ? f.NetPaisa : f.AmountPaisa) / 100m)</b>
+                @if (f.PartialRefundPaisa > 0) { <small>@Ui.Bdt(f.PartialRefundPaisa / 100m) refunded</small> }</span>
+            <partial name="_Icon" model='"right"' />
+        </a>
+    }
+</section>

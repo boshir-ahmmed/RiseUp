@@ -1,6 +1,7 @@
 @model List<FundingEntry>
 @{
     ViewData["Title"] = "Private funding statement";
+    ViewData["Statement"] = true;
     var founder = CurrentActor.From(User).IsFounder;
 }
 <div class="fund fund-print">

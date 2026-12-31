@@ -1,0 +1,2 @@
+@model FundingRow
+@if (Model.Due is DateTime due) { <span class="fund-end @(Model.Overdue ? "fund-late" : "")">@(Model.Overdue ? "Overdue since" : "Due") @FundingText.Day(due)</span> }

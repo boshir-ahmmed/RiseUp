@@ -483,6 +483,14 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.Contains("Review offer", await founder.GetStringAsync("/funding?tab=action"));
         Assert.DoesNotContain($"href=\"{url}\"", await other.GetStringAsync("/funding?tab=action"));
         Assert.Contains("No cases match", await founder.GetStringAsync("/funding?q=nonexistent-case"));
+        async Task<string> OpenTab(HttpClient browser, string path) =>
+            Capture(await browser.GetStringAsync(path), @"<div data-view=""(\w+)"">");
+        Assert.Equal("overview", await OpenTab(founder, "/funding"));
+        Assert.Equal("overview", await OpenTab(founder, "/funding?view=unknown"));
+        Assert.Equal("agreements", await OpenTab(founder, "/funding?view=agreements"));
+        Assert.Equal("cases", await OpenTab(founder, "/funding?tab=action"));
+        Assert.Equal("cases", await OpenTab(finance, "/funding"));
+        Assert.DoesNotContain("data-view=\"overview\"", await finance.GetStringAsync("/funding"));
         Assert.Contains("Equity", await founder.GetStringAsync(url));
         await Act(founder, "accept");
         Assert.Contains("Complete business verification", await founder.GetStringAsync(url));
@@ -560,7 +568,9 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await finance.GetAsync(url)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await finance.GetAsync(url + "/receipt")).StatusCode);
         Assert.Contains("Partial refunds", await founder.GetStringAsync(url + "/receipt"));
-        Assert.Contains("Net confirmed", await investor.GetStringAsync("/funding/statement"));
+        var statement = await investor.GetStringAsync("/funding/statement");
+        Assert.Contains("Net confirmed", statement);
+        Assert.Contains("Funded startups", statement);
         var dashboard = await investor.GetStringAsync("/funding?tab=returned&period=quarter");
         Assert.Contains("Net funding over time", dashboard);
         Assert.Contains("Propose another installment", dashboard);

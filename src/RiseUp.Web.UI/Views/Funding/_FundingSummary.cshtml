@@ -2,58 +2,47 @@
 @{
     var founder = CurrentActor.From(User).IsFounder;
     var summary = FundingSummary.From(Model.Select(x => x.Case), founder ? Model[0].Pair.GoalBdt : 0);
-    var grouped = Model.Where(x => x.Case.Stage == Confirmed).GroupBy(x => x.Pair.Id)
-        .OrderByDescending(g => g.Sum(x => x.Case.NetPaisa));
+    var goal = summary.Target > 0;
+    var statement = ViewData["Statement"] is true;
+    var moving = summary.Net + summary.Pending + summary.Committed;
+    var whole = goal ? Math.Max(summary.Target, moving) : moving + summary.Proposed;
+    string Width(decimal part) => FormattableString.Invariant($"width:{(whole > 0 ? 100 * part / whole : 0):0.##}%");
 }
-<section class="fund-overview mt5">
+<section class="fund-block fund-overview">
     <div class="fund-between">
-        <h2>@(founder ? "Funding progress" : "Your portfolio")</h2>
-        <span class="fund-test">Private · Simulated transfers</span>
+        <h2>@(founder ? "Net raised" : "Net invested")</h2>
+        @if (founder && !statement) { <a class="link sm" href="/settings#funding-goal">@(goal ? "Edit goal" : "Set a goal")</a> }
     </div>
-    <div class="fund-metrics mt4">
-        <div><span>@(founder ? "Net raised" : "Net invested")</span><strong>@Ui.Bdt(summary.Net)</strong></div>
-        @if (summary.Proposed > 0) { <div><span>Proposed</span><strong>@Ui.Bdt(summary.Proposed)</strong></div> }
-        @if (summary.OnHold > 0) { <div><span>On hold</span><strong>@Ui.Bdt(summary.OnHold)</strong></div> }
-        <div><span>Agreed, unpaid</span><strong>@Ui.Bdt(summary.Committed)</strong></div>
-        <div><span>Pending review</span><strong>@Ui.Bdt(summary.Pending)</strong></div>
-        @if (summary.DisputedAmount > 0) { <div><span>Disputed</span><strong>@Ui.Bdt(summary.DisputedAmount)</strong></div> }
-        @if (summary.Returned > 0) { <div><span>Refunded or reversed</span><strong>@Ui.Bdt(summary.Returned)</strong></div> }
+    <p class="fund-big"><strong>@Ui.Bdt(summary.Net)</strong>
+        <span><i class="c1"></i>@(goal ? $"confirmed of {Ui.Bdt(summary.Target)} goal · {summary.Percent}%" : "confirmed")</span></p>
+    <div class="fund-meter" role="img" aria-label="@(goal ? $"{summary.Percent}% of the goal is confirmed" : "Share of confirmed, pending, agreed and proposed amounts")">
+        <i class="c1" style="@Width(summary.Net)"></i><i class="c2" style="@Width(summary.Pending)"></i><i class="c3" style="@Width(summary.Committed)"></i>
+        @if (!goal) { <i class="c0" style="@Width(summary.Proposed)"></i> }
     </div>
-    @if (summary.Target > 0)
-    {
-        <div class="fund-between mt5"><b>@summary.Percent% of @Ui.Bdt(summary.Target)</b><span>@Ui.Bdt(summary.Remaining) remaining</span></div>
-        <progress value="@summary.Percent.ToString(System.Globalization.CultureInfo.InvariantCulture)" max="100" aria-label="Simulated funding progress"></progress>
-        @if (summary.ProjectedRemaining != summary.Remaining)
-        {
-            <p class="sm mut">If all agreed and pending transfers succeed, @Ui.Bdt(summary.ProjectedRemaining) would remain.</p>
-        }
-    }
-    <p class="sm mut mt4">Only confirmed bank transfers count toward the net amount. Includes private transfers. Gateway receipts and external investments are separate.</p>
-    @if (summary.Partners > 0)
+    <dl class="fund-facts">
+        <div><dt><i class="c2"></i>Pending review</dt><dd>@Ui.Bdt(summary.Pending)</dd></div>
+        <div><dt><i class="c3"></i>Agreed, unpaid</dt><dd>@Ui.Bdt(summary.Committed)</dd></div>
+        @if (summary.Proposed > 0) { <div><dt>@if (!goal) { <i class="c0"></i> }Proposed</dt><dd>@Ui.Bdt(summary.Proposed)</dd></div> }
+        @if (summary.OnHold > 0) { <div><dt>On hold</dt><dd>@Ui.Bdt(summary.OnHold)</dd></div> }
+        @if (summary.DisputedAmount > 0) { <div><dt>Disputed</dt><dd>@Ui.Bdt(summary.DisputedAmount)</dd></div> }
+        @if (summary.Returned > 0) { <div><dt>Refunded or reversed</dt><dd>@Ui.Bdt(summary.Returned)</dd></div> }
+        @if (goal) { <div><dt>Remaining</dt><dd>@Ui.Bdt(summary.Remaining)</dd></div> }
+    </dl>
+    <details class="fund-more" open="@statement">
+        <summary>How this is counted <partial name="_Icon" model='"down"' /></summary>
+        <p>Only confirmed bank transfers count toward the net amount. Includes private transfers. Gateway receipts and external investments are separate.
+            @if (goal && summary.ProjectedRemaining != summary.Remaining) { <text>If all agreed and pending transfers succeed, @Ui.Bdt(summary.ProjectedRemaining) would remain.</text> }</p>
+    </details>
+    @if (statement && summary.Partners > 0)
     {
         <h3 class="mt5">@(founder ? "Confirmed investors" : "Funded startups") · @summary.Partners</h3>
-        @foreach (var group in grouped)
-        {
-            var pair = group.First().Pair;
-            var name = founder ? pair.Investor : pair.Company;
-            var url = founder ? $"/investors/{pair.InvestorId}" : $"/startups/{pair.StartupId}";
-            var amount = group.Sum(x => x.Case.NetPaisa / 100m);
-            <div class="fund-between fund-partner">
-                <a class="link" href="@url">@name →</a>
-                <span class="sm mut">@group.Count() @(group.Count() == 1 ? "transfer" : "transfers")</span>
-                <strong>@Ui.Bdt(amount) · @(Math.Round(amount * 100m / summary.Net, 1))% of net</strong>
-            </div>
-            <details class="no-print fund-detail">
-                <summary>Payments &amp; receipts · @name</summary>
-                @foreach (var payment in group.OrderByDescending(x => x.Case.Id))
-                {
-                    var f = payment.Case;
-                    <div class="fund-between fund-partner">
-                        <a class="link" href="/funding/@f.Id">RF-@f.Id · @f.Contract?.Round · @Ui.Bdt(f.NetPaisa / 100m)</a>
-                        <a class="link" href="/funding/@f.Id/receipt">Receipt</a>
-                    </div>
-                }
-            </details>
-        }
+        <dl class="fund-lines">
+            @foreach (var group in Model.Where(x => x.Case.Stage == Confirmed).GroupBy(x => x.Pair.Id).OrderByDescending(g => g.Sum(x => x.Case.NetPaisa)))
+            {
+                var amount = group.Sum(x => x.Case.NetPaisa / 100m);
+                <div><dt>@(founder ? group.First().Pair.Investor : group.First().Pair.Company) · @group.Count() @(group.Count() == 1 ? "transfer" : "transfers")</dt>
+                    <dd>@Ui.Bdt(amount) · @(Math.Round(amount * 100m / summary.Net, 1))% of net</dd></div>
+            }
+        </dl>
     }
 </section>

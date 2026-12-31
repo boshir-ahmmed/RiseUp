@@ -1,0 +1,43 @@
+@model (FundingRow Row, FundingDashboard Home)
+@{
+    var actor = CurrentActor.From(User);
+    var row = Model.Row;
+    var f = row.Case;
+    var step = f.Stage == Confirmed ? 6 : FundingRow.Step(f.Stage);
+    var events = actor.IsAnyAdmin ? [] : Model.Home.History.Where(x => x.CaseId == f.Id).OrderByDescending(x => x.AtUtc).ThenByDescending(x => x.EventId).ToList();
+}
+<header><b>RF-@f.Id</b><button type="button" class="btn ghost sq" data-close aria-label="Close"><partial name="_Icon" model='"x"' /></button></header>
+<div class="fund-body">
+    <h2 id="fund-panel-title">@FundingText.Party(row, actor)</h2>
+    <p class="fund-big"><strong>@Ui.Bdt((f.Stage == Confirmed ? f.NetPaisa : f.AmountPaisa) / 100m)</strong></p>
+    <span class="fund-state @FundingText.Tone(row)">@FundingText.Label(f.Stage)</span>
+    <p class="mut">@row.Next</p>
+    @if (row.Due is DateTime due) { <p class="@(row.Overdue ? "fund-late" : "mut")">@(row.Overdue ? "Overdue since" : "Due") @Ui.Dhaka(due) Dhaka</p> }
+    @if (step > 0) { <partial name="_Steps" model="step" /> }
+    <h3>Details</h3>
+    <dl class="fund-lines">
+        @if (f.Contract is { } terms)
+        {
+            <div><dt>Round</dt><dd>@terms.Round</dd></div>
+            <div><dt>Investment type</dt><dd>@terms.InvestmentType</dd></div>
+        }
+        @if (f.PartialRefundPaisa > 0)
+        {
+            <div><dt>Original amount</dt><dd>@Ui.Bdt(f.AmountPaisa / 100m)</dd></div>
+            <div><dt>Partial refunds</dt><dd>@Ui.Bdt(f.PartialRefundPaisa / 100m)</dd></div>
+        }
+        <div><dt>Agreement</dt><dd>@f.Agreement</dd></div>
+        @if (row.Visibility != null) { <div><dt>On profiles</dt><dd>@row.Visibility</dd></div> }
+    </dl>
+    @if (events.Count > 0)
+    {
+        <h3>History</h3>
+        <ol class="fund-history">
+            @foreach (var e in events) { <li>@e.Action<div class="mut sm">@Ui.Dhaka(e.AtUtc)</div></li> }
+        </ol>
+    }
+</div>
+<footer>
+    @if (row.HasReceipt && !actor.IsAnyAdmin) { <a class="btn" href="/funding/@f.Id/receipt">Receipt</a> }
+    <a class="btn @(row.MyTurn ? "pri" : "")" href="/funding/@f.Id">@(row.MyTurn ? "Review case" : "Open full case")</a>
+</footer>

@@ -1,0 +1,21 @@
+@model FundingDashboard
+@{
+    var finance = CurrentActor.From(User).IsAnyAdmin;
+    var today = DhakaTime.ToDhakaDate(Model.Now);
+    var names = Model.Rows.ToDictionary(x => x.Case.Id, x => FundingText.Party(x, CurrentActor.From(User)));
+}
+<section id="activity">
+    <h2>@(finance ? "My recent decisions" : "Recent activity")</h2>
+    @if (Model.History.Count == 0) { <p class="mut mt3">@(finance ? "Your decisions will be listed here." : "Every step of your funding will be listed here.")</p> }
+    @foreach (var day in Model.History.OrderByDescending(e => e.AtUtc).ThenByDescending(e => e.EventId).Take(10).GroupBy(e => DhakaTime.ToDhakaDate(e.AtUtc)))
+    {
+        <h3 class="fund-day">@(day.Key == today ? "Today" : day.Key.ToString("d MMM yyyy"))</h3>
+        @foreach (var e in day)
+        {
+            var name = names.TryGetValue(e.CaseId, out var party) ? party + " · " : "";
+            var time = DhakaTime.ToDhaka(e.AtUtc).ToString("HH:mm");
+            @if (finance) { <div class="fund-row"><span class="grow"><b>@e.Action</b><small>@(name)RF-@e.CaseId</small></span><span class="fund-end">@time</span></div> }
+            else { <a class="fund-row" href="/funding/@e.CaseId" data-case="@e.CaseId"><span class="grow"><b>@e.Action</b><small>@(name)RF-@e.CaseId</small></span><span class="fund-end">@time</span></a> }
+        }
+    }
+</section>

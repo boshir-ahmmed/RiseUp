@@ -63,13 +63,15 @@ Either participant may dispute a completed bank example. It leaves the profile a
 
 ## Funding dashboards
 
-Open Funding activity from the sidebar or dashboard to see the private totals for accessible cases. Agreed unpaid amounts are accepted transfers awaiting a payment method or evidence. Pending includes submitted bank evidence, corrections and approvals. Proposed terms, holds, disputes and gateway tests do not reduce the remaining goal. The projection assumes accepted unpaid and pending bank transfers both succeed. Net raised or invested sums each currently confirmed transfer once. A reversal or refund leaves that sum immediately. Shared startup progress sums only jointly disclosed net amounts, even when other installments are private, and is visible only when the viewer can see the funding goal.
+Open Funding activity from the sidebar or dashboard. Founders and investors get five tabs: **Overview** (next step, totals, trend), **Cases**, **Investors** or **Startups**, **Agreements** and **Activity**. Finance gets **Review queue** and **My decisions**. Every tab has its own address, such as `/funding?view=agreements`, and older links such as `/funding#agreements` still open the right tab. Selecting a case opens a summary panel with a link to the full case.
 
-Open **View or print funding statement** for your accessible cases, or select **View or print acknowledgment** in a completed case. Use **Print or save PDF** to keep a dated copy. Both pages omit bank references and file contents. Review the live case before relying on a past status. RiseUp sends in-app notifications for workflow decisions.
+The totals cover all accessible cases. Agreed unpaid amounts are accepted transfers awaiting a payment method or evidence. Pending includes submitted bank evidence, corrections and approvals. Proposed terms, holds, disputes and gateway tests do not reduce the remaining goal. The projection assumes accepted unpaid and pending bank transfers both succeed. Net raised or invested sums each currently confirmed transfer once. A reversal or refund leaves that sum immediately. Shared startup progress sums only jointly disclosed net amounts, even when other installments are private, and is visible only when the viewer can see the funding goal.
+
+Open **Export → Statement (print or PDF)** for your accessible cases, or select **View or print acknowledgment** in a completed case. Use **Print or save PDF** to keep a dated copy. Both pages omit bank references and file contents. Review the live case before relying on a past status. RiseUp sends in-app notifications for workflow decisions.
 
 ### Managing everything from Funding
 
-Use **Funding → Connections & external records** to propose terms, check a waiting case or respond to an external investment update. Only participants can open external records. Leave the agreement number blank for an automatically generated reference. The agreement ID keeps different agreements separate even when labels match.
+Use the **Startups** or **Investors** tab to propose terms, check a waiting case or respond to an external investment update. Only participants can open external records. Leave the agreement number blank for an automatically generated reference. The agreement ID keeps different agreements separate even when labels match.
 
 | Step | Who acts | Result | If something changes |
 | --- | --- | --- | --- |
@@ -81,10 +83,10 @@ Use **Funding → Connections & external records** to propose terms, check a wai
 
 No step debits wallet credits or transfers money. Action notifications go to the other participants and the assigned reviewer. An overdue case can change state when the next action runs. Check the resulting case message before retrying.
 
-- Open **Agreements & installments** to see allocations and resume under existing terms. **Private documents** links to your uploads and shared agreements through the existing audited access check.
-- Review proposals, net balances, outstanding approvals, statuses, deadlines, receipt links and approval visibility from **Funding cases**. Search or combine filters. The summary always covers all accessible cases.
+- Open the **Agreements** tab to see allocations and resume under existing terms. **Private documents** links to your uploads and shared agreements through the existing audited access check.
+- Review proposals, net balances, outstanding approvals, statuses, deadlines, receipt links and approval visibility from the **Cases** tab. Search or combine filters. The summary always covers all accessible cases.
 - The chart groups signed changes by the decision date in Dhaka. Opening a dispute removes that transfer. Reinstatement adds its remaining balance on the resolution date. Select monthly, quarterly or yearly periods.
-- **Print statement / PDF** and **Excel** cover private simulations. A pending external revision appears separately in Connections. Finance sees a restricted queue and a log of its own decisions without continued access to finished evidence.
+- **Statement (print or PDF)** and **Excel** in the Export menu cover private simulations. A pending external revision appears separately on the Overview and in the Startups or Investors tab. Finance sees a restricted queue and a log of its own decisions without continued access to finished evidence.
 
 ### Optional classroom history
 

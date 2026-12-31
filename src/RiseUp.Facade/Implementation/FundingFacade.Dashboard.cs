@@ -51,7 +51,7 @@ public sealed partial class FundingFacade
                 visibility = !listed ? "Private" : f.SenderDiscloses && f.FounderDiscloses ? "Amount publicly visible" : "Listed · Amount private";
             }
             FundingRow Row(string next, bool mine = false, bool blocked = false) =>
-                new(item, next, mine, due, issue || blocked) { Visibility = visibility };
+                new(item, next, mine, due, issue || blocked) { Visibility = visibility, Overdue = due <= now };
             if (finance)
             {
                 var action = f.GatewayFlag ? "Review checkout" : f.Stage switch

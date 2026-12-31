@@ -47,8 +47,8 @@ internal static partial class GuideCatalog
             "দুই পক্ষের প্রমাণ জমা হলে Finance-এর একজন পর্যালোচক মিলিয়ে দেখেন। মিললে আগে বিনিয়োগকারী নতুন মোট অনুমোদন করেন, তারপর প্রতিষ্ঠাতা একই মোট নিশ্চিত করেন। দুজন রাজি না হওয়া পর্যন্ত তা গণনায় আসে না। এখন কার পালা জানতে Waiting খুলুন। আসল টাকা লেনদেন হয় না।",
             new("Your turn", "/funding?tab=action"), new("Waiting", "/funding?tab=waiting"));
         yield return new("fund-statement", "investment statement|funding statement|print statement|statement|statements|funding report|acknowledgment|স্টেটমেন্ট|বিবরণী|excel|এক্সেল|funding records|as a pdf",
-            "Open your funding statement and print it or save it as a PDF. The Excel button in Funding activity downloads the same list. A confirmed case also has its own acknowledgment. These cover practice transfers only.",
-            "Funding statement খুলে প্রিন্ট করুন বা PDF হিসেবে রাখুন। Funding activity-র Excel বাটন থেকে একই তালিকা ডাউনলোড হয়। নিশ্চিত হওয়া কেসে আলাদা acknowledgment-ও থাকে। এতে শুধু অনুশীলনের লেনদেন থাকে।",
+            "Open your funding statement and print it or save it as a PDF. In Funding activity, Export has an Excel option with the same list. A confirmed case also has its own acknowledgment. These cover practice transfers only.",
+            "Funding statement খুলে প্রিন্ট করুন বা PDF হিসেবে রাখুন। Funding activity-র Export মেনুতে Excel চাপলে একই তালিকা ডাউনলোড হয়। নিশ্চিত হওয়া কেসে আলাদা acknowledgment-ও থাকে। এতে শুধু অনুশীলনের লেনদেন থাকে।",
             new("Funding statement", "/funding/statement"), new("Funding activity", "/funding"));
         yield return new("fund-installment", "installment|installments|instalment|instalments|second payment|next payment|funding agreement|funding agreements|kisti|কিস্তি|দ্বিতীয় পেমেন্ট|কয়েক ভাগে|several parts|several payments|still not paid",
             investor
