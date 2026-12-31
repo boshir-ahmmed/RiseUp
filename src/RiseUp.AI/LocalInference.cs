@@ -28,10 +28,16 @@ public sealed class LocalInference : IDisposable
         return document.RootElement.Clone();
     }
 
-    internal async Task<string> GenerateAsync(bool guard, string input, string? system, CancellationToken ct)
+    internal async Task<string> GenerateAsync(bool guard, string input, string? system, CancellationToken ct,
+        IEnumerable<(string Question, string Answer)>? examples = null)
     {
         var messages = new List<object>();
         if (system != null) messages.Add(new { role = "system", content = system });
+        foreach (var (question, answer) in examples ?? [])
+        {
+            messages.Add(new { role = "user", content = question });
+            messages.Add(new { role = "assistant", content = answer });
+        }
         messages.Add(new { role = "user", content = input.Replace("<|", "< |").Replace("|>", "| >") });
         var model = guard ? "qwen3guard" : "qwen3-instruct";
         var result = await PostAsync(guard ? 18782 : 18783, "chat/completions",

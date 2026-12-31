@@ -22,8 +22,9 @@ public sealed class LocalAiPreparation(IServiceScopeFactory scopes, IHostApplica
         ready &= await TryAsync<IAssistantFacade>("Ask RiseUp", x => x.PrepareAsync(ct), ct);
         ready &= await TryAsync<IContentSafetyModel>("Safety check", async x =>
         {
-            var result = await x.CheckAsync("post", "We opened a new office in Dhaka this week.", ct);
-            if (result.Outcome == SafetyOutcome.Unavailable) throw new InvalidOperationException("No verdict.");
+            // Banglish uses one more model, so both paths are loaded.
+            foreach (var text in new[] { "We opened a new office in Dhaka this week.", "Amra ei shoptahe Dhaka te notun office khulechi." })
+                if ((await x.CheckAsync("post", text, ct)).Outcome == SafetyOutcome.Unavailable) throw new InvalidOperationException("No verdict.");
         }, ct);
         if (ready) logger.LogInformation("Local AI is ready: matching, Ask RiseUp and the safety check ({Seconds:0} seconds).", watch.Elapsed.TotalSeconds);
     }

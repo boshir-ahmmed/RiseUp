@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <None Update="AssistantQuestions.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="SafetyPosts.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
