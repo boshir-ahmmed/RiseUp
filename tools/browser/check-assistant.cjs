@@ -1,4 +1,4 @@
-// Exercise the desktop guide against a local seeded SQLite demo only.
+// Exercise the guide on phone, tablet and desktop widths against a local seeded SQLite demo only.
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const base = new URL(process.argv[2] || 'http://127.0.0.1:5214');
@@ -22,14 +22,17 @@ assert.ok(['127.0.0.1', 'localhost'].includes(base.hostname));
     await page.evaluate(() => document.fonts.ready);
     const panel = page.locator('#rise-guide');
     const button = page.locator('#ask-riseup');
-    for (const width of [1001, 1200, 1440, 1906]) {
-      await page.setViewportSize({ width, height: width === 1001 ? 720 : 916 });
+    for (const width of [360, 375, 768, 900, 1001, 1200, 1440, 1906]) {
+      await page.setViewportSize({ width, height: width === 1001 ? 720 : width === 360 ? 640 : 916 });
       assert.ok(await button.isVisible());
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await button.click();
       await panel.locator('textarea').waitFor();
       const box = await panel.boundingBox();
       assert.ok(box.y + box.height <= page.viewportSize().height);
+      assert.ok(box.x >= 0 && box.x + box.width <= width);
+      // Opening the panel on a phone must not raise the keyboard over the suggestions.
+      assert.equal(await panel.locator('textarea').evaluate(t => t === document.activeElement), width > 900);
       await page.keyboard.press('Escape');
       assert.ok(await panel.isHidden());
     }
@@ -42,9 +45,9 @@ assert.ok(['127.0.0.1', 'localhost'].includes(base.hostname));
     await ask('Hello', '/pitches');
     assert.match(await panel.innerText(), /Hi!/);
     await ask('RiseUp somporke bolo', '/discover');
-    await panel.getByText(/RiseUp holo/).waitFor();
+    await panel.getByText(/প্ল্যাটফর্ম/).waitFor();
     await ask('Team', '/team#member-form');
-    assert.match(await panel.innerText(), /5 jon/);
+    assert.match(await panel.innerText(), /জন/);
     await panel.locator('[data-follow]').click();
     await panel.getByText(/Selected groups only/).waitFor();
     await panel.locator('a[href="/team#member-form"]').last().click();
@@ -58,11 +61,19 @@ assert.ok(['127.0.0.1', 'localhost'].includes(base.hostname));
     assert.equal(await panel.locator('.guide-question').count(), 1);
     await panel.locator('[data-clear]').click();
     await ask('Investor ke pitch pathabo kivabe?', '/pitches');
-    assert.match(await panel.innerText(), /likhun/);
+    assert.match(await panel.innerText(), /লিখুন/);
     await ask('ক্রেডিট কোথায় দেখব?', '/wallet');
     assert.match(await panel.innerText(), /ব্যালেন্স/);
     await panel.locator('[data-clear]').click();
     assert.equal(await panel.locator('.guide-question').count(), 0);
+    // On a phone the panel makes way for the page an answer links to, and keeps the conversation.
+    await page.setViewportSize({ width: 375, height: 812 });
+    await ask('Where do I upload deposit evidence?', '/funding#cases');
+    await panel.locator('a[href="/funding#cases"]').click();
+    await page.waitForURL('**/funding#cases');
+    assert.ok(await panel.isHidden());
+    await button.click();
+    assert.equal(await panel.locator('.guide-question').count(), 1);
     assert.deepEqual(errors, []);
     console.log('Assistant layout, keyboard, navigation, persistence and three languages passed.');
   } finally { await browser.close(); }

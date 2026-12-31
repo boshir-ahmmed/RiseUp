@@ -3,7 +3,7 @@ using RiseUp.Entities.Abstractions;
 
 namespace RiseUp.AI;
 
-public sealed class QwenGuide(LocalInference server, BgeEmbeddings embeddings) : IGuideModel
+public sealed class QwenGuide(LocalInference server, BgeEmbeddings embeddings) : IGuideModel, IDisposable
 {
     // Fixed help phrases only. Members' questions are never kept.
     private readonly ConcurrentDictionary<string, float[]> known = new();
@@ -46,4 +46,6 @@ public sealed class QwenGuide(LocalInference server, BgeEmbeddings embeddings) :
         var reply = await server.GenerateAsync(false, $"Guides:\n{list}\n\nQuestion: {question}\n\nNumber:", Rules, ct);
         return int.TryParse(reply.TrimEnd('.'), out var number) && number >= 1 && number <= guides.Count ? number - 1 : null;
     }
+
+    public void Dispose() => gate.Dispose();
 }

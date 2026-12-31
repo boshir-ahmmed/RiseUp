@@ -13,15 +13,16 @@ public sealed class AssistantFacade(ILogger<AssistantFacade> log, IGuideModel? m
     private static bool Has(string input, string terms) =>
         terms.Split('|').Any(term => (" " + input + " ").Contains(" " + term + " ", StringComparison.Ordinal));
 
+    /// <summary>Language of the reply. Banglish, which is Bangla typed in Latin letters, is answered in Bangla script.</summary>
     private static string Language(string text, string? prior)
     {
         if (Has(text, "in english|english e|ইংরেজিতে")) return "en";
-        if (Has(text, "banglish|বাংলিশে")) return "bn-Latn";
-        if (Has(text, "in bangla|banglay|bangla te") || text.Any(IsBangla)) return "bn";
+        if (Has(text, "in bangla|banglay|bangla te|banglish|বাংলিশে") || text.Any(IsBangla)) return "bn";
         if (Has(text, "ami|amar|amake|kivabe|kibhabe|kemon|ki|koi|kothay|kothai|korbo|korben|chai|dekhbo|pabo|dibo|pathabo|khujbo|lagbe|den|koren|ache|korte|jabo|er|ta|koto|karon|keno|kore|eta|somporke|shomporke|somproke|niye|bolo|bolen|janate|tarpor|erpor|dhonnobad|salam|shuru|suru|parbo|hocche|hobe|bujhiye|dao|dorkar|koyjon|apni|apnar|amra|amader|amr|tumi|keu|keno|kon|kothai|kobe|theke|kintu|jonno|shathe|sathe|taka|lage|dile|dilam|diyechi|korchi|korsi|korche|korte|korun|kora|kivave|khulbo|khulte|bodlabo|bodlate|likhbo|dekhte|dekhabo|nai|nei|ashe|asche|ashbe|pai|paini|pacchi|pachhi|parchi|jay|jabe|ajke|ajker|ekjon|ekta|bhalo|valo|bole|bolte|pathate|pathano|pathanor|debo|dibe|deya|bondho|chalu|notun"))
-            return "bn-Latn";
+            return "bn";
         if (Has(text, "hello|hi|hey|what|which|why|where|how|when|can|my|i|the|is|do|please|thanks|tell me|thank you")) return "en";
-        return prior is "bn" or "bn-Latn" ? prior : "en";
+        // Chats saved before Banglish replies were removed can still send "bn-Latn".
+        return prior is "bn" or "bn-Latn" ? "bn" : "en";
     }
 
     // Bangla adds endings to the word itself, so a Bangla keyword may be followed by more letters.
@@ -109,8 +110,8 @@ public sealed class AssistantFacade(ILogger<AssistantFacade> log, IGuideModel? m
         ct.ThrowIfCancellationRequested();
         var text = Clean(question);
         var locale = Language(text, language);
-        string Local(string en, string bn, string latin) => locale switch { "bn" => bn, "bn-Latn" => latin, _ => en };
-        var about = Local("What is RiseUp?", "রাইজআপ কী?", "RiseUp somporke bolo");
+        string Local(string en, string bn) => locale == "bn" ? bn : en;
+        var about = Local("What is RiseUp?", "রাইজআপ কী?");
         var catalog = GuideCatalog.For(actor, checks).ToArray();
         var start = catalog.Single(t => t.Id == "start");
         var overview = GuideCatalog.Overview(start);
@@ -119,16 +120,11 @@ public sealed class AssistantFacade(ILogger<AssistantFacade> log, IGuideModel? m
         var context = previous ?? current;
         if (text is "hello" or "hi" or "hey" or "hello riseup" or "hi riseup" or "হ্যালো" or "হাই" or "সালাম" or "salam" or "assalamu alaikum" or "আসসালামু আলাইকুম")
         {
-            var hello = locale switch
-            {
-                "bn" => "হ্যালো! আমি RiseUp-এর সহায়ক। কী করতে চান?",
-                "bn-Latn" => "Salam! Ami RiseUp er guide. Apni ki korte chan?",
-                _ => "Hi! I’m your RiseUp guide. What would you like to do?"
-            };
+            var hello = Local("Hi! I’m your RiseUp guide. What would you like to do?", "হ্যালো! আমি RiseUp-এর সহায়ক। কী করতে চান?");
             return new(hello, "start", start.Links, false, false, locale, Suggestion: about);
         }
         if (text is "thanks" or "thank you" or "thanks a lot" or "ধন্যবাদ" or "dhonnobad")
-            return new(locale switch { "bn" => "স্বাগতম! আর কিছু জানতে চান?", "bn-Latn" => "Shagotom! Ar kichu jante chan?", _ => "You’re welcome! Anything else I can help with?" },
+            return new(Local("You’re welcome! Anything else I can help with?", "স্বাগতম! আর কিছু জানতে চান?"),
                 previous?.Id ?? "start", [], false, false, locale);
 
         var entry = Match(text, catalog);
@@ -144,14 +140,13 @@ public sealed class AssistantFacade(ILogger<AssistantFacade> log, IGuideModel? m
             entry = catalog.Single(t => t.Id == "team") with
             {
                 English = "Members can read the full history of their assigned conversations. For limited access, choose Selected groups only. Both All options include future groups.",
-                Bangla = "সদস্যরা নির্ধারিত গ্রুপের পুরোনো বার্তাও পড়তে পারবেন। সীমিত অনুমতির জন্য Selected groups only বেছে নিন। All দিয়ে শুরু হওয়া দুটি অপশনেই ভবিষ্যতের গ্রুপ অন্তর্ভুক্ত।",
-                Banglish = "Member ra assigned group er ager message o porte parbe. Access kom rakhte Selected groups only bachun. Duita All option ei future group include hoy."
+                Bangla = "সদস্যরা নির্ধারিত গ্রুপের পুরোনো বার্তাও পড়তে পারবেন। সীমিত অনুমতির জন্য Selected groups only বেছে নিন। All দিয়ে শুরু হওয়া দুটি অপশনেই ভবিষ্যতের গ্রুপ অন্তর্ভুক্ত।"
             };
         if (context?.Id is ("business" or "trade" or "rjsc") && entry?.Id == "library"
             && Has(text, "need|required|lagbe|কি|লাগবে")) entry = context;
         // "How much?" continues the open topic. A full sentence is read on its own first.
         var continued = entry == null && follow && context != null && (next || Length(text) <= 4);
-        if (continued) entry = next ? GuideCatalog.Next(context!, start) : context;
+        if (continued) entry = next ? GuideCatalog.Next(context!, start, catalog) : context;
         var special = continued || entry?.Id == "overview" || (entry != null && !catalog.Contains(entry));
         var ranked = special ? null : await RankAsync(question, text, [.. catalog, overview], quick, ct);
         var unrelated = false;
@@ -167,7 +162,7 @@ public sealed class AssistantFacade(ILogger<AssistantFacade> log, IGuideModel? m
                 var options = ranked.Guides.Where(c => c.Topic != null).Take(6).Select(c => c.Topic!).ToArray();
                 try
                 {
-                    var pick = await model.ChooseAsync(question, options.Select(o => o.English).ToArray(), ct);
+                    var pick = await model.ChooseAsync(question, options.Select(GuideCatalog.Describe).ToArray(), ct);
                     if (pick is int i && i >= 0 && i < options.Length) (entry, chosen, unrelated) = (options[i], true, false);
                 }
                 catch (Exception e) when (!ct.IsCancellationRequested)
@@ -178,27 +173,22 @@ public sealed class AssistantFacade(ILogger<AssistantFacade> log, IGuideModel? m
         }
 
         var blocked = Has(text, "cannot|can t|unable|stuck|blocked|won t|not working|keno|hocche na|parchi na|পারছি না|হচ্ছে না");
-        if (actor.IsInvestor && entry?.Id == "requests" && Has(text, "receive|receiving|getting|intake|pachhi na|পাচ্ছি না"))
+        if (actor.IsInvestor && entry?.Id == "requests" && Has(text, "receive|receiving|getting|intake|pachhi na|pacchi na|pacchina|pai na|paini|asche na|ashche na|ashe na|asena|পাচ্ছি না|পাই না|পাইনি|আসছে না|আসে না"))
             entry = catalog.Single(t => t.Id == "intake");
         var pitchHelp = entry?.Id == "intake" || (entry?.Id == "pitch" && blocked);
         if (pitchHelp) entry = GuideCatalog.PitchHelp(entry!, checks);
 
         if (entry == null && unrelated)
             return new(Local("I can only help with using RiseUp, such as verification, pitches, credits, messages and your profile. What would you like to do here?",
-                "আমি শুধু RiseUp ব্যবহারে সাহায্য করতে পারি, যেমন যাচাই, পিচ, ক্রেডিট, মেসেজ বা প্রোফাইল। এখানে কী করতে চান?",
-                "Ami shudhu RiseUp use korte help korte pari, jemon verification, pitch, credit, message ba profile. Ekhane ki korte chan?"),
+                "আমি শুধু RiseUp ব্যবহারে সাহায্য করতে পারি, যেমন যাচাই, পিচ, ক্রেডিট, মেসেজ বা প্রোফাইল। এখানে কী করতে চান?"),
                 "clarify", [], false, false, locale, Suggestion: about);
         // The example questions were still loading, so the page asks again to replace a spelling guess with a real comparison.
         var recheck = quick && model != null && ranked?.Meaning == false && Length(text) > 2;
         if (entry == null)
         {
             var canChoose = model != null && text.Length >= 4 && !choose;
-            var clarify = locale switch
-            {
-                "bn" => "আপনার প্রশ্নটা একটু বিস্তারিত বলবেন? কী করতে চাইছেন বা কোন ধাপে আটকে গেছেন?",
-                "bn-Latn" => "Ektu bistarito bolben? Ki korte chachhen, ba kon step e atke gechen?",
-                _ => "Could you tell me a little more? What are you trying to do, and where did you get stuck?"
-            };
+            var clarify = Local("Could you tell me a little more? What are you trying to do, and where did you get stuck?",
+                "আপনার প্রশ্নটা একটু বিস্তারিত বলবেন? কী করতে চাইছেন বা কোন ধাপে আটকে গেছেন?");
             return new(clarify, "clarify", [], false, canChoose, locale, recheck, about);
         }
 
@@ -207,10 +197,10 @@ public sealed class AssistantFacade(ILogger<AssistantFacade> log, IGuideModel? m
         var canChooseAgain = model != null && !special && !pitchHelp && !choose && Length(text) > 2;
         var suggestion = pitchHelp ? null : entry.Id switch
         {
-            "overview" => Local("Where should I start?", "কীভাবে শুরু করব?", "Kivabe shuru korbo?"),
+            "overview" => Local("Where should I start?", "কীভাবে শুরু করব?"),
             "team" when !Has(text, "group access|group dekhte|গ্রুপ") =>
-                Local("How does group access work?", "কারা গ্রুপ দেখতে পারবেন?", "Kara group dekhte parbe?"),
-            "pitch" or "business" or "trade" or "rjsc" when !next => Local("What happens next?", "এরপর কী হবে?", "Tarpor ki hobe?"),
+                Local("How does group access work?", "কারা গ্রুপ দেখতে পারবেন?"),
+            "pitch" or "business" or "trade" or "rjsc" or "fund-home" or "fund-offer" or "fund-proof" when !next => Local("What happens next?", "এরপর কী হবে?"),
             _ => null
         };
         return new(guide, entry.Id, entry.Links, chosen, canChooseAgain, locale, recheck, suggestion);

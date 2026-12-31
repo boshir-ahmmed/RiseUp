@@ -18,4 +18,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- The accuracy tests check the guide search and the guide choice separately. -->
+    <InternalsVisibleTo Include="RiseUp.Facade.Tests" />
+  </ItemGroup>
 </Project>
