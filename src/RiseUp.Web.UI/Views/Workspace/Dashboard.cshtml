@@ -96,10 +96,10 @@
         </section>
         @if (actor.IsFounder)
         {
-            <section class="sect"><header><h3>Promotions</h3><a class="link sm" href="/my-posts">Manage</a></header>
+            <section class="sect"><header><h3>Campaigns</h3><a class="link sm" href="/campaigns">View all</a></header>
                 @if (Model.Promotions.Count == 0) { <p class="sm mut">No promotions yet</p> }
                 <div class="rows">
-                @foreach (var p in Model.Promotions.Take(4)) { <div><div class="row sb"><b class="sm">@p.PostTitle</b><span class="tag @Ui.StatusClass(p.Status.ToString())">@p.Status</span></div><p class="sm mut mt1">@Ui.Left(p.Remaining) remaining · @p.Impressions.ToString("N0") impressions · @p.Clicks clicks</p></div> }
+                @foreach (var p in Model.Promotions.Take(4)) { <div><div class="row sb"><a class="link sm" href="/campaigns#campaign-@p.Id">@p.PostTitle</a><span class="tag @Ui.StatusClass(p.Status.ToString())">@p.Status</span></div><p class="sm mut mt1">@(p.Status == PromotionStatus.Completed ? "Ended" : Ui.Left(p.Remaining) + " remaining") · @p.Impressions.ToString("N0") impressions · @p.Clicks clicks</p></div> }
                 </div>
             </section>
         }

@@ -1,0 +1,9 @@
+@model (string Tab, int? CampaignCount)
+<nav class="tabs studio-tabs content-tabs" aria-label="Publishing">
+    <a href="/my-posts?tab=posts" aria-current="@(Model.Tab == "posts" ? "page" : null)"><partial name="_Icon" model='"edit"' /> Posts</a>
+    <a href="/my-posts?tab=reels" aria-current="@(Model.Tab == "reels" ? "page" : null)"><partial name="_Icon" model='"vid"' /> Reels</a>
+    @if (Model.CampaignCount.HasValue)
+    {
+        <a id="campaigns" href="/campaigns" aria-current="@(Model.Tab == "campaigns" ? "page" : null)"><partial name="_Icon" model='"mega"' /> Campaigns (@Model.CampaignCount)</a>
+    }
+</nav>

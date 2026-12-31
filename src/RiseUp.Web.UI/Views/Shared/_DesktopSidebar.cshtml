@@ -69,6 +69,7 @@
         }
         groups.Add(("My content", [
             new("/my-posts", "Posts and reels", "edit"),
+            .. (a.IsFounder ? new TopItem[] { new("/campaigns", "Campaigns", "mega") } : []),
             new("/?tab=saved", "Saved", "save"),
             new("/library", a.IsFounder ? "Library" : "Shared files", "folder")
         ]));

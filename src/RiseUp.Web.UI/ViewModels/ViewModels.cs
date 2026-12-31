@@ -114,6 +114,8 @@ public sealed class RequestsViewModel
 public sealed record ConversationsViewModel(IReadOnlyList<ConversationSummaryDto> List, IReadOnlyDictionary<int, int> Unread, ConversationDto? Selected, IReadOnlyList<TeamAccountDto> Team, IReadOnlyList<MeetingDto>? Meetings = null);
 public sealed record LibraryViewModel(IReadOnlyList<DocumentDto> Documents, IReadOnlyList<(int InvestorId, string Name)> ConnectedInvestors);
 public sealed record InvestorDetailViewModel(InvestorProfilePageDto Profile, ProfilePublications Publications, IReadOnlyList<PublishedInvestment> Investments);
+public sealed record CampaignsViewModel(IReadOnlyList<PromotionDto> Campaigns, PromotionStatus? Status, int PurchasedBalance);
+
 public sealed record MyPostsViewModel(IReadOnlyList<OwnPostDto> Posts, IReadOnlyList<PromotionDto> Promotions, WalletDto? Wallet, int? EditId,
     string Tab, string PublisherName, VideoDto? Teaser, bool PublicTeaser, IReadOnlyList<(int Days, int Cost)> Packages, string? LogoUrl, bool StartupPublished = true);
 
