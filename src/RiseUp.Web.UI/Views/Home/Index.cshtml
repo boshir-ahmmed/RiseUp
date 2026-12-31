@@ -119,7 +119,7 @@ else { <h1 class="@(Model.Tab == "saved" ? "mb4" : "sr")">@(Model.Tab == "saved"
             }
         }
     </div>
-    <aside id="directory" tabindex="-1" aria-label="Discover on RiseUp">
+    <aside id="directory" tabindex="0" aria-label="Discover on RiseUp">
         @if (canInteract)
         {
             <section class="sect"><header><h3>@(actor.IsFounder ? "Your raise" : "Pitch inbox")</h3><a class="link sm" href="/dashboard">Dashboard</a></header>
