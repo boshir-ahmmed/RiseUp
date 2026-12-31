@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Reflection;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,6 +12,7 @@ using RiseUp.Entities.Common;
 using RiseUp.Facade.Assistance;
 using RiseUp.Facade.Common;
 using RiseUp.Facade.Discovery;
+using RiseUp.Facade.Profiles;
 
 namespace RiseUp.Facade.Tests;
 
@@ -98,7 +100,7 @@ public class LocalAiTests
     [Theory]
     [InlineData("How can I verify my business?", "/profile-evidence", "Save")]
     [InlineData("আমি পিচ পাঠাতে চাই", "/pitches", "প্যাকেজ")]
-    [InlineData("Ami kivabe investor ke pitch pathabo?", "/pitches", "likhun")]
+    [InlineData("Ami kivabe investor ke pitch pathabo?", "/pitches", "লিখুন")]
     [InlineData("ক্রেডিট কোথায় দেখব?", "/wallet", "ব্যালেন্স")]
     [InlineData("How can I find recommended investors?", "/discover", "Connected")]
     public async Task LocalizedLinksSurviveModelFailure(string question, string path, string phrase)
@@ -137,10 +139,12 @@ public class LocalAiTests
         Assert.Contains("Hi!", hello.Answer);
         Assert.DoesNotContain(hello.Links, l => l.Href == "/tools");
         var about = await guide.AskAsync(Founder, new(), "RiseUp somporke bolo", hello.Topic, "/", hello.Language, true, default);
-        Assert.Equal("bn-Latn", about.Language);
-        Assert.Contains("RiseUp holo", about.Answer);
+        Assert.Equal("bn", about.Language);
+        Assert.Contains("প্ল্যাটফর্ম", about.Answer);
+        var older = await guide.AskAsync(Founder, new(), "Wallet", null, "/", "bn-Latn", true, default);
+        Assert.Contains("ব্যালেন্স", older.Answer);
         var team = await guide.AskAsync(Founder, new(), "Team", about.Topic, "/", about.Language, true, default);
-        Assert.Contains("5 jon", team.Answer);
+        Assert.Contains("জন", team.Answer);
         Assert.Equal("/team#member-form", team.Links[0].Href);
         var access = await guide.AskAsync(Founder, new(), team.Suggestion!, team.Topic, "/team", team.Language, true, default);
         Assert.Contains("Selected groups only", access.Answer);
@@ -155,7 +159,7 @@ public class LocalAiTests
     [Theory]
     [InlineData("What is RiseUp?", "en")]
     [InlineData("রাইজআপ সম্পর্কে বলুন", "bn")]
-    [InlineData("RiseUp niye bolo", "bn-Latn")]
+    [InlineData("RiseUp niye bolo", "bn")]
     public async Task NextStepsUseCurrentAccount(string question, string language)
     {
         var guide = new AssistantFacade(NullLogger<AssistantFacade>.Instance);
@@ -198,7 +202,10 @@ public class LocalAiTests
         Assert.Null(list);
         var chosen = await assistant.AskAsync(Founder, new(), question, null, null, null, false, default, choose: true);
         Assert.True(chosen.Generated);
-        Assert.Contains("2. " + chosen.Answer, list);
+        // The model reads sample questions and how the answer starts. The member gets the full checked answer.
+        var shown = GuideCatalog.For(Founder, new()).First(g => g.Id == chosen.Topic);
+        Assert.Contains("2. " + GuideCatalog.Describe(shown), list);
+        Assert.Equal(shown.English, chosen.Answer);
         foreach (var bad in new[] { "0", "99", "Visit https://invalid.example", "Your credit is always refunded." })
         {
             reply = bad;
@@ -255,6 +262,74 @@ public class LocalAiTests
         finally { folder.Delete(true); }
     }
 
+    private static readonly WorkspaceChecks Ready = new(AffiliationVerified: true, IntakeConfigured: true, Receiving: true,
+        Published: true, Identity: VerificationStatus.Verified, Funding: true);
+
+    [Fact]
+    public async Task FundingQuestionsReachTheRightStepForEachSide()
+    {
+        var guide = new AssistantFacade(NullLogger<AssistantFacade>.Instance);
+        var investor = new Actor(2, "Investor", PrimaryRole.Investor, InvestorId: 1);
+        Task<GuideReply> Ask(Actor actor, string question, string? topic = null) =>
+            guide.AskAsync(actor, Ready, question, topic, "/", null, true, default);
+        foreach (var actor in new[] { Founder, investor })
+        {
+            Assert.Equal("fund-proof", (await Ask(actor, "Where do I upload deposit evidence?")).Topic);
+            Assert.Equal("fund-home", (await Ask(actor, "Where is my funding dashboard?")).Topic);
+            Assert.Contains((await Ask(actor, "How do I download my investment statement?")).Links, l => l.Href == "/funding/statement");
+            Assert.Contains((await Ask(actor, "How do I make a second installment?")).Links, l => l.Href == "/funding#agreements");
+            // "What happens next?" walks through the steps in order.
+            string[] steps = ["fund-home", "fund-offer", "fund-proof", "fund-confirm", "fund-statement"];
+            for (var i = 0; i < steps.Length - 1; i++)
+                Assert.Equal(steps[i + 1], (await Ask(actor, "What happens next?", steps[i])).Topic);
+        }
+        // Each side does a different part of the same step.
+        Assert.Contains("Submit credit evidence", (await Ask(Founder, "Where do I upload deposit evidence?")).Answer);
+        Assert.Contains("View bank instructions", (await Ask(investor, "Where do I upload deposit evidence?")).Answer);
+        var pitches = await Ask(investor, "Ami pitch pacchi na keno?");
+        Assert.Equal("intake", pitches.Topic);
+        Assert.Contains(pitches.Links, l => l.Href == "/settings#investment-preferences");
+        Assert.Contains(pitches.Answer, c => c is >= '\u0980' and <= '\u09ff');
+    }
+
+    [Fact]
+    public void FundingGuidesFollowTheAccessRulesOfTheFundingPages()
+    {
+        bool Opens(Actor actor, WorkspaceChecks checks) =>
+            GuideCatalog.For(actor, checks).Any(g => g.Id.StartsWith("fund-") || g.Links.Any(l => l.Href.StartsWith("/funding")));
+        var team = new Actor(null, "Member", PrimaryRole.TeamMember, StartupId: 1, TeamAccountId: 1);
+        Assert.True(Opens(Founder, Ready));
+        Assert.True(Opens(new(2, "Investor", PrimaryRole.Investor, InvestorId: 1), Ready));
+        Assert.True(Opens(new(3, "Finance", PrimaryRole.Admin, AdminRole.FinanceAdmin, MfaSatisfied: true), Ready));
+        Assert.False(Opens(new(4, "Moderator", PrimaryRole.Admin, AdminRole.Moderator, MfaSatisfied: true), Ready));
+        Assert.False(Opens(team, Ready));
+        Assert.False(Opens(Actor.Anonymous, Ready));
+        // The feature can be switched off, and then nobody is sent to a page that refuses them.
+        Assert.False(Opens(Founder, Ready with { Funding = false }));
+        // A team member is refused by these pages.
+        string[] owned = ["/wallet", "/pitches", "/requests", "/team", "/settings", "/dashboard", "/library", "/discover", "/my-posts", "/verification"];
+        Assert.DoesNotContain(GuideCatalog.For(team, Ready).SelectMany(g => g.Links), l => owned.Any(o => l.Href == o || l.Href.StartsWith(o + "#") || l.Href.StartsWith(o + "?")));
+    }
+
+    [Fact]
+    public void EveryGuideHasExamplesAndBothLanguages()
+    {
+        Actor[] people = [Founder, new(2, "Investor", PrimaryRole.Investor, InvestorId: 1), new(null, "Member", PrimaryRole.TeamMember, StartupId: 1, TeamAccountId: 1),
+            new(3, "Finance", PrimaryRole.Admin, AdminRole.FinanceAdmin, MfaSatisfied: true), new(4, "Reviewer", PrimaryRole.Admin, AdminRole.VerificationAdmin, MfaSatisfied: true), Actor.Anonymous];
+        foreach (var person in people)
+        {
+            var guides = GuideCatalog.For(person, Ready).ToArray();
+            Assert.Equal(guides.Length, guides.Select(g => g.Id).Distinct().Count());
+            Assert.All(guides, g =>
+            {
+                Assert.True(GuideCatalog.Examples.ContainsKey(g.Id), g.Id);
+                Assert.Contains(g.Bangla, c => c is >= '\u0980' and <= '\u09ff');
+                Assert.DoesNotContain(g.English, c => c is >= '\u0980' and <= '\u09ff');
+                Assert.True(g.Id.Length <= 32, "The page sends the topic back in at most 32 characters.");
+            });
+        }
+    }
+
     [Fact]
     public void TokenFileIsReadAtStartupAndMissingModelsAreExplained()
     {
@@ -268,6 +343,30 @@ public class LocalAiTests
             Assert.IsType<QwenGuard>(provider.GetRequiredService<IContentSafetyModel>());
             var error = Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddAi(Settings(file + ".missing")));
             Assert.Contains("not running", error.Message);
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public void SessionKeyFromTheLauncherWinsOverASavedToken()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, "this-session\n");
+            string Token(string? path)
+            {
+                var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+                    { ["Ai:LocalModels"] = "true", ["Ai:LocalToken"] = "saved-earlier", ["Ai:LocalTokenFile"] = path }).Build();
+                using var provider = new ServiceCollection().AddAi(settings).BuildServiceProvider();
+                var client = (HttpClient)typeof(LocalInference).GetField("client", BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .GetValue(provider.GetRequiredService<LocalInference>())!;
+                return client.DefaultRequestHeaders.Authorization!.Parameter!;
+            }
+            Assert.Equal("this-session", Token(file));
+            Assert.Equal("saved-earlier", Token(null));
+            // A saved token must not hide that the launcher has stopped.
+            Assert.Contains("not running", Assert.Throws<InvalidOperationException>(() => Token(file + ".missing")).Message);
         }
         finally { File.Delete(file); }
     }

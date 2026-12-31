@@ -5,7 +5,8 @@ const panel = document.querySelector('#rise-guide');
 if (button && panel) setup();
 
 function setup() {
-  const desktop = matchMedia('(min-width: 1001px)');
+  // Below this width the panel covers most of the page, as in razor.css.
+  const wide = matchMedia('(min-width: 901px)');
   const form = panel.querySelector('form');
   const input = form.querySelector('textarea');
   const log = panel.querySelector('[role=log]');
@@ -13,23 +14,31 @@ function setup() {
   const stop = panel.querySelector('[data-stop]');
   const welcome = panel.querySelector('.guide-welcome');
   const body = panel.querySelector('.guide-body');
+  const close = panel.querySelector('[data-close]');
   const viewer = panel.dataset.viewer;
   const key = 'riseup-guide';
   let turns = [], busy = false, request = null;
 
   function save() {
     try {
-      sessionStorage.setItem(key, JSON.stringify({ viewer, open: !panel.hidden, turns: turns.slice(-8) }));
+      sessionStorage.setItem(key, JSON.stringify({ viewer, open: !panel.hidden && wide.matches, turns: turns.slice(-8) }));
     } catch { /* Private browsing can block storage. */ }
   }
   function position() {
-    if (!panel.hidden) panel.style.setProperty('--guide-top', Math.ceil(button.closest('.tb').getBoundingClientRect().bottom + 10) + 'px');
+    if (panel.hidden) return;
+    panel.style.setProperty('--guide-top', Math.max(8, Math.ceil(button.closest('.tb').getBoundingClientRect().bottom + 10)) + 'px');
+    // An on-screen keyboard shrinks only the visual viewport, so CSS units alone would leave the question field behind it.
+    const view = window.visualViewport;
+    const typing = !!view && !wide.matches && view.scale === 1 && view.height < innerHeight - 120;
+    panel.classList.toggle('typing', typing);
+    panel.style.setProperty('--guide-view', typing ? Math.floor(view.height) + 'px' : '100dvh');
   }
   function toggle(open, focus = true) {
-    panel.hidden = !open || !desktop.matches;
+    panel.hidden = !open;
     button.setAttribute('aria-expanded', String(!panel.hidden));
     position();
-    if (focus) (panel.hidden ? button : input).focus({ preventScroll: true });
+    // On a phone, focusing the field would open the keyboard over the suggestions.
+    if (focus) (panel.hidden ? button : wide.matches ? input : close).focus({ preventScroll: true });
     body.scrollTop = body.scrollHeight;
     save();
   }
@@ -138,10 +147,11 @@ function setup() {
     input.focus();
   });
 
-  button.hidden = !desktop.matches;
-  desktop.addEventListener('change', () => { button.hidden = !desktop.matches; if (button.hidden) toggle(false, false); });
+  button.hidden = false;
+  wide.addEventListener('change', () => { position(); save(); });
+  window.visualViewport?.addEventListener('resize', position);
   button.addEventListener('click', () => toggle(panel.hidden));
-  panel.querySelector('[data-close]').addEventListener('click', () => toggle(false));
+  close.addEventListener('click', () => toggle(false));
   panel.querySelector('[data-clear]').addEventListener('click', () => {
     cancel();
     turns = [];
@@ -153,6 +163,8 @@ function setup() {
   });
   panel.querySelectorAll('[data-suggestion]').forEach(b => b.addEventListener('click', () => ask(b.firstChild.textContent.trim())));
   log.addEventListener('click', e => {
+    // The link may only move within this page, which the panel would still cover on a phone.
+    if (e.target.closest('a') && !wide.matches) toggle(false, false);
     if (e.target.closest('[data-follow]')) ask(turns.at(-1).suggestion);
     if (e.target.closest('[data-explain]')) ask(turns.at(-1).question, true);
   });
@@ -175,7 +187,8 @@ function setup() {
     if (prior?.viewer === viewer) {
       turns = prior.turns.filter(t => t.answer).slice(-8);
       draw();
-      toggle(prior.open, false);
+      // Where the panel covers the page, a link in an answer should show the page it opened.
+      toggle(prior.open && wide.matches, false);
     } else sessionStorage.removeItem(key);
   } catch { turns = []; draw(); }
 }

@@ -28,6 +28,13 @@ MODELS = [
      "unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
      "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"),
 ]
+RESTARTS, STEADY = 5, 600
+# What members notice while a model is off.
+WITHOUT = {
+    "bge-m3": "Ask RiseUp compares spelling only and matching uses profile fields.",
+    "qwen3guard": "Posts and pitch notes cannot be approved until it is back.",
+    "qwen3-instruct": "Ask RiseUp still answers, but cannot look again with AI.",
+}
 BINARIES = {
     "Linux": ("ubuntu-x64.tar.gz", "e3af15e0604373e34f4bd707c98ba506541aa2dc7a6a19a2649cccfb21ff05df"),
     "Windows": ("win-cpu-x64.zip", "73bacc3f7bd1fc627a17fe660a661a9d60c1a07e08d5b1bfca2075b7d8ec97a5")
@@ -93,42 +100,62 @@ def launch(binary, keyfile, model):
     return subprocess.Popen(args, cwd=binary.parent, env=env)
 
 
-def start(binary, keyfile, processes):
+def healthy(port):
     local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with local.open(f"http://127.0.0.1:{port}/health", timeout=2) as response:
+            return response.status == 200
+    except OSError:
+        return False
+
+
+def start(binary, keyfile, processes):
     # Load together: reading the files is mostly disk work.
     for model in MODELS:
         processes[model[1]] = launch(binary, keyfile, model)
     for _, name, port, _, _ in MODELS:
-        proc = processes[name]
         for _ in range(180):
-            if proc.poll() is not None:
+            if processes[name].poll() is not None:
                 raise SystemExit(f"{name} exited. Check memory and port {port}.")
-            try:
-                with local.open(f"http://127.0.0.1:{port}/health", timeout=2) as response:
-                    if response.status == 200:
-                        print(name, "ready", flush=True)
-                        break
-            except OSError:
-                pass
+            if healthy(port):
+                print(name, "ready", flush=True)
+                break
             time.sleep(1)
         else:
             raise SystemExit(f"{name} did not become ready.")
 
 
-def watch(binary, keyfile, processes, stopping):
-    """Restart a model that stops while RiseUp is running. Give up after five restarts."""
-    restarts = 0
-    while not stopping.wait(5):
+def watch(binary, keyfile, processes, stopping, pause=5):
+    """Restart a model that stops while RiseUp is running. Each model has its own five attempts, so one that keeps
+    failing is left off without affecting the others. Ten steady minutes give a model its attempts back."""
+    restarts = dict.fromkeys(processes, 0)
+    started = dict.fromkeys(processes, time.monotonic())
+    loading, off = set(), set()
+    while not stopping.wait(pause):
         for model in MODELS:
             name = model[1]
-            if processes[name].poll() is None or stopping.is_set():
+            if name in off or stopping.is_set():
                 continue
-            if restarts == 5:
-                print("A model keeps stopping. Close this window, check free memory and start again.", flush=True)
-                return
-            restarts += 1
-            print(name, "stopped and is being restarted", flush=True)
-            processes[name] = launch(binary, keyfile, model)
+            if processes[name].poll() is None:
+                if name in loading and healthy(model[2]):
+                    loading.discard(name)
+                    print(name, "ready again", flush=True)
+                elif name not in loading and time.monotonic() - started[name] > STEADY:
+                    restarts[name] = 0
+                continue
+            if restarts[name] == RESTARTS:
+                off.add(name)
+                print(f"{name} stopped {RESTARTS + 1} times and stays off. {WITHOUT[name]} The other models are still watched."
+                      " Check free memory, then close this window and start again.", flush=True)
+                continue
+            restarts[name] += 1
+            print(f"{name} stopped and is being restarted ({restarts[name]} of {RESTARTS})", flush=True)
+            loading.add(name)
+            started[name] = time.monotonic()
+            try:
+                processes[name] = launch(binary, keyfile, model)
+            except OSError as error:
+                print(f"{name} could not be started: {error.strerror}", flush=True)
 
 
 def website(options, keyfile):

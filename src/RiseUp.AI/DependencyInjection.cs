@@ -17,7 +17,8 @@ public static class DependencyInjection
         {
             var token = configuration["Ai:LocalToken"];
             // The launcher writes a new key for every run. A file path keeps it out of process settings and saved profiles.
-            if (string.IsNullOrWhiteSpace(token) && configuration["Ai:LocalTokenFile"] is { Length: > 0 } file)
+            // The file wins, because a token saved earlier in user secrets or the environment belongs to an old run.
+            if (configuration["Ai:LocalTokenFile"] is { Length: > 0 } file)
             {
                 // Same default folder as tools/ai/run.py when RISEUP_AI_HOME is not set.
                 file = Environment.ExpandEnvironmentVariables(file).Replace("%RISEUP_AI_HOME%",
