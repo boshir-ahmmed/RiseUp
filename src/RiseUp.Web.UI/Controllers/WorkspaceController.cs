@@ -398,6 +398,15 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
     }
 
     // ------------------------------------------------------------ posts & promotions (owner)
+    [Authorize(Policy = Policies.Founder), HttpGet("/campaigns")]
+    public async Task<IActionResult> Campaigns(PromotionStatus? status, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || status.HasValue && !Enum.IsDefined(status.Value)) return BadRequest();
+        var wallet = await wallets.GetAsync(Actor, ct);
+        if (wallet.IsFailure) return Forbid();
+        return View(new CampaignsViewModel(await promotions.ListForStartupAsync(Actor, ct), status, wallet.Value!.PurchasedBalance));
+    }
+
     [Authorize(Policy = Policies.FounderOrInvestor), HttpGet("/my-posts")]
     public async Task<IActionResult> MyPosts(int? edit, string? tab, CancellationToken ct)
     {
@@ -507,8 +516,11 @@ public sealed class WorkspaceController(IConnectionRequestFacade requests, IMatc
         if (!ModelState.IsValid || requestId == Guid.Empty || package?.Split(':') is not [var duration, var price] ||
             !int.TryParse(duration, out var days) || !int.TryParse(price, out var cost) || cost <= 0)
             return BadRequest();
-        Flash(await promotions.PurchaseAsync(Actor, id, days, cost, requestId, ct));
-        return RedirectToAction(nameof(MyPosts), new { tab });
+        var purchase = await promotions.PurchaseAsync(Actor, id, days, cost, requestId, ct);
+        Flash(purchase);
+        return purchase.IsSuccess
+            ? RedirectToAction(nameof(Campaigns), null, $"campaign-{purchase.Value}")
+            : RedirectToAction(nameof(MyPosts), new { tab });
     }
 
     // ------------------------------------------------------------ wallet & payments (owner)

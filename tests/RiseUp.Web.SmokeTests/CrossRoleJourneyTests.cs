@@ -1082,14 +1082,33 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
         await Submit(owner, page, path, new() { ["package"] = "1:2", ["requestId"] = request });
         Assert.Equal(before, await Balance());
         Task<string> Buy() => Submit(owner, page, path, new() { ["package"] = "1:3", ["requestId"] = request });
-        await Buy();
+        var destination = await Buy();
         Assert.Equal(before - 3, await Balance());
         var promo = await db.Promotions.SingleAsync(p => p.PostId == id);
+        Assert.Equal($"/campaigns#campaign-{promo.Id}", destination);
+        var library = await owner.GetStringAsync(studio);
+        Assert.Contains($"href=\"{destination}\"", library);
+        Assert.Contains("href=\"/campaigns\"", await owner.GetStringAsync(studio + "?tab=reels"));
+        var campaigns = await owner.GetStringAsync("/campaigns");
+        Assert.Contains($"id=\"campaign-{promo.Id}\"", campaigns);
+        Assert.Contains("Port expansion", campaigns);
+        Assert.Contains("Impressions", campaigns);
+        Assert.DoesNotContain($"id=\"campaign-{promo.Id}\"", await owner.GetStringAsync("/campaigns?status=Completed"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.GetAsync("/campaigns?status=999")).StatusCode);
+        using var investor = await Login(Investor);
+        Assert.DoesNotContain("href=\"/campaigns\"", await investor.GetStringAsync(studio));
+        Assert.False((await investor.GetAsync("/campaigns")).IsSuccessStatusCode);
         promo.LastTickUtc = DateTime.UtcNow.AddDays(-2);
         await db.SaveChangesAsync();
         await Buy();
         Assert.Equal(before - 3, await Balance());
         Assert.Equal(1, await db.TokenLedger.CountAsync(l => l.Reference == $"post:{id}"));
         Assert.Equal(1, await db.Promotions.CountAsync(p => p.PostId == id));
+        Assert.Contains($"id=\"campaign-{promo.Id}\"", await owner.GetStringAsync("/campaigns?status=Completed"));
+        await Submit(owner, library, $"{studio}/{id}/remove", new() { ["confirmed"] = "true" });
+        var history = await owner.GetStringAsync("/campaigns");
+        Assert.Contains($"id=\"campaign-{promo.Id}\"", history);
+        Assert.Contains("Removed post", history);
+        Assert.DoesNotContain($"href=\"/posts/{id}\"", history);
     }
 }

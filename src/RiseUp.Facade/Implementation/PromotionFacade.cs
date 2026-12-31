@@ -86,13 +86,20 @@ public sealed class PromotionFacade(IPromotionRepository promotions, IPostReposi
         var startup = (await startups.GetManyAsync([actor.StartupId.Value], ct)).SingleOrDefault();
         if (startup is null || startup.IsDeleted || startup.OwnerAccountId != actor.AccountId) return [];
         var list = await promotions.ListForStartupAsync(actor.StartupId.Value, ct);
+        if (list.Count == 0) return [];
+        // Keep campaign history even when a publication is no longer in the owner's library.
+        var publications = (await posts.ListByStartupAsync(startup.Id, false, ct)).ToDictionary(post => post.Id);
         var result = new List<PromotionDto>();
+        var now = clock.UtcNow;
         foreach (var p in list)
         {
-            var post = await posts.GetByIdAsync(p.PostId, ct);
-            var state = Effective(p, startup, clock.UtcNow);
-            result.Add(new PromotionDto(p.Id, p.PostId, post is { IsLive: true } ? post.LiveTitle! : "(removed)", p.Days, p.CostTokens, state.Status,
-                TimeSpan.FromSeconds(state.Seconds), state.Reason, p.Impressions, p.Clicks, p.Engagements, p.FallbackImpressions));
+            publications.TryGetValue(p.PostId, out var post);
+            var state = Effective(p, startup, now);
+            var reel = post?.Category == PostCategory.Reel;
+            var title = post is { IsLive: true } ? post.LiveTitle! : reel ? "Removed reel" : "Removed post";
+            result.Add(new PromotionDto(p.Id, p.PostId, title, p.Days, p.CostTokens, state.Status,
+                TimeSpan.FromSeconds(state.Seconds), state.Reason, p.Impressions, p.Clicks, p.Engagements, p.FallbackImpressions,
+                p.StartedAtUtc, reel, post is not { IsLive: true }));
         }
         return result;
     }

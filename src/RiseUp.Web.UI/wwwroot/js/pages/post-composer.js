@@ -51,3 +51,15 @@ function update(event) {
 
 form.addEventListener('input', update);
 window.addEventListener('pagehide', () => { if (selectedUrl) URL.revokeObjectURL(selectedUrl); });
+
+// Keep each action tied to its publication. Native dialogs restore focus to the opener.
+for (const trigger of document.querySelectorAll('[data-studio-dialog]')) {
+  const dialog = document.getElementById(trigger.dataset.studioDialog);
+  trigger.setAttribute('aria-haspopup', 'dialog');
+  trigger.addEventListener('click', () => dialog.showModal());
+  dialog.querySelector('[data-dismiss-studio]').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => {
+    const action = dialog.querySelector('form');
+    if (!action.querySelector('[data-video-upload]')) action.reset();
+  });
+}

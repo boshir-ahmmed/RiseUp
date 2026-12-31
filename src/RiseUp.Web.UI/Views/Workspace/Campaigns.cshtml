@@ -1,0 +1,82 @@
+@model CampaignsViewModel
+@{
+    ViewData["Title"] = "Campaigns";
+    var all = Model.Campaigns;
+    var rows = all.Where(c => Model.Status is null || c.Status == Model.Status).ToList();
+}
+<div class="post-studio">
+    <header class="head">
+        <div><h1>Campaigns</h1><p>Track your promoted posts and reels.</p></div>
+        <a class="btn studio-wallet" href="/wallet"><partial name="_Icon" model='"wallet"' /><b>@Model.PurchasedBalance.ToString("N0")</b> purchased credits</a>
+    </header>
+    <partial name="_PublishingTabs" model='("campaigns", (int?)all.Count)' />
+    <div class="campaign-start">
+        <div><h2>Start a campaign</h2><p>Choose a published post or reel, then select Promote to review the price and duration.</p></div>
+        <div class="row wrap g2">
+            <a class="btn pri" href="/my-posts?tab=posts#publications"><partial name="_Icon" model='"edit s"' /> Choose post</a>
+            <a class="btn" href="/my-posts?tab=reels#publications"><partial name="_Icon" model='"vid s"' /> Choose reel</a>
+        </div>
+    </div>
+    <section aria-labelledby="performance">
+        <div class="row wrap sb g3 mb4">
+            <h2 id="performance">Campaign performance</h2>
+            <nav class="campaign-filters" aria-label="Filter campaigns">
+                <a href="/campaigns" aria-current="@(Model.Status is null ? "page" : null)">All @all.Count</a>
+                @foreach (var status in Enum.GetValues<PromotionStatus>())
+                {
+                    <a href="/campaigns?status=@status" aria-current="@(Model.Status == status ? "page" : null)">@status @all.Count(c => c.Status == status)</a>
+                }
+            </nav>
+        </div>
+        @if (rows.Count == 0)
+        {
+            <p class="empty">@(all.Count == 0 ? "Your first campaign will appear here once you promote a post or reel." : $"No {Model.Status.ToString()!.ToLowerInvariant()} campaigns.")
+                @if (all.Count > 0) { <a class="link" href="/campaigns">Show all campaigns</a> }
+            </p>
+        }
+        else
+        {
+            <dl class="campaign-totals">
+                <div><dt>Impressions</dt><dd>@rows.Sum(c => c.Impressions).ToString("N0")</dd></div>
+                <div><dt>Clicks</dt><dd>@rows.Sum(c => c.Clicks).ToString("N0")</dd></div>
+                <div><dt>Engagements</dt><dd>@rows.Sum(c => c.Engagements).ToString("N0")</dd></div>
+                <div><dt>Credits spent</dt><dd>@rows.Sum(c => (long)c.Cost).ToString("N0")</dd></div>
+            </dl>
+            @foreach (var c in rows)
+            {
+                var format = c.IsReel ? "reel" : "post";
+                var ended = c.Status == PromotionStatus.Completed;
+                var paused = c.Status == PromotionStatus.Paused;
+                var left = c.Remaining.TotalMinutes < 1 ? "Under 1 min" : Ui.Left(c.Remaining);
+                <article class="campaign-row" id="campaign-@c.Id" tabindex="-1" aria-labelledby="campaign-title-@c.Id">
+                    <div class="campaign-info">
+                        <small>Campaign #@c.Id · @(c.IsReel ? "Reel" : "Post") · @Ui.Dhaka(c.StartedAtUtc)</small>
+                        <h3 id="campaign-title-@c.Id">@c.PostTitle</h3>
+                        <div class="row g3 wrap sm">
+                            @if (!c.Removed)
+                            {
+                                <a class="link" href="/posts/@c.PostId">View @format</a>
+                                <a class="link" href="/my-posts?tab=@(c.IsReel ? "reels" : "posts")#publication-@c.PostId">Manage @format</a>
+                            }
+                            else { <span class="mut">Publication removed</span> }
+                        </div>
+                    </div>
+                    <div class="campaign-timing">
+                        <span class="tag badge @(ended ? "" : paused ? "holud" : "leaf")">@c.Status</span>
+                        @if (!ended) { <b>@left left</b> }
+                        <small>@c.Days @(c.Days == 1 ? "day" : "days") · @c.Cost credits</small>
+                        @if (paused) { <small>@c.PauseReason</small> }
+                    </div>
+                    <dl class="campaign-results">
+                        <div><dt>Impressions</dt><dd>@c.Impressions.ToString("N0")</dd></div>
+                        <div><dt>Clicks</dt><dd>@c.Clicks.ToString("N0")</dd></div>
+                        <div><dt>Engagements</dt><dd>@c.Engagements.ToString("N0")</dd></div>
+                        <div><dt>Fallback impressions</dt><dd>@c.FallbackImpressions.ToString("N0")</dd></div>
+                    </dl>
+                </article>
+            }
+            <p class="sm mut mt4">Fallback impressions are included in total impressions. They come from rule-based matching when AI matching is unavailable.</p>
+        }
+    </section>
+    <p class="sm mut mt4">Only purchased credits can fund campaigns. Refunds apply if RiseUp fails to activate a campaign.</p>
+</div>
