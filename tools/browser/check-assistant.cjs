@@ -7,7 +7,7 @@ assert.ok(['127.0.0.1', 'localhost'].includes(base.hostname));
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' });
   try {
-    const page = await browser.newPage({ baseURL: base.href });
+    const page = await browser.newPage({ baseURL: base.href, reducedMotion: 'no-preference' });
     page.setDefaultTimeout(90000);
     await page.route('**/*', r => new URL(r.request().url()).origin === base.origin ? r.continue() : r.abort());
     const errors = [];
@@ -42,7 +42,24 @@ assert.ok(['127.0.0.1', 'localhost'].includes(base.hostname));
       await panel.locator('textarea').press('Enter');
       await panel.locator('.guide-links').last().locator('a[href="' + path + '"]').waitFor();
     }
+    const dots = panel.locator('.guide-typing');
+    // Hold one reply to check both the brief cue and the longer wait, then clear it.
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route('**/assistant/ask', async route => {
+      await held;
+      await route.abort();
+    }, { times: 1 });
+    await panel.locator('textarea').fill('Hello');
+    await panel.locator('textarea').press('Enter');
+    await dots.waitFor({ timeout: 3000 });
+    assert.equal(await dots.locator('i').count(), 3);
+    await dots.waitFor({ state: 'hidden', timeout: 3000 });
+    assert.ok(await panel.locator('[role=status]').evaluate(s => !s.classList.contains('sr') && !!s.textContent));
+    await panel.locator('[data-clear]').click();
+    release();
     await ask('Hello', '/pitches');
+    assert.ok(await dots.isHidden());
     assert.match(await panel.innerText(), /Hi!/);
     await ask('RiseUp somporke bolo', '/discover');
     await panel.getByText(/প্ল্যাটফর্ম/).waitFor();
