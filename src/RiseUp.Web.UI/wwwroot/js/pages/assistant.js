@@ -11,6 +11,8 @@ function setup() {
   const input = form.querySelector('textarea');
   const log = panel.querySelector('[role=log]');
   const status = panel.querySelector('[role=status]');
+  const dots = panel.querySelector('.guide-typing');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const stop = panel.querySelector('[data-stop]');
   const welcome = panel.querySelector('.guide-welcome');
   const body = panel.querySelector('.guide-body');
@@ -50,6 +52,11 @@ function setup() {
     if (css) item.className = css;
     return item;
   }
+  let typingTimer;
+  function showTyping(visible) {
+    dots.hidden = !visible;
+    status.classList.toggle('sr', visible);
+  }
   function draw() {
     welcome.hidden = !!turns.length;
     log.replaceChildren();
@@ -81,6 +88,10 @@ function setup() {
         log.append(explain);
       }
     }
+    if (!request) {
+      clearTimeout(typingTimer);
+      showTyping(false);
+    }
     stop.hidden = !request || busy;
     form.querySelector('button').disabled = busy;
     body.scrollTop = body.scrollHeight;
@@ -109,8 +120,17 @@ function setup() {
     // The cloud needs the recent exchanges to follow the conversation. The server keeps no chat.
     const history = turns.slice(0, -1).filter(t => t.answer).slice(-4)
       .map(t => ({ question: t.question.slice(0, 500), answer: t.answer.slice(0, 800) }));
+    // Briefly show the dots for instant answers. Network time counts toward this once per question.
+    const showUntil = performance.now() + 420;
+    clearTimeout(typingTimer);
+    showTyping(!reducedMotion.matches);
+    if (!reducedMotion.matches) typingTimer = setTimeout(() => showTyping(false), 1600);
     async function send(quick, write = false) {
       const result = await post('/assistant/ask', { ...payload, quick, choose: explain, ...(write && { write, history }) }, controller.signal);
+      const remaining = showUntil - performance.now();
+      if (result.ok && remaining > 0 && !reducedMotion.matches) {
+        await new Promise(resolve => setTimeout(resolve, remaining));
+      }
       if (request !== controller || !result.ok) throw new Error();
       Object.assign(turn, result.value);
     }
