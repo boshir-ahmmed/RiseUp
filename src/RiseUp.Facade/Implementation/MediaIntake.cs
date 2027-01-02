@@ -64,6 +64,7 @@ public sealed class MediaIntake(IMediaRepository media, IFileStorage storage, IM
             if (stream is null) return new Error(ErrorCodes.InvalidMedia, "The upload could not be read. Please try again.");
             status = await scanner.ScanAsync(stream, ct) switch { ScanVerdict.Clean => ScanStatus.Clean, ScanVerdict.Infected => ScanStatus.Infected, _ => ScanStatus.Pending };
         }
+        catch (IOException ex) when (BlockedByAntivirus(ex)) { status = ScanStatus.Infected; }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             // Scanner outage: keep the file quarantined; the background job retries. Never release unscanned.
@@ -109,6 +110,9 @@ public sealed class MediaIntake(IMediaRepository media, IFileStorage storage, IM
         asset.DeletedAtUtc = nowUtc;
         await storage.DeleteAsync(asset.StorageKey, ct);
     }
+
+    /// <summary>Windows refuses to open a file its own antivirus flagged (ERROR_VIRUS_INFECTED, ERROR_VIRUS_DELETED).</summary>
+    internal static bool BlockedByAntivirus(IOException ex) => ex.HResult is unchecked((int)0x800700E1) or unchecked((int)0x800700E2);
 
     private static string Describe(string[] types) => string.Join(", ", types.Select(t => t switch
     {

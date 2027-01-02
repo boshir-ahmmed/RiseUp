@@ -1,5 +1,7 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using RiseUp.Entities.Abstractions;
 using RiseUp.Entities.Common;
 using RiseUp.Facade.Common;
 using RiseUp.Facade.ConnectionRequests;
@@ -17,7 +19,8 @@ namespace RiseUp.Facade.Tests;
 public class V3V4FeatureTests
 {
     private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0, 1, 1, 0, 0, 1];
-    private static readonly byte[] Eicar = Encoding.ASCII.GetBytes("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*");
+    // Only the marker our scanner looks for. Windows Defender deletes the full EICAR file before the scanner can read it.
+    private static readonly byte[] Eicar = Encoding.ASCII.GetBytes("EICAR-STANDARD-ANTIVIRUS-TEST-FILE");
     private static string Key() => Guid.NewGuid().ToString("N");
     private static UpdateProfileRequest Req(string name, string headline = "Founder & CEO") => new(name, headline, "Dhaka", "Bio", null);
 
@@ -207,6 +210,41 @@ public class V3V4FeatureTests
         Assert.Equal(ErrorCodes.InvalidMedia, (await h.Run<IProfileFacade, Result>(x => x.SetPhotoAsync(f, big))).Error.Code);
         Assert.Equal(ErrorCodes.MediaInfected, (await h.Run<IProfileFacade, Result>(async x => await x.SetPhotoAsync(f, await h.UploadAsync(Eicar, "eicar.jpg", "image/jpeg")))).Error.Code);
         Assert.Equal(originalPhotos, await h.Db(db => db.MediaAssets.CountAsync(m => m.Kind == MediaKind.ProfilePhoto)));
+    }
+
+    private sealed class BlockingStorage(DataAccess.Services.LocalPrivateFileStorage files) : IFileStorage
+    {
+        public string? Blocked { get; set; }
+        public Task<string> SaveAsync(Stream content, string name, CancellationToken ct = default) => files.SaveAsync(content, name, ct);
+        public Task<Stream?> OpenAsync(string key, CancellationToken ct = default) =>
+            key == Blocked ? throw new IOException("The file contains a virus.", unchecked((int)0x800700E1)) : files.OpenAsync(key, ct);
+        public Task RestoreIfMissingAsync(string key, string path, CancellationToken ct = default) => files.RestoreIfMissingAsync(key, path, ct);
+        public Task DeleteAsync(string key, CancellationToken ct = default) => files.DeleteAsync(key, ct);
+    }
+
+    [Fact]
+    public async Task P07_FilesBlockedByWindowsAntivirus_AreRejectedAndDoNotStopTheScanQueue()
+    {
+        BlockingStorage? storage = null;
+        await using var h = await TestHost.CreateAsync(configure: services => services.AddSingleton<IFileStorage>(p =>
+            storage = ActivatorUtilities.CreateInstance<BlockingStorage>(p, ActivatorUtilities.CreateInstance<DataAccess.Services.LocalPrivateFileStorage>(p))));
+        var f = await h.Founder();
+        var upload = await h.UploadAsync(Jpeg, "photo.jpg", "image/jpeg");
+        storage!.Blocked = upload.StorageKey;
+        Assert.Equal(ErrorCodes.MediaInfected, (await h.Run<IProfileFacade, Result>(x => x.SetPhotoAsync(f, upload))).Error.Code);
+        Assert.False(await h.Db(db => db.MediaAssets.AnyAsync(m => m.StorageKey == upload.StorageKey)));
+
+        storage.Blocked = (await h.UploadAsync(Jpeg, "blocked.jpg", "image/jpeg")).StorageKey;
+        var clean = (await h.UploadAsync(Jpeg, "clean.jpg", "image/jpeg")).StorageKey;
+        await h.Db(async db =>
+        {
+            foreach (var key in new[] { storage.Blocked, clean })
+                db.MediaAssets.Add(new() { Kind = MediaKind.ProfilePhoto, StorageKey = key, ContentType = "image/jpeg", FileName = "photo.jpg", SizeBytes = Jpeg.Length, OwnerAccountId = f.AccountId });
+            return await db.SaveChangesAsync();
+        });
+        Assert.Equal(2, await h.Run<IMediaFacade, int>(x => x.ProcessScanQueueAsync()));
+        Assert.Equal(ScanStatus.Infected, await h.Db(db => db.MediaAssets.IgnoreQueryFilters().Where(m => m.StorageKey == storage.Blocked).Select(m => m.ScanStatus).SingleAsync()));
+        Assert.Equal(ScanStatus.Clean, await h.Db(db => db.MediaAssets.Where(m => m.StorageKey == clean).Select(m => m.ScanStatus).SingleAsync()));
     }
 
     [Fact]

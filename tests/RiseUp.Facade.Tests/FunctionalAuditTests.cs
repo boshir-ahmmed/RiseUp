@@ -122,6 +122,8 @@ public class FunctionalAuditTests
             var preview = await h.Run<RiseUp.Facade.Verification.IVerificationFacade, Result<PdfPagePreview>>(f => f.PreviewEvidenceAsync(admin, application.Id, doc.Id, 1));
             Assert.True(preview.IsSuccess, preview.Error.Message);
             Assert.True(preview.Value!.Png.Length > 1000);
+            using var image = PdfSharp.Drawing.XImage.FromStream(new MemoryStream(preview.Value.Png));
+            Assert.Equal(1600, image.PixelHeight);
             Assert.Equal(1, preview.Value.PageCount);
         }
     }

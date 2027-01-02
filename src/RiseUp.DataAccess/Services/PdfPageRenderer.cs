@@ -59,7 +59,7 @@ public sealed class PdfPageRenderer(IPdfWatermarker watermark) : IPdfPageRendere
             await using (var output = File.Create(input)) await stamped.CopyToAsync(output, ct);
             var prefix = Path.Combine(directory, "page");
             var info = new ProcessStartInfo("pdftoppm") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
-            foreach (var argument in new[] { "-f", page.ToString(), "-l", page.ToString(), "-singlefile", "-scale-to", "1600", "-png", input, prefix }) info.ArgumentList.Add(argument);
+            foreach (var argument in new[] { "-f", page.ToString(), "-l", page.ToString(), "-singlefile", "-scale-to", "1600", input, prefix }) info.ArgumentList.Add(argument);
             using var process = Process.Start(info) ?? throw new IOException("PDF preview is unavailable.");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -77,7 +77,8 @@ public sealed class PdfPageRenderer(IPdfWatermarker watermark) : IPdfPageRendere
                 throw;
             }
             if (process.ExitCode != 0) throw new InvalidDataException("The PDF could not be rendered.");
-            return new(await File.ReadAllBytesAsync(prefix + ".png", ct), count);
+            // Poppler's own PNG output spends seconds compressing a photo, so take the raw page and compress it here.
+            return new(PngEncoder.FromPpm(await File.ReadAllBytesAsync(prefix + ".ppm", ct)), count);
         }
         finally
         {

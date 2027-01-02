@@ -131,9 +131,13 @@ public sealed class MediaFacade(IMediaRepository media, IFileStorage storage, IM
         var done = 0;
         foreach (var asset in await media.ListPendingScanAsync(25, ct))
         {
-            await using var stream = await storage.OpenAsync(asset.StorageKey, ct);
-            if (stream is null) { asset.ScanStatus = ScanStatus.Infected; asset.DeletedAtUtc = clock.UtcNow; done++; continue; }
-            var verdict = await scanner.ScanAsync(stream, ct);
+            ScanVerdict verdict;
+            try
+            {
+                await using var stream = await storage.OpenAsync(asset.StorageKey, ct);
+                verdict = stream is null ? ScanVerdict.Infected : await scanner.ScanAsync(stream, ct);
+            }
+            catch (IOException ex) when (MediaIntake.BlockedByAntivirus(ex)) { verdict = ScanVerdict.Infected; }
             if (verdict == ScanVerdict.Unavailable) break;   // try again next tick; stays quarantined
             asset.ScanStatus = verdict == ScanVerdict.Clean ? ScanStatus.Clean : ScanStatus.Infected;
             if (asset.ScanStatus == ScanStatus.Infected) { asset.DeletedAtUtc = clock.UtcNow; await storage.DeleteAsync(asset.StorageKey, ct); }
