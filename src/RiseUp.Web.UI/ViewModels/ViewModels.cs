@@ -113,6 +113,8 @@ public sealed class RequestsViewModel
 
 public sealed record ConversationsViewModel(IReadOnlyList<ConversationSummaryDto> List, IReadOnlyDictionary<int, int> Unread, ConversationDto? Selected, IReadOnlyList<TeamAccountDto> Team, IReadOnlyList<MeetingDto>? Meetings = null);
 public sealed record LibraryViewModel(IReadOnlyList<DocumentDto> Documents, IReadOnlyList<(int InvestorId, string Name)> ConnectedInvestors);
+/// <summary>The list and chart of published investments: a startup's investors, or the startups an investor backed.</summary>
+public sealed record InvestmentPanel(IReadOnlyList<PublishedInvestment> Rows, bool Investors, decimal? Goal = null, bool Raising = false, string? Ticket = null);
 public sealed record InvestorDetailViewModel(InvestorProfilePageDto Profile, ProfilePublications Publications, IReadOnlyList<PublishedInvestment> Investments);
 public sealed record CampaignsViewModel(IReadOnlyList<PromotionDto> Campaigns, PromotionStatus? Status, int PurchasedBalance);
 

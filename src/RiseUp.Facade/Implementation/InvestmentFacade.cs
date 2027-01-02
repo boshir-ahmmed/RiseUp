@@ -161,11 +161,18 @@ public sealed class InvestmentFacade(IInvestmentRepository investments, IConnect
         if (rows.Count == 0) return rows;
         var people = (await investors.GetManyAsync(rows.Select(r => r.InvestorId).Distinct().ToArray(), ct)).ToDictionary(i => i.Id);
         var photos = await profiles.PhotoIdsForAccountsAsync(people.Values.Select(i => i.AccountId).ToArray(), ct);
-        return rows.Select(r => people.TryGetValue(r.InvestorId, out var person) ? r with
+        var companies = (await startups.GetManyAsync(rows.Select(r => r.StartupId).Distinct().ToArray(), ct)).ToDictionary(s => s.Id);
+        return rows.Select(r =>
         {
-            InvestorAffiliation = person.PublicAffiliation.Length > 0 ? person.PublicAffiliation : person.InvestorType,
-            InvestorPhotoId = photos.TryGetValue(person.AccountId, out var photo) ? photo : null
-        } : r).ToList();
+            if (people.TryGetValue(r.InvestorId, out var person))
+                r = r with
+                {
+                    InvestorAffiliation = person.PublicAffiliation.Length > 0 ? person.PublicAffiliation : person.InvestorType,
+                    InvestorPhotoId = photos.TryGetValue(person.AccountId, out var photo) ? photo : null
+                };
+            return companies.TryGetValue(r.StartupId, out var company)
+                ? r with { StartupIndustry = company.Industry, StartupLogoId = company.LogoMediaId } : r;
+        }).ToList();
     }
 
     private static Result Stale() => Result.Failure(ErrorCodes.Conflict, "The investment record changed. Review the latest proposal and try again.");

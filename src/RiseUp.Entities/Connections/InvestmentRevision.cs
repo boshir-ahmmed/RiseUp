@@ -27,9 +27,11 @@ public sealed record PublishedInvestment(int StartupId, string StartupName, int 
     decimal? AmountBdt, DateOnly AsOf, bool DocumentReviewed, int SimulatedTransfers = 0,
     IReadOnlyList<SharedTransfer>? History = null)
 {
-    /// <summary>The investor's public card details, as already shown in the investor directory.</summary>
+    /// <summary>Public card details of both sides, as already shown in the directories.</summary>
     public int? InvestorPhotoId { get; init; }
     public string InvestorAffiliation { get; init; } = string.Empty;
+    public int? StartupLogoId { get; init; }
+    public string StartupIndustry { get; init; } = string.Empty;
 }
 
 public sealed record SharedTransfer(DateOnly ValueDate, decimal? AmountBdt);

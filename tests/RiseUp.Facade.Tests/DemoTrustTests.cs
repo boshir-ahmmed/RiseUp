@@ -92,6 +92,10 @@ public class DemoTrustTests
         Assert.NotNull(person.Photo);
         Assert.Equal(person.Photo, documented.InvestorPhotoId);
         Assert.Equal(person.Affiliation, documented.InvestorAffiliation);
+        var company = await h.Db(db => db.Startups.AsNoTracking().SingleAsync(s => s.Id == sid));
+        Assert.NotEmpty(company.Industry);
+        Assert.Equal(company.Industry, documented.StartupIndustry);
+        Assert.Equal(company.LogoMediaId, documented.StartupLogoId);
         async Task Affiliation(bool verified) => await h.Db(async db =>
         {
             (await db.InvestorProfiles.SingleAsync(x => x.Id == documented.InvestorId)).AffiliationVerified = verified;

@@ -1,4 +1,4 @@
-/* Startup profile. Colours, type and spacing come from tokens.css. */
+/* Startup and investor profiles. Colours, type and spacing come from tokens.css. */
 .sp{display:grid;gap:var(--s10)}
 .sp>*,.sp-main>*{min-width:0}
 .sp h2{font-size:var(--fs-24);line-height:1.2}
@@ -17,6 +17,10 @@
 .sp-id .lg{width:76px;height:76px;border-radius:var(--r-l);box-shadow:0 0 0 3px rgba(255,255,255,.16)}
 .sp-id h1{font-size:var(--fs-40);line-height:1.05;color:inherit;text-wrap:balance;overflow-wrap:anywhere}
 .sp-id p{grid-column:1/-1;font-size:var(--fs-18);line-height:1.45;max-width:42ch;overflow-wrap:anywhere}
+.sp-person{grid-template-columns:96px minmax(0,1fr);gap:var(--s1) var(--s5)}
+.sp-person .member-identity{grid-row:1/3}.sp-person .av{box-shadow:0 0 0 3px rgba(255,255,255,.22)}.sp-person .personal-mark{box-shadow:0 0 0 3px var(--brand)}
+.sp-person h1{align-self:end}.sp-person p{grid-column:2;align-self:start}.sp-person p span{display:block;font-size:var(--fs-15);color:var(--on-brand-2)}
+.sp-hint{flex-basis:100%;font-size:var(--fs-13);color:var(--on-brand-2)}
 .sp-trust{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:var(--fs-14);color:var(--on-brand-2)}
 .sp-trust li{display:flex;gap:6px;align-items:center}
 .sp-trust .i{color:var(--on-brand)}
@@ -29,13 +33,14 @@
 .sp-hero a:focus-visible,.sp-hero button:focus-visible{outline:2px solid #fff;outline-offset:2px;box-shadow:none}
 .sp-pic{min-height:100%}
 
-/* Investors: heading and goal on top, then the list beside the chart */
+/* Investments: heading and goal or ticket on top, then the list beside the chart */
 .sp-inv{--pad:var(--s6);display:grid;grid-template-columns:minmax(0,1fr) 316px;grid-template-rows:auto 1fr;border-radius:var(--r-l);box-shadow:inset 0 0 0 1px var(--line);background:linear-gradient(var(--muslin),var(--muslin)) right/316px 100% no-repeat var(--paper)}
 .sp-inv-head{padding:var(--pad) var(--pad) 0}
 .sp-inv-head p{color:var(--ink-3);font-size:var(--fs-14);margin-top:2px}
 .sp-goal{padding:var(--pad) var(--pad) 0}
 .sp-goal p{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:var(--fs-14);color:var(--ink-2)}
 .sp-goal b{display:block;font:650 var(--fs-30)/1.2 var(--display);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.sp-goal .sp-range{font-size:var(--fs-20);line-height:1.35}
 .sp-goal small{font-size:var(--fs-13);color:var(--ink-2)}
 .sp-progress{margin-top:var(--s5);font-size:var(--fs-13);color:var(--ink-2)}.sp-progress progress{margin-bottom:6px}
 .sp-list{padding:var(--s3) var(--pad) var(--s5)}
@@ -48,6 +53,7 @@
 .sp-av{width:48px;height:48px;border-radius:50%;padding:3px;border:3px solid var(--k);background:var(--paper)}
 .sp-row[data-key=none] .sp-av{border-style:dashed}
 .sp-av img,.sp-av b{width:100%;height:100%;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:var(--sunken);color:var(--ink-2);font-size:var(--fs-13)}
+.sp-logo,.sp-logo img,.sp-logo b{border-radius:var(--r-m)}
 .sp-name{font-weight:650;font-size:var(--fs-16);overflow-wrap:anywhere}
 .sp-name:hover{text-decoration:underline;text-underline-offset:3px}
 .sp-row small{display:block;color:var(--ink-3);font-size:var(--fs-13);line-height:1.4}
@@ -59,9 +65,9 @@
 .sp-money{padding:var(--s5) var(--pad) var(--pad)}
 .sp-chart{position:sticky;top:calc(var(--bar) + 24px)}
 .sp-donut{position:relative;width:204px;height:204px;margin:0 auto}
-.sp-donut svg{display:block;width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
+.sp-donut>svg{display:block;width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
 .sp-donut circle{fill:none;stroke:var(--k);stroke-width:26;transition:opacity var(--base),stroke-width var(--base)}
-.sp-donut.empty circle{stroke-width:3;stroke-dasharray:7 6}
+.sp-donut.sp-private circle{stroke-width:3;stroke-dasharray:7 6}
 .sp-donut.pick circle:not(.on){opacity:.28}
 .sp-donut circle.on{stroke-width:30}
 .sp-mid{position:absolute;inset:36px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;color:var(--ink-2);font-size:var(--fs-13);line-height:1.3}
@@ -79,11 +85,16 @@
 .sp-tr dd{font:650 var(--fs-40)/1.15 var(--display);letter-spacing:-.01em;color:var(--leaf-ink);overflow-wrap:anywhere}
 .sp-tr dd.sp-when{font:400 var(--fs-13)/1.4 var(--text);letter-spacing:0;color:var(--ink-2)}
 
+.sp-focus dd{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s2)}
+.sp-tr .sp-focus dd{font:inherit;letter-spacing:0;color:inherit}
+
 /* Details. Verification comes first in the page so phones show it before the posts. */
 .sp-body{display:grid;grid-template-columns:minmax(0,1fr) 316px;grid-template-rows:auto 1fr;gap:var(--s8) var(--s10);align-items:start}
 .sp-verify{grid-column:2;grid-row:1}
 .sp-main{grid-column:1;grid-row:1/3;display:grid;gap:var(--s10)}
 .sp-side{grid-column:2;grid-row:2;display:grid;gap:var(--s8)}
+.sp-solo .sp-side{grid-row:1/3}
+div.sp-verify{display:grid;gap:var(--s5)}
 .sp-card{border:1px solid var(--line);border-radius:var(--r-l);padding:var(--s5)}
 .sp-ring{display:flex;gap:var(--s4);align-items:center;margin-top:var(--s4)}
 .sp-ring>div{position:relative;width:84px;height:84px;flex:none}
@@ -98,6 +109,10 @@
 .sp-checks small{color:var(--ink-3);font-size:var(--fs-13)}.sp-checks span>small{display:block}
 .sp-about{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s6);align-items:start}
 .sp-about.wide{grid-template-columns:minmax(0,68ch)}
+.sp-facts{margin:var(--s3) 0 var(--s4);font-size:var(--fs-14);color:var(--ink-2)}.sp-facts li{padding:3px 0}
+.sp-main>#investments{border:0;padding:0}
+.sp-log li{display:flex;justify-content:space-between;align-items:center;gap:var(--s4);padding:var(--s3) 0}.sp-log li+li{border-top:1px solid var(--line)}
+.sp-log>li>b{font:650 var(--fs-16)/1.3 var(--display);font-variant-numeric:tabular-nums;text-align:right}.sp-log small{display:block;color:var(--ink-3);font-size:var(--fs-13)}
 .sp-video{position:relative;display:block;aspect-ratio:16/9;border-radius:var(--r-l);overflow:hidden;background:var(--brand-deep)}
 .sp-video img,.sp-video video{display:block;width:100%;height:100%;object-fit:cover}
 .sp-video>span{position:absolute;left:12px;bottom:12px;display:flex;gap:8px;align-items:center;padding:9px 12px;border-radius:var(--r-m);background:#fff;color:#12201B;font:600 var(--fs-14)/1 var(--text)}
@@ -124,7 +139,7 @@
   .sp-money{margin-top:var(--s2);background:var(--muslin);border-radius:0 0 var(--r-l) var(--r-l);box-shadow:inset 0 0 0 1px var(--line)}
   .sp-chart{position:static}
   .sp-body{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
-  .sp-verify,.sp-main,.sp-side{grid-column:1;grid-row:auto}
+  .sp-verify,.sp-main,.sp-side,.sp-solo .sp-side{grid-column:1;grid-row:auto}
   .sp-side{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:640px){
@@ -134,6 +149,7 @@
   .sp-txt{padding:var(--s4);gap:var(--s3)}
   .sp-id{grid-template-columns:52px minmax(0,1fr);gap:var(--s2) var(--s3)}
   .sp-id .lg{width:52px;height:52px}.sp-id h1{font-size:var(--fs-24)}.sp-id p{font-size:var(--fs-15)}
+  .sp-person{grid-template-columns:64px minmax(0,1fr);gap:2px var(--s4)}.sp-person .av{width:64px!important;height:64px!important}.sp-person .personal-mark{width:26px;height:26px}
   .sp-trust{gap:4px 14px;font-size:var(--fs-13)}
   .sp-act{gap:6px}.sp-act .btn{flex:1 1 auto;padding:0 9px;gap:6px;font-size:var(--fs-13)}.sp-act form.inline{display:flex;flex:1 1 auto}.sp-act .sp-invite{flex:1 1 100%;max-width:none}.sp-invite .btn{flex:none}
   .sp-inv{--pad:var(--s4)}.sp-tr{padding:var(--s5)}
@@ -141,7 +157,7 @@
   .sp-row:has(.sp-amt .sp-lock){grid-template-columns:44px minmax(0,1fr)}.sp-row .sp-amt:has(.sp-lock){grid-column:2;text-align:left}
   .sp-tr dl{grid-template-columns:minmax(0,1fr);gap:var(--s3)}
   .sp-tr dl>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 12px}
-  .sp-tr dd{font-size:var(--fs-30)}.sp-tr dd.sp-when{flex-basis:100%}
+  .sp-tr .sp-focus>div{display:block}.sp-tr dd{font-size:var(--fs-30)}.sp-tr dd.sp-when{flex-basis:100%}
   .sp-about,.sp-side{grid-template-columns:minmax(0,1fr)}
   .sp-team .career-person{grid-template-columns:56px minmax(0,1fr);gap:4px var(--s4)}.sp-team .career-person .av{width:56px!important;height:56px!important}
 }

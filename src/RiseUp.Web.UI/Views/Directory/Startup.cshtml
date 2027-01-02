@@ -2,7 +2,7 @@
 @{
     var s = Model.Startup;
     ViewData["Title"] = s.Name;
-    ViewData["StartupPage"] = true;
+    ViewData["ProfilePage"] = true;
     var actor = CurrentActor.From(User);
     var spot = Model.Spotlight;
     var proof = s.BusinessVerification?.RegistrationProof;
@@ -59,7 +59,7 @@
     @if (s.Status != VerificationStatus.Verified) { <div class="note holud mt4"><partial name="_Icon" model='"info"' /><span>This is a basic public profile. This startup cannot pitch, post or receive invitations until verified.</span></div> }
     </div>
 
-    <partial name="_StartupInvestors" model="(Model.Investments, s.FundingGoalBdt, s.IsRaising)" />
+    <partial name="_InvestmentPanel" model="new InvestmentPanel(Model.Investments, Investors: true, s.FundingGoalBdt, s.IsRaising)" />
 
     <section class="sp-tr" aria-labelledby="traction-title">
         <div class="sp-head"><h2 id="traction-title">Traction</h2>
@@ -146,4 +146,4 @@
     </div>
 </div>
 </div></section>
-@section Scripts { <script type="module" src="~/js/pages/startup-profile.js" asp-append-version="true"></script> }
+@section Scripts { <script type="module" src="~/js/pages/profile-page.js" asp-append-version="true"></script> }

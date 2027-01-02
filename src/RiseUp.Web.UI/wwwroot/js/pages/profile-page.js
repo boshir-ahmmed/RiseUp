@@ -1,7 +1,7 @@
-// Startup profile: links each investor row to its chart slice, opens the full list and plays the demo in place.
+// Startup and investor profiles: links each investment row to its chart slice, opens the full list and plays the demo in place.
 // Without this script every row, amount and link is still on the page.
 const section = document.querySelector('.sp-inv');
-const donut = section?.querySelector('.sp-donut:not(.empty)');
+const donut = section?.querySelector('.sp-donut:not(.sp-private)');
 const rows = [...(section?.querySelectorAll('.sp-row') ?? [])];
 
 if (donut) {
