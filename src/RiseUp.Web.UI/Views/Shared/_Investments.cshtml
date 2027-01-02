@@ -1,15 +1,15 @@
-@model (IReadOnlyList<PublishedInvestment> Rows, bool Startup)
+@model IReadOnlyList<PublishedInvestment>
 <section class="sect" id="confirmed-investments">
-    <h2>@(Model.Startup ? "Investors" : "Invested in")</h2>
-    @if (Model.Rows.Count == 0) { <p class="sm mut">No confirmed investments have been made public yet.</p> }
+    <h2>Invested in</h2>
+    @if (Model.Count == 0) { <p class="sm mut">No confirmed investments have been made public yet.</p> }
     else
     {
-        var real = Model.Rows.Where(r => r.SimulatedTransfers == 0).ToList();
-        var demo = Model.Rows.Where(r => r.SimulatedTransfers > 0).ToList();
+        var real = Model.Where(r => r.SimulatedTransfers == 0).ToList();
+        var demo = Model.Where(r => r.SimulatedTransfers > 0).ToList();
         var disclosed = real.Where(r => r.AmountBdt.HasValue).ToList();
-        var count = Model.Rows.Select(r => Model.Startup ? r.InvestorId : r.StartupId).Distinct().Count();
+        var count = Model.Select(r => r.StartupId).Distinct().Count();
         <div class="row wrap sm">
-            <strong>@count @(Model.Startup ? count == 1 ? "investor" : "investors" : count == 1 ? "startup" : "startups")</strong>
+            <strong>@count @(count == 1 ? "startup" : "startups")</strong>
             @if (disclosed.Count > 0) {
                 <span>Disclosed total · <strong>@Ui.Bdt(disclosed.Sum(r => r.AmountBdt))</strong></span>
             }
@@ -17,19 +17,17 @@
             {
                 @if (demo.All(r => r.AmountBdt.HasValue)) { <span>Demo total · <strong>@Ui.Bdt(demo.Sum(r => r.AmountBdt))</strong></span> }
             }
-            @if (Model.Rows.Any(r => r.DocumentReviewed)) {
-                <span class="tag badge leaf">@Model.Rows.Count(r => r.DocumentReviewed) with reviewed documents</span>
+            @if (Model.Any(r => r.DocumentReviewed)) {
+                <span class="tag badge leaf">@Model.Count(r => r.DocumentReviewed) with reviewed documents</span>
             }
         </div>
         <p class="sm mut">Both parties approved each listing. Only amounts they agreed to share are shown.</p>
     }
-    @foreach (var row in Model.Rows)
+    @foreach (var row in Model)
     {
-        var name = Model.Startup ? row.InvestorName : row.StartupName;
-        var href = Model.Startup ? $"/investors/{row.InvestorId}" : $"/startups/{row.StartupId}";
         <div class="dossier-investment">
-            <span class="dossier-monogram" aria-hidden="true">@Ui.Initials(name)</span>
-            <div><a href="@href"><strong>@name</strong></a><small>@(row.AmountBdt.HasValue ? Ui.Bdt(row.AmountBdt) : "Amount private") · @row.AsOf.ToString("dd MMM yyyy")</small></div>
+            <span class="dossier-monogram" aria-hidden="true">@Ui.Initials(row.StartupName)</span>
+            <div><a href="/startups/@row.StartupId"><strong>@row.StartupName</strong></a><small>@(row.AmountBdt.HasValue ? Ui.Bdt(row.AmountBdt) : "Amount private") · @row.AsOf.ToString("dd MMM yyyy")</small></div>
             <span class="tag badge leaf">@(row.SimulatedTransfers > 0 ? $"Simulated · {row.SimulatedTransfers} {(row.SimulatedTransfers == 1 ? "transfer" : "transfers")}" : row.DocumentReviewed ? "Document verified by counterparty" : "Confirmed by both parties")</span>
         </div>
     }

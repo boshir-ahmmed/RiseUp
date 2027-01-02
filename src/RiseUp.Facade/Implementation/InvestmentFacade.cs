@@ -8,7 +8,7 @@ using RiseUp.Framework.Time;
 namespace RiseUp.Facade.Investments;
 
 public sealed class InvestmentFacade(IInvestmentRepository investments, IConnectionRepository connections, IStartupRepository startups,
-    IInvestorRepository investors, IFileStorage storage, IMalwareScanner scanner, IUnitOfWork uow, IClock clock, ActivityRecorder activity, NameDirectory names, IFundingRepository sandbox, FundingOptions? options = null) : IInvestmentFacade
+    IInvestorRepository investors, IFileStorage storage, IMalwareScanner scanner, IUnitOfWork uow, IClock clock, ActivityRecorder activity, NameDirectory names, IFundingRepository sandbox, IProfileRepository profiles, FundingOptions? options = null) : IInvestmentFacade
 {
     private sealed record Pair(int ConnectionId, string StartupName, string InvestorName, int OtherAccountId);
 
@@ -156,9 +156,16 @@ public sealed class InvestmentFacade(IInvestmentRepository investments, IConnect
     private async Task<IReadOnlyList<PublishedInvestment>> PublishedAsync(int? startup, int? investor, CancellationToken ct)
     {
         var rows = await investments.ListPublishedAsync(startup, investor, clock.UtcNow, ct);
-        if (options?.Enabled != true) return rows;
-        var demo = await sandbox.SharedAsync(startup, investor, clock.UtcNow, ct);
-        return rows.Concat(demo).ToList();
+        if (options?.Enabled == true)
+            rows = rows.Concat(await sandbox.SharedAsync(startup, investor, clock.UtcNow, ct)).ToList();
+        if (rows.Count == 0) return rows;
+        var people = (await investors.GetManyAsync(rows.Select(r => r.InvestorId).Distinct().ToArray(), ct)).ToDictionary(i => i.Id);
+        var photos = await profiles.PhotoIdsForAccountsAsync(people.Values.Select(i => i.AccountId).ToArray(), ct);
+        return rows.Select(r => people.TryGetValue(r.InvestorId, out var person) ? r with
+        {
+            InvestorAffiliation = person.PublicAffiliation.Length > 0 ? person.PublicAffiliation : person.InvestorType,
+            InvestorPhotoId = photos.TryGetValue(person.AccountId, out var photo) ? photo : null
+        } : r).ToList();
     }
 
     private static Result Stale() => Result.Failure(ErrorCodes.Conflict, "The investment record changed. Review the latest proposal and try again.");

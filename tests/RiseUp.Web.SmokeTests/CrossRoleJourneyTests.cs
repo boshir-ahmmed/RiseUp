@@ -529,6 +529,7 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
                 Assert.Equal(disclosed, section.Contains("Demo total"));
                 Assert.DoesNotContain("TEST-123", section);
                 Assert.DoesNotContain("Disclosed total", section);
+                if (path == "/startups/1") Assert.Equal(disclosed, section.Contains("100% of demo total"));
             }
         }
         await Profiles(false, false);
@@ -614,6 +615,12 @@ public sealed class CrossRoleJourneyTests : IAsyncDisposable
                 Assert.Equal(listed && !amountVisible, section.Contains("Amount private"));
                 Assert.Equal(amountVisible, section.Contains("Disclosed total"));
                 Assert.Equal(amountVisible, section.Contains("৳12,34,567.89"));
+                if (path != "/startups/1") continue;
+                Assert.Equal(amountVisible, section.Contains("100% of disclosed total"));
+                Assert.Equal(listed && !amountVisible, section.Contains("All amounts are private"));
+                Assert.Contains("Funding requirements are visible to verified investors", section);
+                Assert.True(profile.IndexOf("id=\"confirmed-investments\"") < profile.IndexOf("id=\"traction-title\""));
+                Assert.True(profile.IndexOf("id=\"business-verification\"") < profile.IndexOf("id=\"publications\""));
             }
         }
 

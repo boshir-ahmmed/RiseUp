@@ -87,6 +87,20 @@ public class DemoTrustTests
         var portfolio = await h.Run<IInvestmentFacade, IReadOnlyList<PublishedInvestment>>(f => f.ForInvestorAsync(documented.InvestorId, default));
         Assert.Contains(documented, portfolio);
 
+        var person = await h.Db(async db => { var i = await db.InvestorProfiles.AsNoTracking().SingleAsync(x => x.Id == documented.InvestorId);
+            return new { i.Affiliation, i.InvestorType, Photo = (await db.MemberProfiles.SingleAsync(p => p.AccountId == i.AccountId)).PhotoMediaId }; });
+        Assert.NotNull(person.Photo);
+        Assert.Equal(person.Photo, documented.InvestorPhotoId);
+        Assert.Equal(person.Affiliation, documented.InvestorAffiliation);
+        async Task Affiliation(bool verified) => await h.Db(async db =>
+        {
+            (await db.InvestorProfiles.SingleAsync(x => x.Id == documented.InvestorId)).AffiliationVerified = verified;
+            return await db.SaveChangesAsync();
+        });
+        await Affiliation(false);
+        Assert.Equal(person.InvestorType, (await Published()).First(i => i.InvestorId == documented.InvestorId).InvestorAffiliation);
+        await Affiliation(true);
+
         var pending = await h.Db(db => (from c in db.Connections join r in db.InvestmentRevisions on c.Id equals r.ConnectionId
             where c.StartupId == sid && r.Decision == InvestmentDecision.Pending select new { c.InvestorId, r.Id }).SingleAsync());
         Assert.DoesNotContain(listings, r => r.InvestorId == pending.InvestorId);

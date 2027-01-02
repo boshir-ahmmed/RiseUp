@@ -1,0 +1,102 @@
+@model (IReadOnlyList<PublishedInvestment> Rows, decimal? Goal, bool Raising)
+@using System.Globalization
+@{
+    var real = Model.Rows.Where(r => r.SimulatedTransfers == 0).ToList();
+    var demo = Model.Rows.Where(r => r.SimulatedTransfers > 0).ToList();
+    // Real and simulated money never share a total. The chart shows real investments when any amount is public.
+    var group = real.Any(r => r.AmountBdt > 0) ? real : demo;
+    var chart = group.Where(r => r.AmountBdt > 0).OrderByDescending(r => r.AmountBdt).ToList();
+    var rows = chart.Concat(Model.Rows.Except(chart)).ToList();
+    var total = chart.Sum(r => r.AmountBdt) ?? 0;
+    var hidden = group.Count(r => r.AmountBdt is null);
+    var label = group == real ? "Disclosed total" : "Demo total";
+    var demoTotal = group == real ? demo.Sum(r => r.AmountBdt) ?? 0 : 0;
+    var count = rows.Select(r => r.InvestorId).Distinct().Count();
+    var reviewed = rows.Count(r => r.DocumentReviewed);
+    const int visible = 4, colours = 4;
+
+    string Share(decimal? amount) => (100m * amount.GetValueOrDefault() / total) is var p && p < 1 ? "under 1%" : $"{Math.Round(p)}%";
+    string Key(int index) => index >= chart.Count ? "none" : index < colours ? $"c{index + 1}" : "rest";
+    string Number(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+    var slices = chart.Select((r, i) => (Key: Key(i), r.AmountBdt, r.InvestorName)).GroupBy(x => x.Key)
+        .Select(g => (g.Key, Amount: g.Sum(x => x.AmountBdt) ?? 0, Name: g.Key == "rest" && g.Count() > 1 ? $"{g.Count()} other investors" : g.First().InvestorName)).ToList();
+}
+<section class="sp-inv" aria-labelledby="investors-title" id="confirmed-investments">
+    <header class="sp-inv-head">
+        <h2 id="investors-title">Investors</h2>
+        @if (rows.Count > 0) { <p>@count confirmed @(count == 1 ? "investor" : "investors")@(reviewed > 0 ? $", {reviewed} with reviewed documents" : "")</p> }
+    </header>
+    <div class="sp-goal">
+        @if (Model.Goal is decimal goal)
+        {
+            <p><span>Profile funding goal</span>@if (Model.Raising) { <span class="tag nil">Raising</span> }</p>
+            <b>@(goal > 0 ? Ui.Bdt(goal) : "Not set")</b>
+        }
+        else
+        {
+            @if (Model.Raising) { <p><span class="tag nil">Raising</span></p> }
+            <small class="sp-lock"><partial name="_Icon" model='"lock"' /><span>Funding requirements are visible to verified investors.</span></small>
+        }
+    </div>
+    <div class="sp-list">
+        @if (rows.Count == 0) { <p class="mut">No confirmed investments have been made public yet.</p> }
+        else
+        {
+            <ul class="sp-rows" id="investor-rows">
+                @for (var i = 0; i < rows.Count; i++)
+                {
+                    var row = rows[i];
+                    <li class="sp-row" data-key="@Key(i)" data-name="@row.InvestorName" data-amount="@(row.AmountBdt.HasValue ? Ui.Bdt(row.AmountBdt) : null)" hidden="@(i >= visible && rows.Count > visible + 1)">
+                        <span class="sp-av" aria-hidden="true">@if (row.InvestorPhotoId is int photo) { <img src="/media/@photo" data-image-fallback="@Ui.DefaultAvatar" alt="" width="42" height="42" loading="lazy" /> } else { <b>@Ui.Initials(row.InvestorName)</b> }</span>
+                        <div class="sp-who"><a class="sp-name" href="/investors/@row.InvestorId">@row.InvestorName</a>@if (row.InvestorAffiliation.Length > 0) { <small>@row.InvestorAffiliation</small> }</div>
+                        <div class="sp-amt">
+                            @if (row.AmountBdt.HasValue) { <b>@Ui.Bdt(row.AmountBdt)</b> @if (i < chart.Count) { <small>@Share(row.AmountBdt) of @label.ToLowerInvariant()</small> } }
+                            else { <span class="sp-lock"><partial name="_Icon" model='"lock"' /><span>Amount private</span></span> }
+                        </div>
+                        <div class="sp-proof"><partial name="_Icon" model='row.SimulatedTransfers > 0 ? "info" : row.DocumentReviewed ? "shield" : "check"' />
+                            <span>@(row.SimulatedTransfers > 0 ? $"Simulated · {row.SimulatedTransfers} {(row.SimulatedTransfers == 1 ? "transfer" : "transfers")}" : row.DocumentReviewed ? "Document verified by counterparty" : "Confirmed by both parties")<small>@row.AsOf.ToString("d MMM yyyy")</small></span></div>
+                    </li>
+                }
+            </ul>
+            @if (rows.Count > visible + 1)
+            {
+                <button class="btn sp-more" type="button" aria-expanded="false" aria-controls="investor-rows" data-more="Show all @rows.Count investments">Show all @rows.Count investments</button>
+                <noscript><style>#investor-rows .sp-row[hidden] { display: grid !important; } .sp-more { display: none; }</style></noscript>
+            }
+            <p class="sp-note">Both parties approved each listing. Only amounts they agreed to share are shown.</p>
+        }
+    </div>
+    @if (rows.Count > 0)
+    {
+        <div class="sp-money"><div class="sp-chart">
+            @if (chart.Count > 0)
+            {
+                var gap = slices.Count > 1 ? 0.6m : 0;
+                var at = 0m;
+                <div class="sp-donut" role="img" aria-label="@label @Ui.Bdt(total). @string.Join(", ", slices.Select(s => $"{s.Name} {Share(s.Amount)}"))@(hidden > 0 ? $". {hidden} private" : "").">
+                    <svg viewBox="0 0 212 212" aria-hidden="true">
+                        @foreach (var slice in slices)
+                        {
+                            var width = slice.Amount / total * 100;
+                            <circle data-key="@slice.Key" data-name="@slice.Name" data-amount="@Ui.Bdt(slice.Amount)" cx="106" cy="106" r="86" pathLength="100" stroke-dasharray="@(slices.Count == 1 ? "101" : Number(Math.Max(0.6m, width - gap))) 100" stroke-dashoffset="@Number(-(at + gap / 2))"></circle>
+                            at += width;
+                        }
+                    </svg>
+                    <div class="sp-mid"><b data-total="@Ui.Bdt(total)">@Ui.Bdt(total)</b><span data-label="@label">@label</span>@if (hidden > 0) { <span class="sp-hidden">@hidden private</span> }</div>
+                </div>
+            }
+            else
+            {
+                <div class="sp-donut empty"><svg viewBox="0 0 212 212" aria-hidden="true"><circle cx="106" cy="106" r="86"></circle></svg>
+                    <div class="sp-mid"><partial name="_Icon" model='"lock"' /><span>All amounts are private</span></div></div>
+            }
+            @if (Model.Goal is decimal target && target > 0 && FundingSummary.DisclosedTotal(demo) is decimal simulated)
+            {
+                var percentage = Math.Min(100m, decimal.Truncate(simulated * 1000m / target) / 10m);
+                <div class="sp-progress"><progress value="@Number(percentage)" max="100" aria-label="Disclosed simulated progress"></progress>
+                    <p>@Number(percentage)% of goal · @Ui.Bdt(simulated). Disclosed simulations only@(demo.Any(r => !r.AmountBdt.HasValue) ? ", some amounts are private" : "").</p></div>
+            }
+            @if (demoTotal > 0) { <p class="sp-note">Demo total · @Ui.Bdt(demoTotal). Simulated, so it is not in this chart.</p> }
+        </div></div>
+    }
+</section>

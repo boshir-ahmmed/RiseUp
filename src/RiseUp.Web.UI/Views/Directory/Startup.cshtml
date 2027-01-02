@@ -1,9 +1,8 @@
 @model StartupDetailViewModel
 @{
     var s = Model.Startup;
-    var portfolioCount = Model.Investments.Select(r => r.InvestorId).Distinct().Count();
-    var simulated = Model.Investments.Any(r => r.SimulatedTransfers > 0);
     ViewData["Title"] = s.Name;
+    ViewData["StartupPage"] = true;
     var actor = CurrentActor.From(User);
     var spot = Model.Spotlight;
     var proof = s.BusinessVerification?.RegistrationProof;
@@ -15,79 +14,118 @@
         BusinessDocumentType.TradeLicence => "Trade licence verified",
         _ => s.LegalStructure == LegalStructure.Unregistered ? "Registration not declared" : "Self-declared"
     };
+    var metrics = s.PublicMetrics ?? [];
+    var updated = metrics.Select(m => RiseUp.Framework.Time.DhakaTime.ToDhaka(m.UpdatedAt).Date).Distinct().ToList();
+    var noPeriods = metrics.All(m => m.Period is null);
+    string Day(DateTime utc) => RiseUp.Framework.Time.DhakaTime.ToDhaka(utc).ToString("d MMM yyyy");
 }
 <section class="section profile-page"><div class="container">
-<div class="startup-profile">
+<div class="startup-profile sp">
+    <div>
     <a href="/startups" class="link sm">All startups</a>
-    <div class="cover mt3" aria-hidden="true" style="@Ui.CoverStyle(s.CoverUrl)"></div>
-    <header class="pf">
-        <partial name="_Brand" model='(s.Name, s.ColorIndex, "lg", s.LogoUrl)' />
-        <div class="grow">
-            <h1>@s.Name</h1>
-            <p class="mut">@s.Tagline</p>
-            @if (s.FounderPublicName is not null) { <p class="sm dim mt1">Founder · @s.FounderPublicName</p> }
+    <header class="sp-hero">
+        <div class="sp-txt">
+            <div class="sp-id">
+                <partial name="_Brand" model='(s.Name, s.ColorIndex, "lg", s.LogoUrl)' />
+                <h1>@s.Name</h1>
+                <p>@s.Tagline</p>
+            </div>
+            <ul class="sp-trust">
+                @if (s.Status == VerificationStatus.Verified) { <li title="Founder identity manually checked."><partial name="_Icon" model='"check s"' /><span>Founder identity verified</span></li> }
+                else { <li><partial name="_Icon" model='"clock s"' /><span>Founder verification @s.Status.ToString().ToLowerInvariant()</span></li> }
+                @if (s.BusinessVerification is { } badge)
+                {
+                    <li><partial name="_Icon" model='badge.Complete ? "check s" : "clock s"' /><a class="sp-jump" href="#business-verification">@(badge.Complete ? "Business verified" : $"Business checks {badge.Approved}/{badge.Required}")</a></li>
+                }
+                else { <li><partial name="_Icon" model='"info s"' /><a class="sp-jump" href="#business-verification">@registration</a></li> }
+                @if (s.ViewerIsConnected) { <li><partial name="_Icon" model='"check s"' /><span>Connected</span></li> }
+                @if (s.FounderPublicName is not null) { <li><partial name="_Icon" model='"user s"' /><span>Founder · @s.FounderPublicName</span></li> }
+            </ul>
+            <div class="sp-act">
+                @if (s.ViewerIsConnected) { <a class="btn inv" href="/conversations/@s.ConversationId">Message</a> <a class="btn inv-o" href="/investments/@s.Id/@actor.InvestorId">Investment record</a> }
+                else if (s.ViewerCanInvite)
+                {
+                    <form method="post" action="/startups/@s.Id/invite" class="sp-invite" asp-antiforgery="true"><input type="hidden" name="idempotencyKey" value="@Guid.NewGuid().ToString("N")" /><label class="sr" for="note">Note</label><input class="input" id="note" name="note" maxlength="500" placeholder="Optional note" /><button class="btn inv">Invite to connect</button></form>
+                }
+                @if (s.PendingPitchRequestId is int prid) { <a class="btn inv" href="/pitch-room/@prid">Open pitch room</a> }
+                else if (s.InvitationPending) { <a class="btn inv-o" href="/requests?show=sent">View pending invitation</a> }
+                @if (actor.IsInvestor) { <form method="post" action="/shortlist/@s.Id/toggle" class="inline" asp-antiforgery="true"><button class="btn inv-o sp-star" aria-pressed="@(spot?.Shortlisted == true ? "true" : "false")"><partial name="_Icon" model='"star s"' /> @(spot?.Shortlisted == true ? "Shortlisted" : "Shortlist")</button></form> }
+                @if (s.ViewerIsOwner) { <a class="btn inv" href="/pitches">Pitch Studio</a><a class="btn inv-o" href="/settings">Edit startup</a> }
+                @if (!actor.IsAuthenticated) { <a class="btn inv" href="/register">Join to connect</a> }
+            </div>
         </div>
-        <div class="row g2 wrap prof-actions">
-            @if (s.ViewerIsConnected) { <span class="tag leaf">Connected</span> <a class="btn pri" href="/conversations/@s.ConversationId">Message</a> <a class="btn" href="/investments/@s.Id/@actor.InvestorId">Investment record</a> }
-            else if (s.ViewerCanInvite)
-            {
-                <form method="post" action="/startups/@s.Id/invite" class="row g2 profile-invite" asp-antiforgery="true"><input type="hidden" name="idempotencyKey" value="@Guid.NewGuid().ToString("N")" /><label class="sr" for="note">Note</label><input class="input" id="note" name="note" maxlength="500" placeholder="Optional note" /><button class="btn pri">Invite to connect</button></form>
-            }
-            @if (s.PendingPitchRequestId is int prid) { <a class="btn pri" href="/pitch-room/@prid">Open pitch room</a> }
-            else if (s.InvitationPending) { <a class="btn" href="/requests?show=sent">View pending invitation</a> }
-            @if (actor.IsInvestor) { <form method="post" action="/shortlist/@s.Id/toggle" class="inline" asp-antiforgery="true"><button class="btn" aria-pressed="@(spot?.Shortlisted == true ? "true" : "false")"><partial name="_Icon" model='"star s"' /> @(spot?.Shortlisted == true ? "Shortlisted" : "Shortlist")</button></form> }
-            @if (s.ViewerIsOwner) { <a class="btn" href="/settings">Edit startup</a><a class="btn pri" href="/pitches">Pitch Studio</a> }
-            @if (!actor.IsAuthenticated) { <a class="btn pri" href="/register">Join to connect</a> }
-        </div>
+        <div class="sp-pic" aria-hidden="true" style="@Ui.CoverStyle(s.CoverUrl)"></div>
     </header>
-    <div class="row wrap g2">
-        <a href="#business-verification" class="tag @(proof.HasValue ? "leaf" : "")">
-            @if (s.LegalStructure != LegalStructure.Unregistered) { <span>@Ui.Structure(s.LegalStructure) · </span> }
-            @registration
-        </a>
-        @if (s.BusinessVerification is { } badge) {
-            <a href="#business-verification" class="tag @(badge.Complete ? "leaf" : "holud")">@(badge.Complete ? "✓ Business verified" : badge.Status) · @badge.Approved/@badge.Required checks</a>
-        }
-        @if (portfolioCount > 0) {
-            <a href="#confirmed-investments" class="tag leaf">@portfolioCount confirmed @(portfolioCount == 1 ? "investor" : "investors")@(simulated ? " · Includes simulations" : "")</a>
-        }
-        @if (s.Status == VerificationStatus.Verified) {<span class="tag leaf" title="Founder identity manually checked.">✓ Founder identity verified</span>} else {<span class="tag holud">Verification @s.Status.ToString().ToLowerInvariant()</span>}
-        @if (s.IsRaising) { <span class="tag nil">Raising</span> }
-    </div>
     @if (s.Status != VerificationStatus.Verified) { <div class="note holud mt4"><partial name="_Icon" model='"info"' /><span>This is a basic public profile. This startup cannot pitch, post or receive invitations until verified.</span></div> }
-    <div class="with-aside mt8 profile-details">
-        <div class="stack g8">
-            <section class="sect"><header><h2>About</h2></header><div class="prose"><partial name="_ReadMore" model="(s.Description, 260)" /></div>
-                <div class="row wrap g2 mt4"><partial name="_IndustryChip" model="s.Industry" />@foreach (var t in s.Tags) {<span class="tag line">@t</span>}</div>
-                @if (spot?.Demo is not null) { <a href="@spot.Demo.Url" class="btn mt4"><partial name="_Icon" model='"play s"' /> Watch product demo</a> }
-            </section>
-            <section class="sect"><header><h2>Traction</h2><span class="sm dim">Founder-reported figures.</span></header>
-                @if (s.PublicMetrics is { Count: > 0 }) {
-                    <dl class="metric-grid">@foreach (var metric in s.PublicMetrics) { <div class="stat"><dt class="sm mut">@metric.Name</dt><dd><b>@metric.Value</b><small>@(metric.Period?.ToString("MMMM yyyy") ?? "Period not provided") · Updated @Ui.Dhaka(metric.UpdatedAt)</small></dd></div> }</dl>
-                } else { <p class="mut">No figures shared yet.</p> }
+    </div>
+
+    <partial name="_StartupInvestors" model="(Model.Investments, s.FundingGoalBdt, s.IsRaising)" />
+
+    <section class="sp-tr" aria-labelledby="traction-title">
+        <div class="sp-head"><h2 id="traction-title">Traction</h2>
+            <p>Founder-reported figures.@(metrics.Count > 0 && noPeriods ? " Period not provided." : "")@(updated.Count == 1 ? $" Updated {updated[0]:d MMM yyyy}." : "")</p></div>
+        @if (metrics.Count > 0)
+        {
+            <dl>@foreach (var metric in metrics) {
+                <div><dt>@metric.Name</dt><dd>@metric.Value</dd>
+                    @if (!noPeriods || updated.Count > 1) { <dd class="sp-when">@(metric.Period?.ToString("MMMM yyyy") ?? "Period not provided")@(updated.Count > 1 ? $" · Updated {Day(metric.UpdatedAt)}" : "")</dd> }
+                </div> }</dl>
+        }
+        else { <p>No figures shared yet.</p> }
+    </section>
+
+    <div class="sp-body">
+        <section class="sp-card sp-verify" id="business-verification">
+            <h3>Business verification</h3>
+            @if (s.BusinessVerification is { } verification)
+            {
+                <div class="sp-ring">
+                    @if (verification.Required > 0)
+                    {
+                        <div><svg viewBox="0 0 84 84" aria-hidden="true">
+                            @for (var i = 0; i < verification.Required; i++)
+                            {
+                                var step = 60m / verification.Required;
+                                <circle class="@(i < verification.Approved ? "on" : null)" cx="42" cy="42" r="36" pathLength="60" stroke-dasharray="@((verification.Required > 1 ? step - 1.4m : step).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)) 60" stroke-dashoffset="@((-(i * step + 0.7m)).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))"></circle>
+                            }
+                        </svg><b aria-hidden="true">@verification.Approved/@verification.Required</b></div>
+                    }
+                    <p><b>@verification.Status</b>@verification.Approved of @verification.Required checks verified@(verification.Percentage is null ? ". RiseUp is reviewing which checks apply. The total may change." : "")</p>
+                </div>
+                <p class="sp-structure"><b>@Ui.Structure(s.LegalStructure)</b> · @registration</p>
+                <ul class="sp-checks">
+                    @foreach (var check in verification.Documents ?? [])
+                    {
+                        var approved = check.Status == "Approved";
+                        <li class="@(approved ? "on" : null)"><partial name="_Icon" model='approved ? "check s" : "clock s"' />
+                            <span>@check.Label @if (!approved) { <small>@check.Status</small> } @if (check.ExpiresAtUtc is DateTime end) { <small>Valid through @Day(end.AddTicks(-1))</small> }</span>
+                            <small>@if (approved) { <span class="sr">Verified, checked </span> }@(check.CheckedAtUtc is DateTime date ? Day(date) : "")</small></li>
+                    }
+                </ul>
+            }
+            else { <p class="mt3"><strong>Registration not declared</strong></p><p class="sm mut">This startup has no registered legal structure on its RiseUp profile.</p> }
+            <p class="sp-note">Founder identity is checked separately. Business verification does not assess returns or investment risk.</p>
+            @if (s.ViewerIsOwner) { <a class="btn tiny mt3" href="/profile-evidence">Open your checklist</a> }
+        </section>
+
+        <div class="sp-main">
+            <section aria-labelledby="about-title"><div class="sp-head"><h2 id="about-title">About</h2></div>
+                <div class="sp-about @(spot?.Demo is null ? "wide" : null)">
+                    <div><div class="prose"><partial name="_ReadMore" model="(s.Description, 260)" /></div>
+                        <div class="row wrap g2 mt4"><partial name="_IndustryChip" model="s.Industry" />@foreach (var t in s.Tags.Where(t => !t.Equals(s.Industry, StringComparison.OrdinalIgnoreCase))) {<span class="tag line">@t</span>}</div></div>
+                    @if (spot?.Demo is { } video)
+                    {
+                        <a class="sp-video" href="@video.Url" data-demo>@if (video.PosterUrl is not null) { <img src="@video.PosterUrl" alt="" loading="lazy" /> } else { <video src="@(video.Url)#t=6" muted playsinline preload="metadata" aria-hidden="true" tabindex="-1"></video> }
+                            <span><partial name="_Icon" model='"play s"' />Watch product demo</span></a>
+                    }
+                </div>
             </section>
             @if (s.Team is { Count: > 0 }) { <partial name="_StartupTeam" model="s.Team" /> }
-            <partial name="_Investments" model="(Model.Investments, true)" />
             <partial name="_ProfilePublications" model="Model.Publications" />
         </div>
-        <aside>
-            <section class="card pad stack g3">
-                <h3>Fundraising</h3>
-                @if (s.FundingGoalBdt > 0 && simulated)
-                {
-                    var shared = Model.Investments.Where(r => r.SimulatedTransfers > 0).ToList();
-                    if (FundingSummary.DisclosedTotal(shared) is decimal total)
-                    {
-                        var percentage = Math.Min(100m, decimal.Truncate(total * 1000m / s.FundingGoalBdt.Value) / 10m);
-                        <p><strong>@percentage% of goal</strong> · @Ui.Bdt(total)</p>
-                        <progress value="@percentage.ToString(System.Globalization.CultureInfo.InvariantCulture)" max="100" aria-label="Disclosed simulated progress"></progress>
-                        <p class="sm mut">Disclosed simulations only@(shared.Any(r => !r.AmountBdt.HasValue) ? " · Some amounts are private" : "")</p>
-                    }
-                }
-                @if (s.FundingGoalBdt is not null) { <p class="money"><b style="font-size:28px">@(s.FundingGoalBdt > 0 ? Ui.Bdt(s.FundingGoalBdt) : "Not set")</b><span class="sm mut">Profile funding goal</span></p> }
-                else { <p class="row top sm mut"><partial name="_Icon" model='"lock"' /><span>Funding requirements are visible to verified investors.</span></p> }
-            </section>
-            <section class="sect"><header><h3>At a glance</h3></header><dl class="ledger">
+
+        <aside class="sp-side">
+            <section><h3>At a glance</h3><dl class="ledger mt3">
                 @if (s.ProductStage is ProductStage productStage) { <div><dt>Product</dt><dd>@productStage.Label()</dd></div> }
                 <div><dt>Based in</dt><dd>@s.Location</dd></div>
                 @if (s.FoundingYear > 0) { <div><dt>Founded</dt><dd>@s.FoundingYear</dd></div> }
@@ -95,32 +133,10 @@
                 <div><dt>Website</dt><dd class="wrap-any">@(s.Website ?? "—")</dd></div>
                 <div><dt>Profile views</dt><dd title="Deduplicated per viewer per 24h">@s.Views.ToString("N0")</dd></div>
             </dl></section>
-            <section class="sect bv" id="business-verification">
-                <header><h3>Business verification</h3>@if (s.BusinessVerification is { } top) { <span class="tag @(top.Complete ? "leaf" : "holud")">@top.Status</span> }</header>
-                @if (s.BusinessVerification is { } verification) {
-                    <div class="row sb sm"><b>@Ui.Structure(s.LegalStructure)</b><span class="tag @(proof.HasValue ? "leaf" : "")">@registration</span></div>
-                    <p class="sm b mt3">@verification.Approved of @verification.Required checks verified</p>
-                    <progress class="mt2" value="@verification.Approved" max="@verification.Required" aria-label="Business checks verified"></progress>
-                    @if (verification.Percentage is decimal percentage) { <p class="sm mut">@percentage.ToString("0.##")% of required checks verified</p> }
-                    else { <p class="sm mut">RiseUp is reviewing which checks apply. The total may change.</p> }
-                    <ul class="stack g3 sm mt3">
-                    @foreach (var check in verification.Documents ?? []) {
-                        <li class="row g2 top"><span class="@(check.Status == "Approved" ? "ok-ink" : "dim")"><partial name="_Icon" model='check.Status == "Approved" ? "check s" : "clock s"' /></span>
-                            <span class="grow"><b>@check.Label</b>
-                                @if (check.CheckedAtUtc is DateTime date) { <span class="dim blk">Checked @Ui.Dhaka(date)</span> }
-                                @if (check.ExpiresAtUtc is DateTime end) { <span class="dim blk">Valid through @Ui.Dhaka(end.AddTicks(-1))</span> }
-                            </span>
-                            <span class="@(check.Status == "Approved" ? "ok-ink" : "dim")">@(check.Status == "Approved" ? "Verified" : check.Status)</span></li>
-                    }
-                    </ul>
-                } else { <p><strong>Registration not declared</strong></p><p class="sm mut">This startup has no registered legal structure on its RiseUp profile.</p> }
-                <p class="hint mt3">Founder identity is checked separately. Business verification does not assess returns or investment risk.</p>
-                @if (s.ViewerIsOwner) { <a class="btn tiny mt3" href="/profile-evidence">Open your checklist</a> }
-            </section>
-            <section class="sect"><header><h3>Contact</h3></header>
-                @if (s.ContactEmail is not null) { <div class="row"><span class="member-identity"><partial name="_Avatar" model="(s.OwnerName!, s.OwnerPhotoUrl, s.ColorIndex, 52)" /><partial name="_PersonalLogo" model="(s.OwnerName!, s.OwnerLogoUrl, s.ColorIndex)" /></span><div><b>@s.OwnerName</b><p class="sm dim">Founder</p></div></div>
+            <section><h3>Contact</h3>
+                @if (s.ContactEmail is not null) { <div class="row mt3"><span class="member-identity"><partial name="_Avatar" model="(s.OwnerName!, s.OwnerPhotoUrl, s.ColorIndex, 52)" /><partial name="_PersonalLogo" model="(s.OwnerName!, s.OwnerLogoUrl, s.ColorIndex)" /></span><div><b>@s.OwnerName</b>@if (s.OwnerName != "Founder") { <p class="sm dim">Founder</p> }</div></div>
                     <dl class="ledger mt3"><div><dt>Email</dt><dd class="wrap-any">@s.ContactEmail</dd></div><div><dt>Phone</dt><dd>@(s.ContactPhone ?? "—") @if (s.PhoneVerified) { <span class="tag leaf">Mobile verified</span> }</dd></div></dl> }
-                else { <p class="note"><partial name="_Icon" model='"lock"' /><span>Contact details are shared only after a pitch or invitation is accepted.</span></p> }
+                else { <p class="note mt3"><partial name="_Icon" model='"lock"' /><span>Contact details are shared only after a pitch or invitation is accepted.</span></p> }
             </section>
             @if (actor.IsAuthenticated && !s.ViewerIsOwner)
             {
@@ -129,3 +145,5 @@
         </aside>
     </div>
 </div>
+</div></section>
+@section Scripts { <script type="module" src="~/js/pages/startup-profile.js" asp-append-version="true"></script> }

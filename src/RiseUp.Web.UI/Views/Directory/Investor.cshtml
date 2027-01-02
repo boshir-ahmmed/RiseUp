@@ -81,7 +81,7 @@
                     </dl>
                 </section>
             }
-            <partial name="_Investments" model="(Model.Investments, false)" />
+            <partial name="_Investments" model="Model.Investments" />
             <section id="investments" class="sect">
                 <header><h2>Investment history</h2></header>
                 @if (history.Count == 0 && detail.Claims.Count == 0)

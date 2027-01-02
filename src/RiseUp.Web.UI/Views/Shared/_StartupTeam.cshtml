@@ -1,5 +1,5 @@
 @model IReadOnlyList<TeamCard>
-<section id="startup-team" class="sect stack"><div class="row wrap sb"><h2>Startup team</h2>
+<section id="startup-team" class="sect stack sp-team"><div class="row wrap sb"><h2>Startup team</h2>
 @if (Model.Any(p => p.ListingControls is not null)) { <a class="btn tiny" href="/team">Manage team</a> }
 </div>
 @if (Model.Any(p => p.ListingControls is not null)) { <p class="sm mut">You can see all your team members here. Visitors only see public listings. Pending and hidden cards below are visible only to you.</p> }

@@ -19,6 +19,10 @@
 {
     <link rel="stylesheet" href="~/css/checkout.css" asp-append-version="true" />
 }
+@if (ViewData["StartupPage"] is true)
+{
+    <link rel="stylesheet" href="~/css/startup-profile.css" asp-append-version="true" />
+}
 @if (ViewData["FundingPage"] is true)
 {
     <link rel="stylesheet" href="~/css/funding.css" asp-append-version="true" />
